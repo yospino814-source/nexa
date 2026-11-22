@@ -18,7 +18,11 @@ Vas a hacer el módulo M23 de Nexa POS. Vos (modelo 3.8) coordinás; el trabajo 
 
 Contexto de rutas: todo vive en un repositorio único, `nexa/`, y las rutas de este módulo son relativas a su raíz: `backend/`, `frontend/`, `antigravity/`, `despliegue/`, `docs/`. Trabajá siempre con la terminal abierta en esa raíz.
 
-Condición previa: M22 debe estar aprobado por Claude. Seguí en la rama feat/roles-permisos. Si git status no está limpio, detenete y avisame.
+Condición previa, en la raíz de nexa/:
+- Pedro tiene que haberte escrito "M22 aprobado" en esta conversación. Si no, detenete y preguntale. Que exista la sección "M22" en REPORTE-ROLES.md no alcanza: eso lo escribís vos.
+- `git branch --show-current` tiene que dar feat/roles-permisos. Si da otra, detenete y avisame; no cambies de rama por tu cuenta.
+- `git status --short` tiene que estar limpio. ÚNICA excepción: archivos sin rastrear dentro de `.claude/` y `frontend/scripts/` (son de Pedro; no los toques). Cualquier otra línea: detenete y avisame con la lista, sin commitear ni descartar nada ajeno y sin git stash.
+- En todos tus commits usá `git add` con rutas explícitas, nunca `git add -A` ni `git add .`.
 
 1. Leé completos antigravity/00-LEEME.md (reglas generales), antigravity/INFORME-SALIDA.md (§4), CLAUDE.md y antigravity/modulos/M23-cuentas-abiertas.md.
 2. BLOQUE 1: abrí 5 subagentes (M23.1 a M23.5) y lanzalos TODOS AL MISMO TIEMPO. A cada uno dale: su tarea tal como está escrita, su lista de "Archivos que le pertenecen" (sección "Reparto en subagentes") y la regla 0 del LEEME. Ningún subagente edita un archivo que no está en su lista; si lo necesita, se detiene y te avisa.

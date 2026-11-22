@@ -26,7 +26,10 @@ Contexto de rutas: todo vive en un repositorio único, `nexa/`, y las rutas de e
 
 Antes de empezar:
 - M21, M22 y M23 tienen que estar aprobados y unidos en la rama actual. Comprobalo: en backend/src/settings.rs debe existir la struct FeaturesSettings con los campos uses_credit y uses_tables. Si falta alguno, detenete y avisame.
-- git status en nexa/ debe estar limpio. Si no lo está, detenete y avisame; no commitees cambios que no sean tuyos.
+- Pedro tiene que haberte escrito "M23 aprobado" en esta conversación. Si no, detenete y preguntale.
+- `git branch --show-current` tiene que dar feat/roles-permisos (donde quedó M23). Si da otra, detenete y avisame; no cambies de rama por tu cuenta.
+- `git status --short` tiene que estar limpio. ÚNICA excepción: archivos sin rastrear dentro de `.claude/` y `frontend/scripts/` (son de Pedro; no los toques). Cualquier otra línea: detenete y avisame con la lista, sin commitear ni descartar nada ajeno y sin git stash.
+- En todos tus commits usá `git add` con rutas explícitas, nunca `git add -A` ni `git add .`.
 - git grep -n 'Ã' en nexa/ solo puede devolver CLAUDE.md y archivos .png. Si devuelve algo en frontend/lib/api/index.ts o frontend/lib/api/mock-platform.ts, detenete y avisame: tienen la codificación dañada.
 - Creá la rama feat/ux-por-negocio desde la rama actual.
 
@@ -37,7 +40,7 @@ Antes de empezar:
 5. Corré VOS la verificación del coordinador (sección "Verificación del coordinador"), con Docker Desktop encendido, después del último cambio.
 6. Escribí la sección "M24" en antigravity/REPORTE-ROLES.md como dice "Reporte".
 7. NO hagas push, NO apliques migraciones a Supabase (este módulo no tiene ninguna) y NO leas ni edites .env. El push lo hace Pedro.
-8. Detenete. No empieces M23. Escribime "M24 listo para revisión".
+8. Detenete. No empieces ningún otro módulo. Escribime "M24 listo para revisión".
 ```
 
 ## Reparto en subagentes

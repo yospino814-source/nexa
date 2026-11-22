@@ -18,7 +18,12 @@ Vas a hacer el módulo M21 de Nexa POS. Vos (modelo 3.8) coordinás; el trabajo 
 
 Contexto de rutas: todo vive en un repositorio único, `nexa/`, y las rutas de este módulo son relativas a su raíz: `backend/`, `frontend/`, `antigravity/`, `despliegue/`, `docs/`. Trabajá siempre con la terminal abierta en esa raíz.
 
-Antes de empezar: git status en nexa/ debe estar limpio. Si no lo está, detenete y avisame; no commitees cambios que no sean tuyos. Creá la rama feat/roles-permisos desde la rama actual.
+Antes de empezar, en la raíz de nexa/:
+- Corré `git branch --show-current` y anotá el nombre: es la rama de la que partís (hoy debería ser feat/m18-demo).
+- Corré `git status --short`. Tiene que estar limpio. ÚNICA excepción permitida: archivos sin rastrear dentro de `.claude/` y `frontend/scripts/`; son de Pedro, no los toques ni los commitees. Cualquier otra línea (archivo modificado o sin rastrear) significa que Pedro todavía no dejó el árbol listo: detenete y avisame pegando la lista. No commitees ni descartes cambios que no sean tuyos y no uses git stash.
+- Si la rama feat/roles-permisos ya existe, no la recrees ni la pises: detenete y avisame.
+- Si está todo bien, creá la rama feat/roles-permisos desde la rama actual.
+- En todos tus commits usá `git add` con rutas explícitas, nunca `git add -A` ni `git add .`.
 
 1. Leé completos antigravity/00-LEEME.md (reglas generales), antigravity/INFORME-SALIDA.md (§4), CLAUDE.md y antigravity/modulos/M21-roles-permisos.md.
 2. BLOQUE 1: abrí 5 subagentes (M21.1 a M21.5) y lanzalos TODOS AL MISMO TIEMPO. No esperés a que uno termine para lanzar el siguiente. A cada uno dale: su tarea tal como está escrita en el módulo, su lista de "Archivos que le pertenecen" (sección "Reparto en subagentes") y la regla 0 del LEEME. Ningún subagente edita un archivo que no está en su lista; si lo necesita, se detiene y te avisa.
