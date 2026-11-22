@@ -5,6 +5,8 @@ services:
     build:
       context: ../backend
       dockerfile: ../despliegue/backend.Dockerfile
+      args:
+        CARGO_BUILD_JOBS: ${CARGO_BUILD_JOBS:-}
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:?falta DATABASE_URL}

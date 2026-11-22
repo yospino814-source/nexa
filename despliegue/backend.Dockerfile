@@ -1,6 +1,9 @@
 # Backend Rust. Contexto de build: ../backend
 FROM rust:1-bookworm AS build
 WORKDIR /src
+# Opcional: poner 2 si el build muere por memoria (ver LEEME.md). Vacio = automatico.
+ARG CARGO_BUILD_JOBS
+ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS}
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \

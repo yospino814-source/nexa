@@ -30,6 +30,8 @@ if pg_dump --no-owner --no-acl -Fc "$DATABASE_URL" -f "$ARCHIVO"; then
 else
   RESULTADO="error"
   echo "ERROR: pg_dump falló." >&2
+  rm -f "$ARCHIVO"
+  echo "$(date '+%Y-%m-%d %H:%M')  $RESULTADO  -  $ARCHIVO" >> "$SCRIPT_DIR/registro.log"
   exit 1
 fi
 

@@ -172,13 +172,7 @@ docker builder prune -f
 docker image prune -f
 ```
 
-El `docker-compose.yml` limita `api` y `web` a 1 GB de RAM cada uno. Ese límite aplica al contenedor en ejecución, no al build. Si el build de Rust muere por falta de memoria, bajá la concurrencia:
-
-```sh
-# en docker-compose.yml, en el build de api, agregá:
-#   args:
-#     CARGO_BUILD_JOBS: "2"
-```
+El `docker-compose.yml` limita `api` y `web` a 1 GB de RAM cada uno. Ese límite aplica al contenedor en ejecución, no al build. Si el build de Rust muere por falta de memoria, bajá la concurrencia de cargo: en `despliegue/.env` poné `CARGO_BUILD_JOBS=2` y volvé a correr `docker compose up -d --build`.
 
 El VPS tiene 8 GB de RAM y 4 vCPU.
 
@@ -193,7 +187,7 @@ El VPS tiene 8 GB de RAM y 4 vCPU.
 | `/api/v1/health` responde, pero `/health/db` no | La conexión a Supabase. Usar la URL de *Session pooler*. |
 | El login devuelve 401 en todo | Supabase debe usar *JWT Signing Keys* (ES256 o RS256). |
 | Se llena el disco | `docker system df`, luego `docker builder prune -f` y `docker image prune -f`. Correrlo después de cada actualización. |
-| El build de Rust muere | Bajar concurrencia con `CARGO_BUILD_JOBS=2` como build arg. |
+| El build de Rust muere | Poner `CARGO_BUILD_JOBS=2` en `.env` y reconstruir. |
 
 ---
 
