@@ -399,7 +399,7 @@ function ProductFormContent({
           </div>
 
           {/* Datos del licor (opcionales) */}
-          {(feature("uses_alcohol") || Boolean(product?.alcohol_degrees) || Boolean(alcoholDegrees)) && (
+          {(feature("uses_alcohol") || Boolean(alcoholDegrees) || Boolean((product as Record<string, unknown> | null | undefined)?.alcohol_degrees)) && (
             <div className="col-span-1 sm:col-span-2 grid grid-cols-2 gap-4 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3.5">
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-slate-700">

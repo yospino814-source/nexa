@@ -278,8 +278,9 @@ export function OnboardingScreen() {
         </div>
 
         <div className="space-y-2">
-          <FieldLabel>¿Qué tipo de negocio es?</FieldLabel>
+          <FieldLabel htmlFor="onboarding-business-type">¿Qué tipo de negocio es?</FieldLabel>
           <div
+            id="onboarding-business-type"
             role="radiogroup"
             aria-label="Tipo de negocio"
             className="grid grid-cols-2 gap-2.5 sm:grid-cols-3"
