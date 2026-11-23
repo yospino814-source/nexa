@@ -151,12 +151,53 @@ impl Default for PrintSettings {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub const BUSINESS_TYPES: [&str; 5] = ["TIENDA", "LICORERA", "BODEGA", "RESTAURANTE", "OTRO"];
+
+fn default_business_type() -> String {
+    "OTRO".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct FeaturesSettings {
-    #[serde(default)]
+    #[serde(default = "default_false")]
     pub uses_credit: bool,
-    #[serde(default)]
+    #[serde(default = "default_false")]
     pub uses_tables: bool,
+    #[serde(default = "default_business_type")]
+    pub business_type: String,
+    #[serde(default = "default_true")]
+    pub uses_warehouses: bool,
+    #[serde(default = "default_true")]
+    pub uses_alcohol: bool,
+}
+
+impl Default for FeaturesSettings {
+    fn default() -> Self {
+        Self {
+            uses_credit: false,
+            uses_tables: false,
+            business_type: default_business_type(),
+            uses_warehouses: true,
+            uses_alcohol: true,
+        }
+    }
+}
+
+/// Interruptores que se preseleccionan al crear un negocio nuevo, según su tipo.
+/// Es lo único que hace el tipo: después manda cada interruptor.
+pub fn features_for(business_type: &str) -> FeaturesSettings {
+    let (uses_warehouses, uses_alcohol) = match business_type {
+        "TIENDA" | "LICORERA" => (false, true),
+        "BODEGA" => (true, false),
+        _ => (false, false), // RESTAURANTE y OTRO
+    };
+    FeaturesSettings {
+        uses_credit: false,
+        uses_tables: false,
+        business_type: business_type.to_string(),
+        uses_warehouses,
+        uses_alcohol,
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -245,6 +286,9 @@ pub async fn update_settings(
     }
     if req.settings.print.ticket_width_mm != 80 && req.settings.print.ticket_width_mm != 58 {
         return Err(validation("print.ticket_width_mm must be 80 or 58"));
+    }
+    if !BUSINESS_TYPES.contains(&req.settings.features.business_type.as_str()) {
+        return Err(validation("features.business_type is not valid"));
     }
 
     let (scope, mut tx) = tenancy::begin_in_branch(pool, claims, req.branch_id).await?;

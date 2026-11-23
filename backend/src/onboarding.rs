@@ -12,6 +12,8 @@ pub struct CreateBusinessRequest {
     pub business_name: String,
     pub branch_name: String,
     pub full_name: String,
+    #[serde(default)]
+    pub business_type: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -59,6 +61,21 @@ pub async fn create_business(
         ));
     }
 
+    let business_type = if let Some(ref bt) = req.business_type {
+        let trimmed = bt.trim();
+        if !crate::settings::BUSINESS_TYPES.contains(&trimmed) {
+            return Err(crate::error::coded(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "ONBOARDING_INVALID",
+                "Revisá los datos del negocio.",
+                Some(serde_json::json!({ "field": "business_type" })),
+            ));
+        }
+        trimmed.to_string()
+    } else {
+        "OTRO".to_string()
+    };
+
     let mut tx = crate::db::begin_scope_tx(pool, claims, None, None).await?;
 
     let row = sqlx::query_as::<_, (Uuid, Uuid)>(
@@ -92,6 +109,23 @@ pub async fn create_business(
 
     crate::db::set_scope(&mut tx, tenant, Some(branch)).await?;
 
+    let features = crate::settings::features_for(&business_type);
+    let initial = crate::settings::BranchSettings {
+        features,
+        ..Default::default()
+    };
+    let initial_json = serde_json::to_value(&initial).map_err(anyhow::Error::from)?;
+    sqlx::query(
+        "insert into branch_settings (branch_id, tenant_id, data, updated_by, updated_at)
+         values ($1, $2, $3, $4, now())",
+    )
+    .bind(branch)
+    .bind(tenant)
+    .bind(&initial_json)
+    .bind(claims.sub)
+    .execute(&mut *tx)
+    .await?;
+
     let effective_permissions =
         crate::permissions::load_effective_permissions_tx(&mut tx, tenant, "DUENO").await?;
 
@@ -113,6 +147,7 @@ pub async fn create_business(
         Some(serde_json::json!({
             "business_name": business_name,
             "branch_name": branch_name,
+            "business_type": business_type,
         })),
         None,
     )

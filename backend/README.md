@@ -226,7 +226,7 @@ Todos, salvo `health`, exigen `Authorization: Bearer <JWT de Supabase>`. Los err
 | GET | `/v1/permissions/roles/{role_id}` | Permisos efectivos de un rol (base + overrides de tenant) |
 | PUT | `/v1/permissions/roles/{role_id}` | Actualizar overrides de permisos de un rol (solo `DUENO`) |
 | GET | `/v1/settings?branch_id=` | Ajustes operativos de sucursal (POS, caja, inventario, propinas, impresión) |
-| PUT | `/v1/settings?branch_id=` | Modificar ajustes operativos de sucursal |
+| PUT | `/v1/settings?branch_id=` | Modificar ajustes operativos de sucursal (incluye `features.business_type`, `features.uses_warehouses`, `features.uses_alcohol`) |
 | GET | `/v1/audit?from=&to=&user_id=&action=&limit=` | Registro de auditoría inmutable |
 | GET | `/v1/reports/dashboard?branch_id=&from=&to=` | Métricas, ventas por hora/día, top 10, métodos de pago, stock bajo y cartera vencida del panel (`reports:read`; `branch_id` opcional) |
 | GET | `/v1/reports/sales-by-day?branch_id=&from=&to=&format=` | Ventas por día: cantidad, venta bruta, devoluciones, venta neta, ticket promedio y margen (`reports:read`; `format=json\|csv`) |
@@ -279,7 +279,7 @@ Alta inicial de negocio y sucursal para nuevos usuarios registrados:
 
 | Método | Ruta | Permisos | Parámetros / Cuerpo | Códigos de error |
 |---|---|---|---|---|
-| `POST` | `/v1/onboarding` | Ninguno (solo sesión `AuthUser`) | Body JSON: `{ business_name, branch_name, full_name }`. Retorna `{ tenant_id, branch_id }` con status 201 Created. | 400, 401, 409 (`ONBOARDING_ALREADY_MEMBER`), 422 (`ONBOARDING_INVALID`) |
+| `POST` | `/v1/onboarding` | Ninguno (solo sesión `AuthUser`) | Body JSON: `{ business_name, branch_name, full_name, business_type? }` (`business_type` opcional; valores `TIENDA`, `LICORERA`, `BODEGA`, `RESTAURANTE`, `OTRO`; por defecto `OTRO`). Retorna `{ tenant_id, branch_id }` con status 201 Created. | 400, 401, 409 (`ONBOARDING_ALREADY_MEMBER`), 422 (`ONBOARDING_INVALID`) |
 
 ### Clientes (`/v1/customers`)
 
