@@ -64,7 +64,9 @@ impl Action {
 /// Comprueba si el rol otorga el permiso de forma base.
 pub fn base_allows(role: &str, code: &str) -> bool {
     match role {
-        "DUENO" | "ADMIN_CAJA" => true,
+        "DUENO" => true,
+        // M21: el Admin tiene todo menos costos, márgenes y descuento suelto.
+        "ADMIN_CAJA" => !matches!(code, "costs:read" | "margins:read" | "pos:discount"),
         "CAJERO" => matches!(
             code,
             "inventory:read"
@@ -74,12 +76,11 @@ pub fn base_allows(role: &str, code: &str) -> bool {
                 | "cash:open"
                 | "cash:close"
                 | "cash:history"
-                | "pos:discount"
-                | "pos:custom_item"
                 | "customers:read"
                 | "customers:write"
                 | "credit:collect"
                 | "credit:sell"
+                | "purchases:receive" // M21
         ),
         "MESERO" => matches!(code, "inventory:read" | "pos:order" | "customers:read"),
         "COCINA" => matches!(code, "inventory:read" | "pos:kitchen"),
@@ -88,12 +89,12 @@ pub fn base_allows(role: &str, code: &str) -> bool {
             "inventory:read"
                 | "pos:order"
                 | "pos:sell"
+                | "pos:custom_item"
                 | "cash:movement"
                 | "cash:open"
                 | "cash:close"
                 | "cash:history"
-                | "pos:discount"
-                | "pos:custom_item"
+                | "cash:see_expected" // M21
                 | "customers:read"
                 | "customers:write"
                 | "credit:collect"
@@ -101,17 +102,14 @@ pub fn base_allows(role: &str, code: &str) -> bool {
                 | "credit:override"
                 | "pos:refund"
                 | "inventory:adjust"
+                | "inventory:adjust_approve" // M21
                 | "reports:read"
                 | "purchases:receive"
         ),
         "BODEGA" => matches!(
             code,
-            "inventory:read"
-                | "inventory:adjust"
-                | "inventory:adjust_approve"
-                | "inventory:transfer"
-                | "purchases:receive"
-        ),
+            "inventory:read" | "inventory:adjust" | "inventory:transfer" | "purchases:receive"
+        ), // M21: sin inventory:adjust_approve
         "REPARTIDOR" => matches!(code, "inventory:read" | "pos:sell"),
         _ => false,
     }

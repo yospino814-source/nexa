@@ -151,6 +151,12 @@ impl Default for PrintSettings {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct FeaturesSettings {
+    #[serde(default)]
+    pub uses_credit: bool,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BranchSettings {
     #[serde(default)]
@@ -163,6 +169,8 @@ pub struct BranchSettings {
     pub tips: TipsSettings,
     #[serde(default)]
     pub print: PrintSettings,
+    #[serde(default)]
+    pub features: FeaturesSettings,
 }
 
 #[derive(Debug, Deserialize)]
