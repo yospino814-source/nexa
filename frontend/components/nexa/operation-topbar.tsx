@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LayoutDashboard, Store } from "lucide-react";
+import { LayoutDashboard, ReceiptText, Store } from "lucide-react";
 
 import { BranchSwitcher, UserMenu } from "@/components/auth/user-menu";
 import { BrandMark } from "@/components/nexa/brand";
@@ -15,13 +15,20 @@ export function OperationTopbar() {
   const branch = useCurrentBranch();
   const { can } = useSession();
   const cashVersion = useCashVersion();
-  const { data: cash, loading } = useApi(() => api.cash.current(branch.id), `${branch.id}:${cashVersion}`);
-  const canManageCash = ["DUENO", "ADMIN_CAJA", "CAJERO"].includes(branch.role);
+  const canSeeCash = can("cash:open");
+  const { data: cash, loading } = useApi(
+    () => (canSeeCash ? api.cash.current(branch.id) : Promise.resolve(null)),
+    `${branch.id}:${cashVersion}:${canSeeCash}`,
+  );
 
   return (
     <header className="z-30 flex h-14 shrink-0 items-center gap-3.5 border-b border-slate-200 bg-white px-4">
       <div className="flex items-center gap-3.5">
-        <Link href={can("reports:read") ? "/panel" : "/pos"} className="flex items-center gap-2 text-carbon" aria-label="Nexa POS">
+        <Link
+          href={can("reports:read") ? "/panel" : can("pos:sell") ? "/pos" : "/cuentas"}
+          className="flex items-center gap-2 text-carbon"
+          aria-label="Nexa POS"
+        >
           <BrandMark size={28} />
           <span aria-hidden className="text-[17px] font-extrabold tracking-[0.06em]">
             NE
@@ -29,17 +36,33 @@ export function OperationTopbar() {
           </span>
         </Link>
         <span aria-hidden className="hidden h-6 w-px bg-slate-200 sm:block" />
-        <span className="hidden h-8 items-center gap-1.5 rounded-full bg-slate-100 px-3 text-[13px] font-semibold text-slate-700 sm:flex">
-          <Store className="size-[15px]" aria-hidden />
-          Mostrador
-        </span>
+        <div className="flex items-center gap-2">
+          {can("pos:sell") && (
+            <Link
+              href="/pos"
+              className="flex h-8 items-center gap-1.5 rounded-full bg-slate-100 px-3 text-[13px] font-semibold text-slate-700 hover:bg-slate-200"
+            >
+              <Store className="size-[15px]" aria-hidden />
+              Mostrador
+            </Link>
+          )}
+          {can("pos:order") && (
+            <Link
+              href="/cuentas"
+              className="flex h-8 items-center gap-1.5 rounded-full bg-slate-100 px-3 text-[13px] font-semibold text-slate-700 hover:bg-slate-200"
+            >
+              <ReceiptText className="size-[15px]" aria-hidden />
+              Cuentas
+            </Link>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-1 items-center justify-center gap-2.5">
         <div className="hidden md:flex">
           <BranchSwitcher />
         </div>
-        {canManageCash && !loading && (
+        {canSeeCash && !loading && (
           <Link
             href="/caja"
             className={
