@@ -72,6 +72,7 @@ pub fn base_allows(role: &str, code: &str) -> bool {
             "inventory:read"
                 | "pos:order"
                 | "pos:sell"
+                | "pos:collect_open"
                 | "cash:movement"
                 | "cash:open"
                 | "cash:close"
@@ -82,13 +83,14 @@ pub fn base_allows(role: &str, code: &str) -> bool {
                 | "credit:sell"
                 | "purchases:receive" // M21
         ),
-        "MESERO" => matches!(code, "inventory:read" | "pos:order" | "customers:read"),
+        "MESERO" => matches!(code, "inventory:read" | "pos:order" | "pos:collect_open" | "customers:read"),
         "COCINA" => matches!(code, "inventory:read" | "pos:kitchen"),
         "SUPERVISOR" => matches!(
             code,
             "inventory:read"
                 | "pos:order"
                 | "pos:sell"
+                | "pos:collect_open"
                 | "pos:custom_item"
                 | "cash:movement"
                 | "cash:open"

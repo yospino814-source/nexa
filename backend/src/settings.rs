@@ -155,6 +155,8 @@ impl Default for PrintSettings {
 pub struct FeaturesSettings {
     #[serde(default)]
     pub uses_credit: bool,
+    #[serde(default)]
+    pub uses_tables: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

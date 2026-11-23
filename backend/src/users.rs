@@ -10,7 +10,7 @@ use crate::auth::Claims;
 use crate::error::{ApiError, DomainError, state, validation};
 use crate::tenancy;
 
-pub const ASSIGNABLE_ROLES: &[&str] = &["ADMIN_CAJA", "SUPERVISOR", "CAJERO", "BODEGA"];
+pub const ASSIGNABLE_ROLES: &[&str] = &["ADMIN_CAJA", "SUPERVISOR", "CAJERO", "BODEGA", "MESERO"];
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct TenantUser {
