@@ -4,7 +4,8 @@
 // mockRecordMovement de mock-inventory.ts.
 
 import { ApiError } from "./client";
-import { MOCK_BRANCH_ID, mockCatalog } from "./mock";
+import { MOCK_BRANCH_ID, mockCatalog, getMockRole } from "./mock";
+import { mockHasPermission } from "./mock-platform";
 import { mockRecordMovement } from "./mock-inventory";
 import type {
   CostPreviewLine,
@@ -468,6 +469,21 @@ export async function mockSupplierSetProducts(
   return structuredClone(details);
 }
 
+function maskPurchase(p: Purchase, canSeeCosts: boolean): Purchase {
+  if (canSeeCosts) return p;
+  return {
+    ...p,
+    subtotal: null,
+    total_amount: null,
+    items: p.items?.map((it) => ({
+      ...it,
+      unit_cost: null,
+      line_total: null,
+      landed_unit_cost: null,
+    })),
+  };
+}
+
 export async function mockPurchasesList(filter?: PurchaseFilter): Promise<Purchase[]> {
   let list = [...mockPurchases];
 
@@ -495,13 +511,24 @@ export async function mockPurchasesList(filter?: PurchaseFilter): Promise<Purcha
     list = list.slice(0, filter.limit);
   }
 
-  return structuredClone(list);
+  const role = getMockRole();
+  const canSeeCosts =
+    mockHasPermission(role, "purchases:create") ||
+    mockHasPermission(role, "purchases:approve") ||
+    mockHasPermission(role, "costs:read");
+
+  return list.map((p) => maskPurchase(structuredClone(p), canSeeCosts));
 }
 
 export async function mockPurchaseGet(id: Uuid): Promise<Purchase> {
   const purchase = mockPurchases.find((p) => p.id === id);
   if (!purchase) throw new ApiError(404, "not found");
-  return structuredClone(purchase);
+  const role = getMockRole();
+  const canSeeCosts =
+    mockHasPermission(role, "purchases:create") ||
+    mockHasPermission(role, "purchases:approve") ||
+    mockHasPermission(role, "costs:read");
+  return maskPurchase(structuredClone(purchase), canSeeCosts);
 }
 
 export async function mockPurchaseCreate(input: CreatePurchaseInput): Promise<Purchase> {
@@ -783,6 +810,12 @@ export async function mockPurchaseCancel(id: Uuid): Promise<Purchase> {
 }
 
 export async function mockPurchaseSummary(branchId?: Uuid, month?: string): Promise<PurchaseSummary> {
+  const role = getMockRole();
+  const canSeeCosts =
+    mockHasPermission(role, "costs:read") ||
+    mockHasPermission(role, "purchases:create") ||
+    mockHasPermission(role, "purchases:approve");
+
   const currentMonth = month || new Date().toISOString().slice(0, 7);
   const thisMonthPurchases = mockPurchases.filter((p) => {
     if (branchId && p.branch_id !== branchId) return false;
@@ -792,18 +825,18 @@ export async function mockPurchaseSummary(branchId?: Uuid, month?: string): Prom
 
   const totalNum = thisMonthPurchases
     .filter((p) => p.status === "RECIBIDA")
-    .reduce((sum, p) => sum + Number(p.total_amount), 0);
+    .reduce((sum, p) => sum + Number(p.total_amount ?? 0), 0);
 
   const toReceiveNum = thisMonthPurchases
     .filter((p) => p.status === "PENDIENTE" || p.status === "APROBADA" || p.status === "PARCIAL")
-    .reduce((sum, p) => sum + Number(p.total_amount), 0);
+    .reduce((sum, p) => sum + Number(p.total_amount ?? 0), 0);
 
   const activeCount = mockSuppliers.filter((s) => s.active).length;
 
   return {
-    total_purchased_month: dec(totalNum),
-    to_receive_month: dec(toReceiveNum),
-    to_pay_balance: dec(toReceiveNum + totalNum * 0.4),
+    total_purchased_month: canSeeCosts ? dec(totalNum) : null,
+    to_receive_month: canSeeCosts ? dec(toReceiveNum) : null,
+    to_pay_balance: canSeeCosts ? dec(toReceiveNum + totalNum * 0.4) : null,
     active_suppliers: activeCount,
   };
 }

@@ -135,6 +135,9 @@ export const PERMISSION_CATALOG: Permission[] = [
   { code: "reports:read", module: "reports", description: "Ver reportes gerenciales y de ventas" },
   { code: "settings:write", module: "settings", description: "Modificar ajustes del negocio y sucursales" },
   { code: "users:manage", module: "users", description: "Invitar usuarios y administrar roles" },
+  { code: "cash:see_expected", module: "cash", description: "Ver el efectivo esperado y la diferencia al cerrar caja" },
+  { code: "costs:read", module: "reports", description: "Ver costos de compra y costo de ventas" },
+  { code: "margins:read", module: "reports", description: "Ver márgenes y utilidad" },
 ];
 
 const CAJERO_BASE = [
@@ -145,34 +148,55 @@ const CAJERO_BASE = [
   "cash:open",
   "cash:close",
   "cash:history",
-  "pos:discount",
-  "pos:custom_item",
   "customers:read",
   "customers:write",
   "credit:collect",
+  "credit:sell",
+  "purchases:receive",
 ];
 
-const BASE_ROLE_PERMISSIONS: Record<Role, string[]> = {
+export const BASE_ROLE_PERMISSIONS: Record<Role, string[]> = {
   DUENO: PERMISSION_CATALOG.map((p) => p.code),
-  ADMIN_CAJA: PERMISSION_CATALOG.map((p) => p.code).filter((c) => c !== "settings:write" && c !== "users:manage"),
+  ADMIN_CAJA: PERMISSION_CATALOG.map((p) => p.code).filter(
+    (c) => c !== "settings:write" && c !== "users:manage" && c !== "costs:read" && c !== "margins:read" && c !== "pos:discount"
+  ),
   CAJERO: [...CAJERO_BASE],
   MESERO: ["inventory:read", "pos:order", "customers:read"],
   COCINA: ["inventory:read", "pos:kitchen"],
   SUPERVISOR: [
-    ...CAJERO_BASE,
+    "inventory:read",
+    "pos:order",
+    "pos:sell",
+    "pos:custom_item",
+    "cash:movement",
+    "cash:open",
+    "cash:close",
+    "cash:history",
+    "cash:see_expected",
+    "customers:read",
+    "customers:write",
+    "credit:collect",
+    "credit:sell",
+    "credit:override",
     "pos:refund",
     "inventory:adjust",
+    "inventory:adjust_approve",
     "reports:read",
+    "purchases:receive",
   ],
   BODEGA: [
     "inventory:read",
     "inventory:adjust",
-    "inventory:adjust_approve",
     "inventory:transfer",
     "purchases:receive",
   ],
   REPARTIDOR: ["pos:sell", "inventory:read"],
 };
+
+export function mockHasPermission(role: Role, code: string): boolean {
+  if (role === "DUENO") return true;
+  return BASE_ROLE_PERMISSIONS[role]?.includes(code) ?? false;
+}
 
 // Almacén de overrides en memoria para el modo mock
 const mockRoleOverrides = new Map<Role, Map<string, boolean>>();
@@ -206,6 +230,9 @@ const mockBranchSettings: Record<string, BranchSettings> = {
       ticket_width_mm: 80,
       header_text: "Licorera La 15 S.A.S.\nNIT: 901.234.567-8\nIVA Régimen Común",
       footer_text: "¡Gracias por su compra!\nConserve esta tirilla para cualquier reclamo o garantía.",
+    },
+    features: {
+      uses_credit: false,
     },
   },
 };

@@ -31,6 +31,7 @@ export function CashMovementDialog({
   kind,
   sessionId,
   available,
+  expectedHidden = false,
   tipsPending = 0,
   onClose,
   onSaved,
@@ -39,6 +40,7 @@ export function CashMovementDialog({
   sessionId: string;
   /** Efectivo disponible en gaveta. */
   available: number;
+  expectedHidden?: boolean;
   /** Propinas pendientes por pagar a meseros. */
   tipsPending?: number;
   onClose: () => void;
@@ -52,6 +54,7 @@ export function CashMovementDialog({
           initialKind={kind}
           sessionId={sessionId}
           available={available}
+          expectedHidden={expectedHidden}
           tipsPending={tipsPending}
           onClose={onClose}
           onSaved={onSaved}
@@ -65,6 +68,7 @@ function CashMovementDialogInner({
   initialKind,
   sessionId,
   available,
+  expectedHidden = false,
   tipsPending,
   onClose,
   onSaved,
@@ -72,6 +76,7 @@ function CashMovementDialogInner({
   initialKind: CashMovementKind;
   sessionId: string;
   available: number;
+  expectedHidden?: boolean;
   tipsPending: number;
   onClose: () => void;
   onSaved: () => void;
@@ -88,7 +93,7 @@ function CashMovementDialogInner({
   const [error, setError] = useState<string | null>(null);
 
   const isOut = tab === "RETIRO" || tab === "PROPINA_PAGADA";
-  const tooMuch = isOut && amount > available;
+  const tooMuch = !expectedHidden && isOut && amount > available;
 
   const isValid = (() => {
     if (amount <= 0 || tooMuch) return false;
@@ -196,9 +201,10 @@ function CashMovementDialogInner({
         </DialogTitle>
         <DialogDescription className="mt-1 text-sm text-slate-500">
           {tab === "INGRESO" && "Entra efectivo a la gaveta sin provenir de una venta."}
-          {tab === "RETIRO" && `Sale efectivo de la gaveta. Disponible: ${formatCOP(available)}.`}
+          {tab === "RETIRO" &&
+            (expectedHidden ? "Sale efectivo de la gaveta." : `Sale efectivo de la gaveta. Disponible: ${formatCOP(available)}.`)}
           {tab === "PROPINA_PAGADA" &&
-            `Liquidación de propina recolectada. Disponible en caja: ${formatCOP(available)}.`}
+            (expectedHidden ? "Liquidación de propina recolectada." : `Liquidación de propina recolectada. Disponible en caja: ${formatCOP(available)}.`)}
         </DialogDescription>
       </div>
 

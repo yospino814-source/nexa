@@ -396,6 +396,7 @@ export type CashSummary = {
   cash_out: Decimal;
   /** Base + efectivo cobrado + ingresos - retiros. */
   expected_cash: Decimal;
+  expected_hidden: boolean;
   tips_total: Decimal;
   tips_paid: Decimal;
   tips_pending: Decimal;
@@ -499,7 +500,7 @@ export type LocationStock = {
   on_hand: Decimal;
   reserved: Decimal;
   min_qty: Decimal | null;
-  avg_cost: Decimal;
+  avg_cost: Decimal | null;
 };
 
 export type ProductDetail = {
@@ -539,13 +540,13 @@ export type ArchivePlanItem = {
   location_id: Uuid;
   location_name: string;
   on_hand: Decimal;
-  avg_cost: Decimal;
-  value: Decimal;
+  avg_cost: Decimal | null;
+  value: Decimal | null;
 };
 
 export type ArchiveNeedsConfirmData = {
   plan: ArchivePlanItem[];
-  total_value: Decimal;
+  total_value: Decimal | null;
 };
 
 export type OptionItem = {
@@ -795,8 +796,8 @@ export type PurchaseItem = {
   product_name: string;
   sku: string | null;
   qty: Decimal;
-  unit_cost: Decimal;
-  line_total: Decimal;
+  unit_cost: Decimal | null;
+  line_total: Decimal | null;
   tax_code: TaxCode | null;
   tax_rate: Decimal | null;
   qty_received?: Decimal;
@@ -830,9 +831,9 @@ export type Purchase = {
   iva_to_cost?: boolean;
   approved_by?: Uuid | null;
   approved_at?: string | null;
-  subtotal: Decimal;
+  subtotal: Decimal | null;
   tax_amount: Decimal;
-  total_amount: Decimal;
+  total_amount: Decimal | null;
   items_count: number;
   received_at: string | null;
   notes: string | null;
@@ -895,12 +896,12 @@ export type CostPreviewLine = {
   product_id: Uuid;
   product_name: string;
   qty: Decimal;
-  unit_cost: Decimal;
+  unit_cost: Decimal | null;
   purchase_factor: Decimal;
   discount_alloc: Decimal;
   freight_alloc: Decimal;
   tax_amount: Decimal;
-  landed_unit_cost: Decimal;
+  landed_unit_cost: Decimal | null;
   current_price: Decimal | null;
   new_sale_price: Decimal | null;
   resulting_margin_pct: Decimal | null;
@@ -939,9 +940,9 @@ export type PurchaseFilter = {
 
 /** src/procurement.rs::PurchaseSummary */
 export type PurchaseSummary = {
-  total_purchased_month: Decimal;
-  to_receive_month?: Decimal;
-  to_pay_balance?: Decimal;
+  total_purchased_month: Decimal | null;
+  to_receive_month?: Decimal | null;
+  to_pay_balance?: Decimal | null;
   active_suppliers: number;
 };
 
@@ -1029,12 +1030,18 @@ export type PrintSettings = {
   footer_text: string | null;
 };
 
+export type FeaturesSettings = {
+  uses_credit: boolean;
+};
+
 export type BranchSettings = {
   pos: PosSettings;
   cash: CashSettings;
   inventory: InventorySettings;
   tips: TipsSettings;
   print: PrintSettings;
+  features?: FeaturesSettings;
+  uses_credit?: boolean;
 };
 
 export type AuditEntry = {
@@ -1338,11 +1345,11 @@ export type DashboardKpis = {
   net_sale: Decimal;
   sales_count: number;
   avg_ticket: Decimal;
-  gross_margin: Decimal;
-  margin_pct: Decimal;
+  gross_margin: Decimal | null;
+  margin_pct: Decimal | null;
   refunds: Decimal;
   tips: Decimal;
-  cost_missing_lines: number;
+  cost_missing_lines: number | null;
 };
 
 export type DashboardHourlyPoint = {
@@ -1428,13 +1435,13 @@ export type SalesByDayRow = {
   devoluciones: Decimal;
   venta_neta: Decimal;
   ticket_promedio: Decimal;
-  margen: Decimal;
-  cost_missing_lines: number;
+  margen: Decimal | null;
+  cost_missing_lines: number | null;
 };
 
 export type SalesByDayResponse = {
   period: DashboardDateRange;
-  cost_missing_lines: number;
+  cost_missing_lines: number | null;
   rows: SalesByDayRow[];
 };
 
@@ -1446,15 +1453,15 @@ export type SalesByProductRow = {
   categoria: string;
   cantidad: Decimal;
   venta_sin_impuesto: Decimal;
-  costo: Decimal;
-  margen: Decimal;
-  pct_margen: Decimal;
-  cost_missing_lines: number;
+  costo: Decimal | null;
+  margen: Decimal | null;
+  pct_margen: Decimal | null;
+  cost_missing_lines: number | null;
 };
 
 export type SalesByProductResponse = {
   period: DashboardDateRange;
-  cost_missing_lines: number;
+  cost_missing_lines: number | null;
   rows: SalesByProductRow[];
 };
 
@@ -1463,15 +1470,15 @@ export type SalesByCategoryRow = {
   categoria: string;
   cantidad: Decimal;
   venta_sin_impuesto: Decimal;
-  costo: Decimal;
-  margen: Decimal;
-  pct_margen: Decimal;
-  cost_missing_lines: number;
+  costo: Decimal | null;
+  margen: Decimal | null;
+  pct_margen: Decimal | null;
+  cost_missing_lines: number | null;
 };
 
 export type SalesByCategoryResponse = {
   period: DashboardDateRange;
-  cost_missing_lines: number;
+  cost_missing_lines: number | null;
   rows: SalesByCategoryRow[];
 };
 
@@ -1523,13 +1530,13 @@ export type InventoryValuationRow = {
   producto: string;
   ubicacion: string;
   existencias: Decimal;
-  costo_promedio: Decimal;
-  valor: Decimal;
+  costo_promedio: Decimal | null;
+  valor: Decimal | null;
 };
 
 export type InventoryValuationResponse = {
   period: DashboardDateRange;
-  total_valor: Decimal;
+  total_valor: Decimal | null;
   rows: InventoryValuationRow[];
 };
 
@@ -2098,8 +2105,8 @@ export interface InventoryAdjustment {
   qty_delta: Decimal;
   reason_code: AdjustmentReasonCode;
   notes?: string | null;
-  unit_cost: Decimal;
-  value: Decimal;
+  unit_cost: Decimal | null;
+  value: Decimal | null;
   status: AdjustmentStatus;
   requested_by: Uuid;
   requester_name?: string | null;

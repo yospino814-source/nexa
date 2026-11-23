@@ -22,6 +22,8 @@ import type {
   SalesByProductResponse,
   SalesByProductRow,
 } from "./types";
+import { getMockRole } from "./mock";
+import { mockHasPermission } from "./mock-platform";
 
 const money = (n: number) => (Math.round(n * 100) / 100).toFixed(2);
 const qtyStr = (n: number) => (Math.round(n * 10000) / 10000).toFixed(4);
@@ -266,6 +268,7 @@ const LIQUOR_PRODUCTS: LiquorBaseItem[] = [
 
 export function mockSalesByDay(query?: ReportQuery): SalesByDayResponse {
   const { from, to, fromDate, spanDays, branchFactor } = resolveRange(query);
+  const canSeeMargins = mockHasPermission(getMockRole(), "margins:read");
 
   const rows: SalesByDayRow[] = Array.from({ length: spanDays }, (_, idx) => {
     const cur = addUtcDays(fromDate, idx);
@@ -284,14 +287,14 @@ export function mockSalesByDay(query?: ReportQuery): SalesByDayResponse {
       devoluciones: money(devoluciones),
       venta_neta: money(ventaNeta),
       ticket_promedio: money(ticketPromedio),
-      margen: money(margen),
-      cost_missing_lines: 0,
+      margen: canSeeMargins ? money(margen) : null,
+      cost_missing_lines: canSeeMargins ? 0 : null,
     };
   });
 
   return {
     period: { from, to },
-    cost_missing_lines: 0,
+    cost_missing_lines: canSeeMargins ? 0 : null,
     rows,
   };
 }
@@ -301,6 +304,8 @@ export function mockSalesByDay(query?: ReportQuery): SalesByDayResponse {
 export function mockSalesByProduct(query?: ReportQuery): SalesByProductResponse {
   const { from, to, spanDays, branchFactor } = resolveRange(query);
   const scale = Math.max(1, spanDays * 0.85) * branchFactor;
+  const canSeeCosts = mockHasPermission(getMockRole(), "costs:read");
+  const canSeeMargins = mockHasPermission(getMockRole(), "margins:read");
 
   const rows: SalesByProductRow[] = LIQUOR_PRODUCTS.map((p) => {
     const cantidad = Math.max(1, Math.round(p.dailyUnits * scale));
@@ -315,16 +320,16 @@ export function mockSalesByProduct(query?: ReportQuery): SalesByProductResponse 
       categoria: p.category,
       cantidad: qtyStr(cantidad),
       venta_sin_impuesto: money(ventaSinImpuesto),
-      costo: money(costo),
-      margen: money(margen),
-      pct_margen: money(pctMargen),
-      cost_missing_lines: 0,
+      costo: canSeeCosts ? money(costo) : null,
+      margen: canSeeMargins ? money(margen) : null,
+      pct_margen: canSeeMargins ? money(pctMargen) : null,
+      cost_missing_lines: canSeeCosts ? 0 : null,
     };
   }).sort((a, b) => Number(b.venta_sin_impuesto) - Number(a.venta_sin_impuesto));
 
   return {
     period: { from, to },
-    cost_missing_lines: 0,
+    cost_missing_lines: canSeeCosts ? 0 : null,
     rows,
   };
 }
@@ -333,14 +338,16 @@ export function mockSalesByProduct(query?: ReportQuery): SalesByProductResponse 
 
 export function mockSalesByCategory(query?: ReportQuery): SalesByCategoryResponse {
   const prod = mockSalesByProduct(query);
+  const canSeeCosts = mockHasPermission(getMockRole(), "costs:read");
+  const canSeeMargins = mockHasPermission(getMockRole(), "margins:read");
   const byCat = new Map<string, { cantidad: number; venta: number; costo: number; margen: number }>();
 
   for (const r of prod.rows) {
     const prev = byCat.get(r.categoria) ?? { cantidad: 0, venta: 0, costo: 0, margen: 0 };
     prev.cantidad += Number(r.cantidad);
     prev.venta += Number(r.venta_sin_impuesto);
-    prev.costo += Number(r.costo);
-    prev.margen += Number(r.margen);
+    prev.costo += Number(r.costo ?? 0);
+    prev.margen += Number(r.margen ?? 0);
     byCat.set(r.categoria, prev);
   }
 
@@ -349,16 +356,16 @@ export function mockSalesByCategory(query?: ReportQuery): SalesByCategoryRespons
       categoria,
       cantidad: qtyStr(agg.cantidad),
       venta_sin_impuesto: money(agg.venta),
-      costo: money(agg.costo),
-      margen: money(agg.margen),
-      pct_margen: money(agg.venta > 0 ? (agg.margen / agg.venta) * 100 : 0),
-      cost_missing_lines: 0,
+      costo: canSeeCosts ? money(agg.costo) : null,
+      margen: canSeeMargins ? money(agg.margen) : null,
+      pct_margen: canSeeMargins ? money(agg.venta > 0 ? (agg.margen / agg.venta) * 100 : 0) : null,
+      cost_missing_lines: canSeeCosts ? 0 : null,
     }))
     .sort((a, b) => Number(b.venta_sin_impuesto) - Number(a.venta_sin_impuesto));
 
   return {
     period: prod.period,
-    cost_missing_lines: 0,
+    cost_missing_lines: canSeeCosts ? 0 : null,
     rows,
   };
 }
@@ -486,6 +493,7 @@ export function mockInventoryValuation(query?: ReportQuery): InventoryValuationR
   const { from, to, branchFactor } = resolveRange(query);
   const mult = branchFactor > 1 ? 1.5 : 1;
   const branchLabel = query?.branchId ? "Sucursal Principal" : "Todas las sucursales";
+  const canSeeCosts = mockHasPermission(getMockRole(), "costs:read");
 
   const rows: InventoryValuationRow[] = [];
   let totalValor = 0;
@@ -502,8 +510,8 @@ export function mockInventoryValuation(query?: ReportQuery): InventoryValuationR
         producto: p.name,
         ubicacion: "Piso de venta",
         existencias: qtyStr(floorUnits),
-        costo_promedio: money(p.unitCost),
-        valor: money(val),
+        costo_promedio: canSeeCosts ? money(p.unitCost) : null,
+        valor: canSeeCosts ? money(val) : null,
       });
     }
     const bodegaUnits = Math.round(p.warehouseStock * mult);
@@ -517,17 +525,17 @@ export function mockInventoryValuation(query?: ReportQuery): InventoryValuationR
         producto: p.name,
         ubicacion: "Bodega Principal",
         existencias: qtyStr(bodegaUnits),
-        costo_promedio: money(p.unitCost),
-        valor: money(val),
+        costo_promedio: canSeeCosts ? money(p.unitCost) : null,
+        valor: canSeeCosts ? money(val) : null,
       });
     }
   }
 
-  rows.sort((a, b) => Number(b.valor) - Number(a.valor));
+  rows.sort((a, b) => Number(b.valor ?? 0) - Number(a.valor ?? 0));
 
   return {
     period: { from, to },
-    total_valor: money(totalValor),
+    total_valor: canSeeCosts ? money(totalValor) : null,
     rows,
   };
 }
@@ -645,53 +653,87 @@ export function mockExportReportCsv(
   switch (slug) {
     case "sales-by-day": {
       const data = mockSalesByDay(query);
+      const canSeeMargins = mockHasPermission(getMockRole(), "margins:read");
+      const headers = ["fecha", "ventas", "venta_bruta", "devoluciones", "venta_neta", "ticket_promedio"];
+      if (canSeeMargins) headers.push("margen");
       return {
         filename: `${slug}_${data.period.from}_${data.period.to}.csv`,
         body: buildCsv(
-          ["fecha", "ventas", "venta_bruta", "devoluciones", "venta_neta", "ticket_promedio", "margen"],
-          data.rows.map((r) => [
-            r.fecha,
-            String(r.ventas),
-            formatCsvDecimal(r.venta_bruta),
-            formatCsvDecimal(r.devoluciones),
-            formatCsvDecimal(r.venta_neta),
-            formatCsvDecimal(r.ticket_promedio),
-            formatCsvDecimal(r.margen),
-          ]),
+          headers,
+          data.rows.map((r) => {
+            const row = [
+              r.fecha,
+              String(r.ventas),
+              formatCsvDecimal(r.venta_bruta),
+              formatCsvDecimal(r.devoluciones),
+              formatCsvDecimal(r.venta_neta),
+              formatCsvDecimal(r.ticket_promedio),
+            ];
+            if (canSeeMargins && r.margen !== null) row.push(formatCsvDecimal(r.margen));
+            return row;
+          }),
         ),
       };
     }
     case "sales-by-product": {
       const data = mockSalesByProduct(query);
+      const canSeeCosts = mockHasPermission(getMockRole(), "costs:read");
+      const canSeeMargins = mockHasPermission(getMockRole(), "margins:read");
+      const headers = ["sku", "producto", "categoría", "cantidad", "venta_sin_impuesto"];
+      if (canSeeCosts) headers.push("costo");
+      if (canSeeMargins) {
+        headers.push("margen");
+        headers.push("pct_margen");
+      }
       return {
         filename: `${slug}_${data.period.from}_${data.period.to}.csv`,
         body: buildCsv(
-          ["sku", "producto", "categoría", "cantidad", "venta_sin_impuesto", "costo", "margen", "pct_margen"],
-          data.rows.map((r) => [
-            r.sku ?? "",
-            r.producto,
-            r.categoria,
-            formatCsvQty(r.cantidad),
-            formatCsvDecimal(r.venta_sin_impuesto),
-            formatCsvDecimal(r.costo),
-            formatCsvDecimal(r.margen),
-            formatCsvDecimal(r.pct_margen),
-          ]),
+          headers,
+          data.rows.map((r) => {
+            const row = [
+              r.sku ?? "",
+              r.producto,
+              r.categoria,
+              formatCsvQty(r.cantidad),
+              formatCsvDecimal(r.venta_sin_impuesto),
+            ];
+            if (canSeeCosts && r.costo !== null) row.push(formatCsvDecimal(r.costo));
+            if (canSeeMargins) {
+              if (r.margen !== null) row.push(formatCsvDecimal(r.margen));
+              if (r.pct_margen !== null) row.push(formatCsvDecimal(r.pct_margen));
+            }
+            return row;
+          }),
         ),
       };
     }
     case "sales-by-category": {
       const data = mockSalesByCategory(query);
+      const canSeeCosts = mockHasPermission(getMockRole(), "costs:read");
+      const canSeeMargins = mockHasPermission(getMockRole(), "margins:read");
+      const headers = ["categoría", "cantidad", "venta_sin_impuesto"];
+      if (canSeeCosts) headers.push("costo");
+      if (canSeeMargins) {
+        headers.push("margen");
+        headers.push("pct_margen");
+      }
       return {
         filename: `${slug}_${data.period.from}_${data.period.to}.csv`,
         body: buildCsv(
-          ["categoría", "cantidad", "venta_sin_impuesto", "margen"],
-          data.rows.map((r) => [
-            r.categoria,
-            formatCsvQty(r.cantidad),
-            formatCsvDecimal(r.venta_sin_impuesto),
-            formatCsvDecimal(r.margen),
-          ]),
+          headers,
+          data.rows.map((r) => {
+            const row = [
+              r.categoria,
+              formatCsvQty(r.cantidad),
+              formatCsvDecimal(r.venta_sin_impuesto),
+            ];
+            if (canSeeCosts && r.costo !== null) row.push(formatCsvDecimal(r.costo));
+            if (canSeeMargins) {
+              if (r.margen !== null) row.push(formatCsvDecimal(r.margen));
+              if (r.pct_margen !== null) row.push(formatCsvDecimal(r.pct_margen));
+            }
+            return row;
+          }),
         ),
       };
     }
@@ -722,17 +764,28 @@ export function mockExportReportCsv(
     }
     case "inventory-valuation": {
       const data = mockInventoryValuation(query);
+      const canSeeCosts = mockHasPermission(getMockRole(), "costs:read");
+      const headers = ["producto", "ubicación", "existencias"];
+      if (canSeeCosts) {
+        headers.push("costo_promedio");
+        headers.push("valor");
+      }
       return {
         filename: `${slug}_${data.period.from}_${data.period.to}.csv`,
         body: buildCsv(
-          ["producto", "ubicación", "existencias", "costo_promedio", "valor"],
-          data.rows.map((r) => [
-            r.producto,
-            r.ubicacion,
-            formatCsvQty(r.existencias),
-            formatCsvDecimal(r.costo_promedio),
-            formatCsvDecimal(r.valor),
-          ]),
+          headers,
+          data.rows.map((r) => {
+            const row = [
+              r.producto,
+              r.ubicacion,
+              formatCsvQty(r.existencias),
+            ];
+            if (canSeeCosts) {
+              if (r.costo_promedio !== null) row.push(formatCsvDecimal(r.costo_promedio));
+              if (r.valor !== null) row.push(formatCsvDecimal(r.valor));
+            }
+            return row;
+          }),
         ),
       };
     }

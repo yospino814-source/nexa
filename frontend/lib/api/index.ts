@@ -6,7 +6,8 @@
 
 import { ApiError, downloadBlob, request, saveBlob, USE_MOCKS } from "./client";
 import { mockPhotos } from "@/lib/product-image";
-import { MOCK_BRANCH_ID, mockCatalog, mockGetDashboard } from "./mock";
+import { MOCK_BRANCH_ID, mockCatalog, mockGetDashboard, getMockRole } from "./mock";
+export { getMockRole, setMockRole } from "./mock";
 import {
   mockExportReportCsv,
   mockInventoryRotation,
@@ -88,6 +89,7 @@ import {
   mockUpdateBranch,
   mockRecordLoginAttempt,
   PERMISSION_CATALOG,
+  BASE_ROLE_PERMISSIONS,
 } from "./mock-platform";
 import {
   mockCustomers,
@@ -687,6 +689,7 @@ function seedClosedSessions(): CashSummary[] {
       tips_total: "0.00",
       tips_paid: "0.00",
       tips_pending: "0.00",
+      expected_hidden: false,
       state_token: "mock-closed-state",
     };
   });
@@ -773,20 +776,44 @@ function mockSummary(session: CashSession): CashSummary {
   }));
   const tipsTotal = 0;
   const tipsPending = Math.max(0, tipsTotal - tipsPaid);
+  const role = getMockRole();
+  const expectedHidden = role === "CAJERO";
+  const rawExpected = Number(session.opening_amount) + cash + cashIn - cashOut;
+
+  let sessionCopy = session;
+  let byMethodEntries = [...byMethod.entries()].map(([method, v]) => ({
+    method: method as Payment["method"],
+    amount: dec(v.amount),
+    count: v.count,
+  }));
+  let movementsResult = movementsByKind;
+  let cashInResult = dec(cashIn);
+  let cashOutResult = dec(cashOut);
+  let expectedResult = dec(rawExpected);
+
+  if (expectedHidden) {
+    byMethodEntries = byMethodEntries.filter((m) => m.method !== "EFECTIVO");
+    movementsResult = [];
+    cashInResult = "0.00";
+    cashOutResult = "0.00";
+    expectedResult = "0.00";
+    sessionCopy = {
+      ...session,
+      expected_cash: null,
+      difference: null,
+    };
+  }
 
   return {
-    session,
+    session: sessionCopy,
     sales_count: sales.length,
     sales_total: dec(sales.reduce((sum, s) => sum + Number(s.order.total_amount), 0)),
-    by_method: [...byMethod.entries()].map(([method, v]) => ({
-      method: method as Payment["method"],
-      amount: dec(v.amount),
-      count: v.count,
-    })),
-    movements_by_kind: movementsByKind,
-    cash_in: dec(cashIn),
-    cash_out: dec(cashOut),
-    expected_cash: dec(Number(session.opening_amount) + cash + cashIn - cashOut),
+    by_method: byMethodEntries,
+    movements_by_kind: movementsResult,
+    cash_in: cashInResult,
+    cash_out: cashOutResult,
+    expected_cash: expectedResult,
+    expected_hidden: expectedHidden,
     tips_total: dec(tipsTotal),
     tips_paid: dec(tipsPaid),
     tips_pending: dec(tipsPending),
@@ -1488,12 +1515,17 @@ export const api = {
     async context(): Promise<SessionContext> {
       if (USE_MOCKS) {
         await delay();
+        const role = getMockRole();
+        const perms =
+          role === "DUENO"
+            ? PERMISSION_CATALOG.map((p) => p.code)
+            : BASE_ROLE_PERMISSIONS[role] ?? [];
         return {
           uid: null,
           tenant: null,
           branch: MOCK_BRANCH_ID,
-          role: "DUENO",
-          permissions: PERMISSION_CATALOG.map((p) => p.code),
+          role,
+          permissions: perms,
         };
       }
       return request("/v1/context");
@@ -1503,7 +1535,8 @@ export const api = {
     async branches(): Promise<BranchAccess[]> {
       if (USE_MOCKS) {
         await delay();
-        return mockBranchesList.map((b) => ({ id: b.id, name: b.name, code: b.code, role: "DUENO" as const }));
+        const role = getMockRole();
+        return mockBranchesList.map((b) => ({ id: b.id, name: b.name, code: b.code, role }));
       }
       return request("/v1/branches");
     },
@@ -1698,8 +1731,28 @@ export const api = {
       if (curSummary.state_token !== stateToken) {
         throw new ApiError(409, "Hubo movimientos nuevos mientras contabas. Volvé a contar.", "CASH_STATE_CHANGED");
       }
-      const expected = Number(curSummary.expected_cash);
+      const sales = [...mockSales.values()]
+        .map((s) => s.response)
+        .filter((r) => r.order.status === "COBRADA" && sessionOf.get(r.order.id) === mockCash?.id);
+      let cashTotal = 0;
+      for (const sale of sales) {
+        for (const p of sale.payments) {
+          if (p.method === "EFECTIVO") cashTotal += Number(p.amount);
+        }
+      }
+      const moves = mockCashMoves.filter((m) => m.sessionId === mockCash?.id);
+      let inTotal = 0;
+      let outTotal = 0;
+      for (const m of moves) {
+        if (["INGRESO", "ABONO_CARTERA", "ABONO_SEPARADO", "RECARGA_SALDO"].includes(m.kind)) inTotal += m.amount;
+        else outTotal += m.amount;
+      }
+      const expected = Number(mockCash.opening_amount) + cashTotal + inTotal - outTotal;
       const counted = Number(countedCash);
+      const diff = Math.abs(counted - expected);
+      if (diff > 0 && (!notes || !notes.trim())) {
+        throw new ApiError(422, "Hay una diferencia en la caja. Escribí una nota y volvé a cerrar.", "CASH_NOTES_REQUIRED");
+      }
       const reg = mockRegisters.find((r) => r.id === mockCash?.register_id);
       if (reg) reg.open_session = null;
       const closed: CashSession = {
@@ -3715,6 +3768,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   CASH_INSUFFICIENT: "No hay suficiente efectivo en la caja.",
   CASH_KIND_NOT_ALLOWED: "Ese tipo de movimiento no se registra a mano.",
   CASH_STATE_CHANGED: "Hubo movimientos nuevos mientras contabas. Volvé a contar.",
+  CASH_NOTES_REQUIRED: "Hay una diferencia en la caja. Escribí una nota y volvé a cerrar.",
   CUSTOMER_INVALID: "Revisá los datos del cliente.",
   CUSTOMER_DUPLICATED: "Ya existe un cliente con ese documento.",
   CUSTOMER_DV_CONFLICT: "El dígito de verificación no coincide.",
@@ -3864,7 +3918,7 @@ export function friendlyError(error: unknown): string {
   if (m.includes("cannot modify DUENO permissions")) return "Los permisos del Dueño no se pueden modificar.";
   if (m.includes("price override is not allowed")) return "No está permitido cambiar el precio manualmente en esta sucursal.";
   if (m.includes("discount exceeds maximum allowed")) return "El descuento supera el máximo permitido para esta sucursal.";
-  if (m.includes("notes are required when cash difference exceeds tolerance")) return "Tenés que justificar el descuadre de caja en las notas de cierre.";
+  if (m.includes("notes are required when cash difference exceeds tolerance") || m.includes("CASH_NOTES_REQUIRED") || m.includes("diferencia en la caja")) return "Hay una diferencia en la caja. Escribí una nota y volvé a cerrar.";
   if (m.includes("one session per user")) return "Ya tenés un turno de caja abierto en esta sucursal.";
   if (m.includes("negative stock")) return "No se permite dejar el stock en negativo en esta sucursal.";
   if (m.includes("refund requires approval")) return "Se requiere autorización de un administrador para cancelar esta orden.";

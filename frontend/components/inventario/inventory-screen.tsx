@@ -155,7 +155,10 @@ export function InventoryScreen() {
   const showReportsTab = canReadReports && activeTab === "REPORTES";
   if (error && !showReportsTab) return <Notice text="No se pudo cargar el inventario." onRetry={reload} />;
 
-  const valued = items.reduce((s, i) => s + Number(i.on_hand) * Number(i.cost_price ?? 0), 0);
+  const hasCost = items.some((i) => i.cost_price !== null);
+  const valued = hasCost
+    ? items.reduce((s, i) => s + Number(i.on_hand) * Number(i.cost_price ?? 0), 0)
+    : null;
   const low = items.filter((i) => i.status === "BAJO");
   const out = items.filter((i) => i.status === "AGOTADO");
   const destinations = branches.filter((b) => b.id !== branch.id && ADMIN_ROLES.includes(b.role));
@@ -270,7 +273,7 @@ export function InventoryScreen() {
           <StatCard
             title="Productos activos"
             value={`${items.length} productos`}
-            caption={`Valorizado a costo en ${formatCOP(valued)}`}
+            caption={hasCost && valued !== null ? `Valorizado a costo en ${formatCOP(valued)}` : ""}
             icon={ClipboardList}
           />
           <StatCard
@@ -365,7 +368,7 @@ export function InventoryScreen() {
               <th className="px-4 py-4 font-semibold">Tipo</th>
               <th className="px-4 py-4 font-semibold">Categoría</th>
               <th className="px-4 py-4 text-right font-semibold">Precio venta</th>
-              <th className="px-4 py-4 text-right font-semibold">Costo unit.</th>
+              {hasCost && <th className="px-4 py-4 text-right font-semibold">Costo unit.</th>}
               <th className="px-4 py-4 text-right font-semibold">Disponible</th>
               <th className="px-4 py-4 text-right font-semibold">Mínimo</th>
               <th className="px-4 py-4 text-center font-semibold">Estado</th>
@@ -400,7 +403,11 @@ export function InventoryScreen() {
                     {i.category ? <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{i.category}</span> : "—"}
                   </td>
                   <td className="px-4 py-4 text-right font-semibold tabular-nums">{i.price ? formatCOP(Number(i.price)) : "—"}</td>
-                  <td className="px-4 py-4 text-right text-slate-500 tabular-nums">{i.cost_price ? formatCOP(Number(i.cost_price)) : "—"}</td>
+                  {hasCost && (
+                    <td className="px-4 py-4 text-right text-slate-500 tabular-nums">
+                      {i.cost_price ? formatCOP(Number(i.cost_price)) : "—"}
+                    </td>
+                  )}
                   <td
                     className={cn(
                       "px-4 py-4 text-right text-base font-bold tabular-nums",
@@ -626,7 +633,21 @@ function Notice({ text, onRetry }: { text: string; onRetry?: () => void }) {
 
 /** CSV con BOM y punto y coma: Excel en español lo abre con columnas y tildes bien. */
 function exportCsv(rows: StockLevel[], branchName: string) {
-  const header = ["Producto", "SKU", "Código de barras", "Categoría", "Precio venta", "Costo", "Existencia", "Reservado", "Disponible", "Mínimo", "Estado", "Valor a costo"];
+  const hasCost = rows.some((r) => r.cost_price !== null);
+  const header = [
+    "Producto",
+    "SKU",
+    "Código de barras",
+    "Categoría",
+    "Precio venta",
+    ...(hasCost ? ["Costo"] : []),
+    "Existencia",
+    "Reservado",
+    "Disponible",
+    "Mínimo",
+    "Estado",
+    ...(hasCost ? ["Valor a costo"] : []),
+  ];
   const esc = (v: string | number | null) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const num = (v: string | number | null) => String(Number(v ?? 0)).replace(".", ",");
   const lines = rows.map((r) =>
@@ -636,13 +657,13 @@ function exportCsv(rows: StockLevel[], branchName: string) {
       esc(r.barcode),
       esc(r.category),
       num(r.price),
-      num(r.cost_price),
+      ...(hasCost ? [num(r.cost_price)] : []),
       num(r.on_hand),
       num(r.reserved),
       num(r.available),
       num(r.min_qty),
       esc(STATUS[r.status].label),
-      num(Number(r.on_hand) * Number(r.cost_price ?? 0)),
+      ...(hasCost ? [num(Number(r.on_hand) * Number(r.cost_price ?? 0))] : []),
     ].join(";"),
   );
   const blob = new Blob(["﻿" + [header.map(esc).join(";"), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" });

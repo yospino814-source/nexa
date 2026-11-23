@@ -5,8 +5,20 @@ import type {
   DashboardKpis,
   DashboardQuery,
   DashboardResponse,
+  Role,
   Uuid,
 } from "./types";
+import { mockHasPermission } from "./mock-platform";
+
+let currentMockRole: Role = "DUENO";
+
+export function setMockRole(role: Role) {
+  currentMockRole = role;
+}
+
+export function getMockRole(): Role {
+  return currentMockRole;
+}
 
 export const MOCK_BRANCH_ID: Uuid = "00000000-0000-4000-8000-000000000001";
 
@@ -159,17 +171,18 @@ export function mockGetDashboard(query?: DashboardQuery): DashboardResponse {
   const lineTotalSum = Math.round(grossTotal / 1.12);
   const marginPct = 32.4;
   const grossMargin = Math.round(lineTotalSum * (marginPct / 100));
+  const canSeeMargins = mockHasPermission(currentMockRole, "margins:read");
 
   const kpis: DashboardKpis = {
     gross_sale: moneyStr(grossTotal),
     net_sale: moneyStr(netTotal),
     sales_count: salesTotal,
     avg_ticket: moneyStr(salesTotal > 0 ? grossTotal / salesTotal : 0),
-    gross_margin: moneyStr(grossMargin),
-    margin_pct: marginPct.toFixed(2),
+    gross_margin: canSeeMargins ? moneyStr(grossMargin) : null,
+    margin_pct: canSeeMargins ? marginPct.toFixed(2) : null,
     refunds: moneyStr(refundsTotal),
     tips: moneyStr(tipsTotal),
-    cost_missing_lines: 0,
+    cost_missing_lines: canSeeMargins ? 0 : null,
   };
 
   const prevGross = Math.round(grossTotal * 0.89);
@@ -186,11 +199,11 @@ export function mockGetDashboard(query?: DashboardQuery): DashboardResponse {
     net_sale: moneyStr(prevNet),
     sales_count: prevSalesCount,
     avg_ticket: moneyStr(prevSalesCount > 0 ? prevGross / prevSalesCount : 0),
-    gross_margin: moneyStr(prevMargin),
-    margin_pct: prevMarginPct.toFixed(2),
+    gross_margin: canSeeMargins ? moneyStr(prevMargin) : null,
+    margin_pct: canSeeMargins ? prevMarginPct.toFixed(2) : null,
     refunds: moneyStr(prevRefunds),
     tips: moneyStr(prevTips),
-    cost_missing_lines: 0,
+    cost_missing_lines: canSeeMargins ? 0 : null,
   };
 
   const topBaseUnits = [142, 84, 65, 52, 48, 36, 44, 38, 29, 41];

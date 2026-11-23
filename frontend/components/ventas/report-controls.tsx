@@ -206,8 +206,8 @@ export function ReportFilterBar({
   );
 }
 
-export function CostMissingWarning({ count }: { count: number }) {
-  if (count <= 0) return null;
+export function CostMissingWarning({ count }: { count: number | null | undefined }) {
+  if (count == null || count <= 0) return null;
   return (
     <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
       <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />

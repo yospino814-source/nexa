@@ -86,11 +86,12 @@ export function AdjustmentsScreen() {
     let applied = 0;
     let rejected = 0;
     let pendingValue = 0;
+    const hasValue = safeAdjustments.some((a) => a.value !== null);
 
     for (const a of safeAdjustments) {
       if (a.status === "PENDIENTE") {
         pending++;
-        pendingValue += Number(a.value);
+        if (a.value !== null) pendingValue += Number(a.value);
       } else if (a.status === "APLICADO") {
         applied++;
       } else if (a.status === "RECHAZADO") {
@@ -98,7 +99,7 @@ export function AdjustmentsScreen() {
       }
     }
 
-    return { pending, applied, rejected, pendingValue };
+    return { pending, applied, rejected, pendingValue, hasValue };
   }, [safeAdjustments]);
 
   // Filtrado de lista
@@ -219,13 +220,15 @@ export function AdjustmentsScreen() {
           icon={Clock}
           tone={stats.pending > 0 ? "warning" : "default"}
         />
-        <StatCard
-          title="Valor pendiente"
-          value={formatCOP(stats.pendingValue)}
-          caption="Monto en espera de aprobación"
-          icon={AlertTriangle}
-          tone={stats.pendingValue > 0 ? "warning" : "default"}
-        />
+        {stats.hasValue && (
+          <StatCard
+            title="Valor pendiente"
+            value={formatCOP(stats.pendingValue)}
+            caption="Monto en espera de aprobación"
+            icon={AlertTriangle}
+            tone={stats.pendingValue > 0 ? "warning" : "default"}
+          />
+        )}
         <StatCard
           title="Aplicados"
           value={stats.applied.toString()}
@@ -324,7 +327,7 @@ export function AdjustmentsScreen() {
                   <th className="px-6 py-4">Bodega / Lote</th>
                   <th className="px-6 py-4 text-right">Cantidad (Delta)</th>
                   <th className="px-6 py-4">Motivo</th>
-                  <th className="px-6 py-4 text-right">Valor estimado</th>
+                  {stats.hasValue && <th className="px-6 py-4 text-right">Valor estimado</th>}
                   <th className="px-6 py-4">Estado</th>
                   <th className="px-6 py-4">Solicitado por</th>
                   <th className="px-6 py-4 text-right">Acciones</th>
@@ -388,9 +391,11 @@ export function AdjustmentsScreen() {
                           </p>
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-6 py-4 text-right font-mono font-medium text-slate-900">
-                        {formatCOP(Number(a.value))}
-                      </td>
+                      {stats.hasValue && (
+                        <td className="whitespace-nowrap px-6 py-4 text-right font-mono font-medium text-slate-900">
+                          {formatCOP(Number(a.value))}
+                        </td>
+                      )}
                       <td className="whitespace-nowrap px-6 py-4">
                         <span
                           className={cn(
@@ -492,12 +497,14 @@ export function AdjustmentsScreen() {
                   {formatQty(selectedForApprove.qty_delta)}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Valor estimado:</span>
-                <span className="font-mono font-semibold text-slate-900">
-                  {formatCOP(Number(selectedForApprove.value))}
-                </span>
-              </div>
+              {selectedForApprove.value !== null && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Valor estimado:</span>
+                  <span className="font-mono font-semibold text-slate-900">
+                    {formatCOP(Number(selectedForApprove.value))}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-slate-500">Motivo:</span>
                 <span className="text-slate-900">

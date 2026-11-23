@@ -394,21 +394,33 @@ export function ProductScreen({ productId }: { productId: string }) {
                   <tr>
                     <th className="p-2.5 font-semibold">Ubicación</th>
                     <th className="p-2.5 font-semibold text-right">Existencias</th>
-                    <th className="p-2.5 font-semibold text-right">Costo Promedio</th>
-                    <th className="p-2.5 font-semibold text-right">Valor Total</th>
+                    {archivePlan.plan.some((item) => item.avg_cost !== null) && (
+                      <th className="p-2.5 font-semibold text-right">Costo Promedio</th>
+                    )}
+                    {archivePlan.plan.some((item) => item.value !== null) && (
+                      <th className="p-2.5 font-semibold text-right">Valor Total</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {archivePlan.plan.map((item) => (
-                    <tr key={item.location_id}>
-                      <td className="p-2.5 font-medium text-slate-800">{item.location_name}</td>
-                      <td className="p-2.5 text-right font-mono">{formatQty(item.on_hand)}</td>
-                      <td className="p-2.5 text-right font-mono">{formatCOP(Number(item.avg_cost))}</td>
-                      <td className="p-2.5 text-right font-mono font-semibold text-slate-900">
-                        {formatCOP(Number(item.value))}
-                      </td>
-                    </tr>
-                  ))}
+                  {archivePlan.plan.map((item) => {
+                    const hasAvg = archivePlan.plan.some((it) => it.avg_cost !== null);
+                    const hasVal = archivePlan.plan.some((it) => it.value !== null);
+                    return (
+                      <tr key={item.location_id}>
+                        <td className="p-2.5 font-medium text-slate-800">{item.location_name}</td>
+                        <td className="p-2.5 text-right font-mono">{formatQty(item.on_hand)}</td>
+                        {hasAvg && (
+                          <td className="p-2.5 text-right font-mono">{formatCOP(Number(item.avg_cost))}</td>
+                        )}
+                        {hasVal && (
+                          <td className="p-2.5 text-right font-mono font-semibold text-slate-900">
+                            {formatCOP(Number(item.value))}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -892,23 +904,30 @@ export function ProductScreen({ productId }: { productId: string }) {
                 <th className="py-3 text-right font-semibold">Físico</th>
                 <th className="py-3 text-right font-semibold">Reservado</th>
                 <th className="py-3 text-right font-semibold">Disponible</th>
-                <th className="py-3 text-right font-semibold">Costo prom.</th>
+                {detail.stock_by_location.some((loc) => loc.avg_cost !== null) && (
+                  <th className="py-3 text-right font-semibold">Costo prom.</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {detail.stock_by_location.map((loc) => (
-                <tr key={loc.location_id}>
-                  <td className="py-3 font-medium text-slate-800">{loc.location_name}</td>
-                  <td className="py-3 text-right tabular-nums">{formatQty(loc.on_hand)}</td>
-                  <td className="py-3 text-right tabular-nums text-slate-400">{formatQty(loc.reserved)}</td>
-                  <td className="py-3 text-right tabular-nums font-bold text-emerald-600">
-                    {formatQty(String(Number(loc.on_hand) - Number(loc.reserved)))}
-                  </td>
-                  <td className="py-3 text-right tabular-nums text-slate-600 font-mono">
-                    {formatCOP(Number(loc.avg_cost))}
-                  </td>
-                </tr>
-              ))}
+              {detail.stock_by_location.map((loc) => {
+                const hasAvg = detail.stock_by_location.some((l) => l.avg_cost !== null);
+                return (
+                  <tr key={loc.location_id}>
+                    <td className="py-3 font-medium text-slate-800">{loc.location_name}</td>
+                    <td className="py-3 text-right tabular-nums">{formatQty(loc.on_hand)}</td>
+                    <td className="py-3 text-right tabular-nums text-slate-400">{formatQty(loc.reserved)}</td>
+                    <td className="py-3 text-right tabular-nums font-bold text-emerald-600">
+                      {formatQty(String(Number(loc.on_hand) - Number(loc.reserved)))}
+                    </td>
+                    {hasAvg && (
+                      <td className="py-3 text-right tabular-nums text-slate-600 font-mono">
+                        {formatCOP(Number(loc.avg_cost))}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -1072,28 +1091,35 @@ export function ProductScreen({ productId }: { productId: string }) {
                   <th className="px-6 py-3 font-semibold">Variante</th>
                   <th className="px-4 py-3 font-semibold">SKU / Barras</th>
                   <th className="px-4 py-3 text-right font-semibold">Precio</th>
-                  <th className="px-4 py-3 text-right font-semibold">Costo</th>
+                  {detail.variants.some((v) => v.cost_price !== null) && (
+                    <th className="px-4 py-3 text-right font-semibold">Costo</th>
+                  )}
                   <th className="px-4 py-3 text-right font-semibold">Stock</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {detail.variants.map((v) => (
-                  <tr key={v.id} className="hover:bg-slate-50/50">
-                    <td className="px-6 py-3.5 font-semibold text-slate-900">{v.name}</td>
-                    <td className="px-4 py-3.5 font-mono text-xs text-slate-500">
-                      {v.sku ?? v.barcode ?? "—"}
-                    </td>
-                    <td className="px-4 py-3.5 text-right font-mono font-medium">
-                      {v.price ? formatCOP(Number(v.price)) : "—"}
-                    </td>
-                    <td className="px-4 py-3.5 text-right font-mono text-slate-500">
-                      {v.cost_price ? formatCOP(Number(v.cost_price)) : "—"}
-                    </td>
-                    <td className="px-4 py-3.5 text-right font-bold tabular-nums">
-                      {formatQty(v.on_hand)}
-                    </td>
-                  </tr>
-                ))}
+                {detail.variants.map((v) => {
+                  const hasCost = detail.variants.some((varItem) => varItem.cost_price !== null);
+                  return (
+                    <tr key={v.id} className="hover:bg-slate-50/50">
+                      <td className="px-6 py-3.5 font-semibold text-slate-900">{v.name}</td>
+                      <td className="px-4 py-3.5 font-mono text-xs text-slate-500">
+                        {v.sku ?? v.barcode ?? "—"}
+                      </td>
+                      <td className="px-4 py-3.5 text-right font-mono font-medium">
+                        {v.price ? formatCOP(Number(v.price)) : "—"}
+                      </td>
+                      {hasCost && (
+                        <td className="px-4 py-3.5 text-right font-mono text-slate-500">
+                          {v.cost_price ? formatCOP(Number(v.cost_price)) : "—"}
+                        </td>
+                      )}
+                      <td className="px-4 py-3.5 text-right font-bold tabular-nums">
+                        {formatQty(v.on_hand)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

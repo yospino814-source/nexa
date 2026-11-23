@@ -3,7 +3,8 @@
 // el kardex. Imita las reglas de src/inventory.rs.
 
 import { ApiError } from "./client";
-import { MOCK_BRANCH_ID, mockCatalog } from "./mock";
+import { MOCK_BRANCH_ID, mockCatalog, getMockRole } from "./mock";
+import { mockHasPermission } from "./mock-platform";
 import type { ExpiringLot, Movement, MovementType, StockLevel, StockStatus, Uuid } from "./types";
 
 type Meta = { sku: string; barcode: string; cost: number; min: number };
@@ -114,6 +115,7 @@ export function mockRecordMovement(
 }
 
 export function mockStockLevels(): StockLevel[] {
+  const canSeeCosts = mockHasPermission(getMockRole(), "costs:read");
   return mockCatalog
     .map((p) => {
       const m = meta.get(p.product_id)!;
@@ -128,7 +130,7 @@ export function mockStockLevels(): StockLevel[] {
         kind: "FISICO" as const,
         usage: "VENTA" as const,
         price: p.price,
-        cost_price: m.cost.toFixed(2),
+        cost_price: canSeeCosts ? m.cost.toFixed(2) : null,
         on_hand: available.toFixed(4),
         reserved: "0.0000",
         available: available.toFixed(4),
@@ -322,11 +324,14 @@ const mockAdjustmentsData: InventoryAdjustment[] = [
 ];
 
 export function mockListAdjustments(branchId?: string, status?: string): InventoryAdjustment[] {
-  return mockAdjustmentsData.filter((a) => {
-    if (branchId && a.branch_id !== branchId) return false;
-    if (status && a.status !== status) return false;
-    return true;
-  });
+  const canSeeCosts = mockHasPermission(getMockRole(), "costs:read");
+  return mockAdjustmentsData
+    .filter((a) => {
+      if (branchId && a.branch_id !== branchId) return false;
+      if (status && a.status !== status) return false;
+      return true;
+    })
+    .map((a) => (canSeeCosts ? a : { ...a, unit_cost: null, value: null }));
 }
 
 export function mockCreateAdjustment(input: CreateAdjustmentInput): InventoryAdjustment {

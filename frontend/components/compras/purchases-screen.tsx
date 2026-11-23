@@ -259,27 +259,33 @@ export function PurchasesScreen() {
 
       {/* 3 StatCards: Total Comprado, Por Recibir, Por Pagar */}
       <div className="grid gap-6 md:grid-cols-3">
-        <StatCard
-          title="TOTAL COMPRADO (MES)"
-          value={formatCOP(totalComprado)}
-          caption="Compras recibidas e ingresadas"
-          icon={Truck}
-          tone="success"
-        />
-        <StatCard
-          title="POR RECIBIR"
-          value={formatCOP(summaryData?.to_receive_month ? Number(summaryData.to_receive_month) : 0)}
-          caption="Órdenes pendientes o en tránsito"
-          icon={PackageCheck}
-          tone="warning"
-        />
-        <StatCard
-          title="POR PAGAR"
-          value={formatCOP(summaryData?.to_pay_balance ? Number(summaryData.to_pay_balance) : 0)}
-          caption="Saldo pendiente a proveedores"
-          icon={Building2}
-          tone="danger"
-        />
+        {summaryData?.total_purchased_month !== null && summaryData?.total_purchased_month !== undefined && (
+          <StatCard
+            title="TOTAL COMPRADO (MES)"
+            value={formatCOP(totalComprado)}
+            caption="Compras recibidas e ingresadas"
+            icon={Truck}
+            tone="success"
+          />
+        )}
+        {summaryData?.to_receive_month !== null && summaryData?.to_receive_month !== undefined && (
+          <StatCard
+            title="POR RECIBIR"
+            value={formatCOP(Number(summaryData.to_receive_month))}
+            caption="Órdenes pendientes o en tránsito"
+            icon={PackageCheck}
+            tone="warning"
+          />
+        )}
+        {summaryData?.to_pay_balance !== null && summaryData?.to_pay_balance !== undefined && (
+          <StatCard
+            title="POR PAGAR"
+            value={formatCOP(Number(summaryData.to_pay_balance))}
+            caption="Saldo pendiente a proveedores"
+            icon={Building2}
+            tone="danger"
+          />
+        )}
       </div>
 
       {/* Tabla con Búsqueda y Filtros */}
@@ -357,27 +363,36 @@ export function PurchasesScreen() {
                 <th className="px-6 py-3.5">Proveedor</th>
                 <th className="px-6 py-3.5">N.° Factura</th>
                 <th className="px-6 py-3.5 text-center">Ítems</th>
-                <th className="px-6 py-3.5 text-right">Total</th>
+                {filteredRows.some((p) => p.total_amount !== null) && (
+                  <th className="px-6 py-3.5 text-right">Total</th>
+                )}
                 <th className="px-6 py-3.5 text-center">Estado</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loadingPurchases && !purchasesData ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400">
+                  <td
+                    colSpan={filteredRows.some((p) => p.total_amount !== null) ? 6 : 5}
+                    className="py-12 text-center text-slate-400"
+                  >
                     <Loader2 className="mx-auto size-6 animate-spin text-teal-700" />
                     <p className="mt-2 text-sm">Cargando compras...</p>
                   </td>
                 </tr>
               ) : filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400">
+                  <td
+                    colSpan={filteredRows.some((p) => p.total_amount !== null) ? 6 : 5}
+                    className="py-12 text-center text-slate-400"
+                  >
                     No se encontraron compras con los filtros seleccionados.
                   </td>
                 </tr>
               ) : (
                 filteredRows.map((p) => {
                   const statusConf = STATUS_CONFIG[p.status];
+                  const hasTotal = filteredRows.some((row) => row.total_amount !== null);
                   return (
                     <tr
                       key={p.id}
@@ -396,9 +411,11 @@ export function PurchasesScreen() {
                       <td className="px-6 py-4 text-center tabular-nums text-slate-600">
                         {p.items_count} producto{p.items_count !== 1 ? "s" : ""}
                       </td>
-                      <td className="px-6 py-4 text-right font-bold tabular-nums text-slate-900">
-                        {formatCOP(Number(p.total_amount))}
-                      </td>
+                      {hasTotal && (
+                        <td className="px-6 py-4 text-right font-bold tabular-nums text-slate-900">
+                          {formatCOP(Number(p.total_amount))}
+                        </td>
+                      )}
                       <td className="px-6 py-4 text-center whitespace-nowrap">
                         <span
                           className={cn(

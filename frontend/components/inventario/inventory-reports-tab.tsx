@@ -115,13 +115,15 @@ export function InventoryReportsTab() {
 
       {data && (
         <div className="grid gap-5 md:grid-cols-3">
-          <StatCard
-            title="Valorización total"
-            value={formatCOP(Number(data.valuation.total_valor))}
-            caption={`${data.valuation.rows.length} registros con existencia distinta de cero`}
-            icon={Warehouse}
-            tone="success"
-          />
+          {data.valuation.total_valor !== null && (
+            <StatCard
+              title="Valorización total"
+              value={formatCOP(Number(data.valuation.total_valor))}
+              caption={`${data.valuation.rows.length} registros con existencia distinta de cero`}
+              icon={Warehouse}
+              tone="success"
+            />
+          )}
           <StatCard
             title="Productos evaluados (30 d)"
             value={`${data.rotation.rows.length}`}
@@ -171,27 +173,39 @@ export function InventoryReportsTab() {
                   <th className="py-2.5 pr-4">Producto</th>
                   <th className="py-2.5 pr-4">Ubicación</th>
                   <th className="py-2.5 pr-4 text-right">Existencias</th>
-                  <th className="py-2.5 pr-4 text-right">Costo promedio</th>
-                  <th className="py-2.5 text-right">Valor</th>
+                  {valuationRows.some((r) => r.costo_promedio !== null) && (
+                    <th className="py-2.5 pr-4 text-right">Costo promedio</th>
+                  )}
+                  {valuationRows.some((r) => r.valor !== null) && (
+                    <th className="py-2.5 text-right">Valor</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {valuationRows.map((r) => (
-                  <tr key={`${r.product_id}-${r.location_id}`} className="hover:bg-slate-50/70">
-                    {allBranches && branches.length > 1 && (
-                      <td className="py-3 pr-4 text-xs text-slate-500">{r.sucursal}</td>
-                    )}
-                    <td className="py-3 pr-4 font-semibold text-slate-900">{r.producto}</td>
-                    <td className="py-3 pr-4 text-slate-600">{r.ubicacion}</td>
-                    <td className="py-3 pr-4 text-right text-slate-700 tabular-nums">{formatQty(r.existencias)}</td>
-                    <td className="py-3 pr-4 text-right text-slate-600 tabular-nums">
-                      {formatCOP(Number(r.costo_promedio))}
-                    </td>
-                    <td className="py-3 text-right font-semibold text-slate-900 tabular-nums">
-                      {formatCOP(Number(r.valor))}
-                    </td>
-                  </tr>
-                ))}
+                {valuationRows.map((r) => {
+                  const hasAvg = valuationRows.some((row) => row.costo_promedio !== null);
+                  const hasVal = valuationRows.some((row) => row.valor !== null);
+                  return (
+                    <tr key={`${r.product_id}-${r.location_id}`} className="hover:bg-slate-50/70">
+                      {allBranches && branches.length > 1 && (
+                        <td className="py-3 pr-4 text-xs text-slate-500">{r.sucursal}</td>
+                      )}
+                      <td className="py-3 pr-4 font-semibold text-slate-900">{r.producto}</td>
+                      <td className="py-3 pr-4 text-slate-600">{r.ubicacion}</td>
+                      <td className="py-3 pr-4 text-right text-slate-700 tabular-nums">{formatQty(r.existencias)}</td>
+                      {hasAvg && (
+                        <td className="py-3 pr-4 text-right text-slate-600 tabular-nums">
+                          {formatCOP(Number(r.costo_promedio))}
+                        </td>
+                      )}
+                      {hasVal && (
+                        <td className="py-3 text-right font-semibold text-slate-900 tabular-nums">
+                          {formatCOP(Number(r.valor))}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

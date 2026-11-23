@@ -11,6 +11,7 @@ import { useApi } from "@/lib/api/use-api";
 import { useCashVersion } from "@/lib/stores/cash";
 import { useCurrentBranch, useSession } from "@/lib/stores/session";
 import { formatCOP, formatTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 import { CashCount } from "./cash-count";
 import { CashMovementDialog } from "./cash-movement-dialog";
@@ -116,14 +117,16 @@ function OpenShiftView({
         </div>
       </section>
 
-      <div className="grid gap-6 md:grid-cols-3">
-        <StatCard
-          title="Efectivo esperado en gaveta"
-          value={formatCOP(expected)}
-          caption={`Base ${formatCOP(Number(s.opening_amount))} + ventas ${formatCOP(cashSales)}${cashIn ? ` + ingresos ${formatCOP(cashIn)}` : ""}${cashOut ? ` − retiros ${formatCOP(cashOut)}` : ""}`}
-          icon={Wallet}
-          tone="success"
-        />
+      <div className={cn("grid gap-6", summary.expected_hidden ? "md:grid-cols-2" : "md:grid-cols-3")}>
+        {!summary.expected_hidden && (
+          <StatCard
+            title="Efectivo esperado en gaveta"
+            value={formatCOP(expected)}
+            caption={`Base ${formatCOP(Number(s.opening_amount))} + ventas ${formatCOP(cashSales)}${cashIn ? ` + ingresos ${formatCOP(cashIn)}` : ""}${cashOut ? ` − retiros ${formatCOP(cashOut)}` : ""}`}
+            icon={Wallet}
+            tone="success"
+          />
+        )}
         <StatCard
           title="Ventas del turno"
           value={formatCOP(Number(summary.sales_total))}
@@ -155,6 +158,7 @@ function OpenShiftView({
         kind={dialog}
         sessionId={s.id}
         available={expected}
+        expectedHidden={summary.expected_hidden}
         tipsPending={Number(summary.tips_pending ?? 0)}
         onClose={() => setDialog(null)}
         onSaved={onChanged}

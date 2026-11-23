@@ -450,9 +450,15 @@ export function PurchaseDetailDialog({
                         <th className="px-2 py-3 text-right">Pedido</th>
                         <th className="px-2 py-3 text-right">Recibido</th>
                         <th className="px-2 py-3 text-right">Pendiente</th>
-                        <th className="px-3 py-3 text-right">Costo Unit.</th>
-                        <th className="px-3 py-3 text-right">Landed Unit.</th>
-                        <th className="px-3 py-3 text-right">Subtotal</th>
+                        {purchase.items?.some((it) => it.unit_cost !== null) && (
+                          <th className="px-3 py-3 text-right">Costo Unit.</th>
+                        )}
+                        {purchase.items?.some((it) => it.landed_unit_cost !== null) && (
+                          <th className="px-3 py-3 text-right">Landed Unit.</th>
+                        )}
+                        {purchase.items?.some((it) => it.line_total !== null) && (
+                          <th className="px-3 py-3 text-right">Subtotal</th>
+                        )}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -461,6 +467,9 @@ export function PurchaseDetailDialog({
                         const received = Number(item.qty_received ?? 0);
                         const pending = Math.max(0, ordered - received);
                         const lineSubtotal = Number(item.line_total);
+                        const hasUnit = purchase.items?.some((it) => it.unit_cost !== null);
+                        const hasLanded = purchase.items?.some((it) => it.landed_unit_cost !== null);
+                        const hasLineTot = purchase.items?.some((it) => it.line_total !== null);
                         return (
                           <tr key={item.id} className="hover:bg-slate-50/50">
                             <td className="px-3 py-3">
@@ -479,15 +488,21 @@ export function PurchaseDetailDialog({
                             <td className="px-2 py-3 text-right tabular-nums text-amber-700 font-semibold">
                               {formatQty(pending)}
                             </td>
-                            <td className="px-3 py-3 text-right tabular-nums text-slate-600">
-                              {formatCOP(Number(item.unit_cost))}
-                            </td>
-                            <td className="px-3 py-3 text-right tabular-nums text-teal-800 font-semibold">
-                              {item.landed_unit_cost ? formatCOP(Number(item.landed_unit_cost)) : "—"}
-                            </td>
-                            <td className="px-3 py-3 text-right tabular-nums font-semibold text-slate-900">
-                              {formatCOP(lineSubtotal)}
-                            </td>
+                            {hasUnit && (
+                              <td className="px-3 py-3 text-right tabular-nums text-slate-600">
+                                {formatCOP(Number(item.unit_cost))}
+                              </td>
+                            )}
+                            {hasLanded && (
+                              <td className="px-3 py-3 text-right tabular-nums text-teal-800 font-semibold">
+                                {item.landed_unit_cost ? formatCOP(Number(item.landed_unit_cost)) : "—"}
+                              </td>
+                            )}
+                            {hasLineTot && (
+                              <td className="px-3 py-3 text-right tabular-nums font-semibold text-slate-900">
+                                {formatCOP(lineSubtotal)}
+                              </td>
+                            )}
                           </tr>
                         );
                       })}
@@ -498,34 +513,36 @@ export function PurchaseDetailDialog({
             )}
 
             {/* Totales */}
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-2 text-sm">
-              <div className="flex justify-between text-slate-600">
-                <span>Subtotal neto:</span>
-                <span className="font-medium tabular-nums">{formatCOP(Number(purchase.subtotal))}</span>
-              </div>
-              {Number(purchase.discount_amount || 0) > 0 && (
+            {(purchase.subtotal !== null || purchase.total_amount !== null) && (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-2 text-sm">
                 <div className="flex justify-between text-slate-600">
-                  <span>Descuento global:</span>
-                  <span className="font-medium tabular-nums text-emerald-700">
-                    -{formatCOP(Number(purchase.discount_amount))}
-                  </span>
+                  <span>Subtotal neto:</span>
+                  <span className="font-medium tabular-nums">{formatCOP(Number(purchase.subtotal))}</span>
                 </div>
-              )}
-              {Number(purchase.freight_amount || 0) > 0 && (
+                {Number(purchase.discount_amount || 0) > 0 && (
+                  <div className="flex justify-between text-slate-600">
+                    <span>Descuento global:</span>
+                    <span className="font-medium tabular-nums text-emerald-700">
+                      -{formatCOP(Number(purchase.discount_amount))}
+                    </span>
+                  </div>
+                )}
+                {Number(purchase.freight_amount || 0) > 0 && (
+                  <div className="flex justify-between text-slate-600">
+                    <span>Flete:</span>
+                    <span className="font-medium tabular-nums">+{formatCOP(Number(purchase.freight_amount))}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-slate-600">
-                  <span>Flete:</span>
-                  <span className="font-medium tabular-nums">+{formatCOP(Number(purchase.freight_amount))}</span>
+                  <span>IVA / Impuestos:</span>
+                  <span className="font-medium tabular-nums">{formatCOP(Number(purchase.tax_amount))}</span>
                 </div>
-              )}
-              <div className="flex justify-between text-slate-600">
-                <span>IVA / Impuestos:</span>
-                <span className="font-medium tabular-nums">{formatCOP(Number(purchase.tax_amount))}</span>
+                <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900">
+                  <span>Total orden:</span>
+                  <span className="tabular-nums text-teal-700">{formatCOP(Number(purchase.total_amount))} COP</span>
+                </div>
               </div>
-              <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900">
-                <span>Total orden:</span>
-                <span className="tabular-nums text-teal-700">{formatCOP(Number(purchase.total_amount))} COP</span>
-              </div>
-            </div>
+            )}
 
             {/* Historial de Auditoría (Timeline) */}
             <div>

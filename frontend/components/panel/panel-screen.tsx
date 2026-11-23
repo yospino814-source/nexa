@@ -203,10 +203,11 @@ export function PanelScreen() {
   const prevNetSale = Number(prev.net_sale);
   const avgTicket = Number(k.avg_ticket);
   const prevAvgTicket = Number(prev.avg_ticket);
-  const grossMargin = Number(k.gross_margin);
-  const prevGrossMargin = Number(prev.gross_margin);
-  const marginPct = Number(k.margin_pct);
-  const prevMarginPct = Number(prev.margin_pct);
+  const hasGrossMargin = k.gross_margin !== null;
+  const grossMargin = hasGrossMargin ? Number(k.gross_margin) : 0;
+  const prevGrossMargin = prev.gross_margin !== null ? Number(prev.gross_margin) : 0;
+  const marginPct = k.margin_pct !== null ? Number(k.margin_pct) : 0;
+  const prevMarginPct = prev.margin_pct !== null ? Number(prev.margin_pct) : 0;
   const refunds = Number(k.refunds);
   const prevRefunds = Number(prev.refunds);
   const tips = Number(k.tips);
@@ -316,7 +317,7 @@ export function PanelScreen() {
         </div>
       )}
 
-      {k.cost_missing_lines > 0 && (
+      {k.cost_missing_lines != null && k.cost_missing_lines > 0 && (
         <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
           <p>
@@ -344,14 +345,16 @@ export function PanelScreen() {
           tone="default"
           badge={{ label: grossDelta.label, tone: toneFromDirection(grossDelta.direction) }}
         />
-        <StatCard
-          title="Margen bruto"
-          value={formatCOP(grossMargin)}
-          caption={`${formatPercent(marginPct)} de margen${costShareRose ? " · costo subió" : ""}`}
-          icon={Banknote}
-          tone={costShareRose ? "danger" : "success"}
-          badge={{ label: marginDelta.label, tone: marginTone }}
-        />
+        {hasGrossMargin && (
+          <StatCard
+            title="Margen bruto"
+            value={formatCOP(grossMargin)}
+            caption={`${formatPercent(marginPct)} de margen${costShareRose ? " · costo subió" : ""}`}
+            icon={Banknote}
+            tone={costShareRose ? "danger" : "success"}
+            badge={{ label: marginDelta.label, tone: marginTone }}
+          />
+        )}
         <StatCard
           title="Ticket promedio"
           value={formatCOP(avgTicket)}

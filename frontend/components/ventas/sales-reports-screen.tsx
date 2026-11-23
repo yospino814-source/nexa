@@ -153,13 +153,14 @@ export function SalesReportsScreen() {
 
   const dayTotals = useMemo(() => {
     const rows = data?.byDay.rows ?? [];
+    const hasMargin = rows.some((r) => r.margen !== null);
     const ventas = rows.reduce((s, r) => s + r.ventas, 0);
     const bruta = rows.reduce((s, r) => s + Number(r.venta_bruta), 0);
     const devoluciones = rows.reduce((s, r) => s + Number(r.devoluciones), 0);
     const neta = rows.reduce((s, r) => s + Number(r.venta_neta), 0);
-    const margen = rows.reduce((s, r) => s + Number(r.margen), 0);
+    const margen = hasMargin ? rows.reduce((s, r) => s + Number(r.margen ?? 0), 0) : null;
     const ticket = ventas > 0 ? bruta / ventas : 0;
-    return { ventas, bruta, devoluciones, neta, margen, ticket };
+    return { ventas, bruta, devoluciones, neta, margen, ticket, hasMargin };
   }, [data]);
 
   const cashierTotals = useMemo(() => {
@@ -269,13 +270,15 @@ export function SalesReportsScreen() {
                 caption="Promedio por orden cobrada"
                 icon={ShoppingBag}
               />
-              <StatCard
-                title="Margen bruto"
-                value={formatCOP(dayTotals.margen)}
-                caption={dayTotals.devoluciones > 0 ? "Incluye impacto de devoluciones" : "Sobre venta sin impuesto"}
-                icon={dayTotals.devoluciones > 0 ? RotateCcw : Banknote}
-                tone={dayTotals.devoluciones > 0 ? "warning" : "success"}
-              />
+              {dayTotals.hasMargin && dayTotals.margen !== null && (
+                <StatCard
+                  title="Margen bruto"
+                  value={formatCOP(dayTotals.margen)}
+                  caption={dayTotals.devoluciones > 0 ? "Incluye impacto de devoluciones" : "Sobre venta sin impuesto"}
+                  icon={dayTotals.devoluciones > 0 ? RotateCcw : Banknote}
+                  tone={dayTotals.devoluciones > 0 ? "warning" : "success"}
+                />
+              )}
             </div>
 
             <div className="rounded-2xl border border-slate-200/60 bg-white shadow-sm">
@@ -332,7 +335,7 @@ export function SalesReportsScreen() {
                               <th className="py-2.5 pr-4 text-right">Devoluciones</th>
                               <th className="py-2.5 pr-4 text-right">Venta neta</th>
                               <th className="py-2.5 pr-4 text-right">Ticket prom.</th>
-                              <th className="py-2.5 text-right">Margen</th>
+                              {dayTotals.hasMargin && <th className="py-2.5 text-right">Margen</th>}
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
@@ -354,9 +357,11 @@ export function SalesReportsScreen() {
                                 <td className="py-3 pr-4 text-right text-slate-600 tabular-nums">
                                   {formatCOP(Number(r.ticket_promedio))}
                                 </td>
-                                <td className="py-3 text-right font-semibold text-slate-900 tabular-nums">
-                                  {formatCOP(Number(r.margen))}
-                                </td>
+                                {dayTotals.hasMargin && (
+                                  <td className="py-3 text-right font-semibold text-slate-900 tabular-nums">
+                                    {formatCOP(Number(r.margen))}
+                                  </td>
+                                )}
                               </tr>
                             ))}
                           </tbody>
@@ -372,7 +377,9 @@ export function SalesReportsScreen() {
                                 {formatCOP(dayTotals.neta)}
                               </td>
                               <td className="py-3 pr-4 text-right tabular-nums">{formatCOP(dayTotals.ticket)}</td>
-                              <td className="py-3 text-right tabular-nums">{formatCOP(dayTotals.margen)}</td>
+                              {dayTotals.hasMargin && (
+                                <td className="py-3 text-right tabular-nums">{formatCOP(dayTotals.margen!)}</td>
+                              )}
                             </tr>
                           </tfoot>
                         </table>

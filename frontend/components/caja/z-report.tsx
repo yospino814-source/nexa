@@ -50,6 +50,8 @@ export function ZReport({
   onNewShift: () => void;
 }) {
   const s = summary.session;
+  const showExpected = !summary.expected_hidden && s.expected_cash !== null && s.expected_cash !== undefined;
+  const showDiff = !summary.expected_hidden && s.difference !== null && s.difference !== undefined;
   const expected = Number(s.expected_cash ?? summary.expected_cash);
   const counted = Number(s.counted_cash ?? 0);
   const difference = Number(s.difference ?? 0);
@@ -82,9 +84,13 @@ export function ZReport({
           </>
         )}
         <hr />
-        <p className="t-row t-bold"><span>Efectivo esperado</span><span>{formatCOP(expected)}</span></p>
+        {showExpected && (
+          <p className="t-row t-bold"><span>Efectivo esperado</span><span>{formatCOP(expected)}</span></p>
+        )}
         <p className="t-row t-bold"><span>Efectivo contado</span><span>{formatCOP(counted)}</span></p>
-        <p className="t-row t-bold t-big"><span>Diferencia</span><span>{formatCOP(difference)}</span></p>
+        {showDiff && (
+          <p className="t-row t-bold t-big"><span>Diferencia</span><span>{formatCOP(difference)}</span></p>
+        )}
         {s.notes && <p className="t-small">Nota: {s.notes}</p>}
         <hr />
         <p className="t-center t-small">Firma cajero ____________________</p>
@@ -119,23 +125,27 @@ export function ZReport({
             </div>
           </div>
         )}
-        <div className="flex justify-between border-t border-slate-200 pt-2 font-medium">
-          <span>Efectivo esperado</span>
-          <span className="tabular-nums">{formatCOP(expected)}</span>
-        </div>
-        <div className="flex justify-between font-medium">
+        {showExpected && (
+          <div className="flex justify-between border-t border-slate-200 pt-2 font-medium">
+            <span>Efectivo esperado</span>
+            <span className="tabular-nums">{formatCOP(expected)}</span>
+          </div>
+        )}
+        <div className={cn("flex justify-between font-medium", !showExpected && "border-t border-slate-200 pt-2")}>
           <span>Efectivo contado</span>
           <span className="tabular-nums">{formatCOP(counted)}</span>
         </div>
-        <div
-          className={cn(
-            "flex justify-between font-bold",
-            difference === 0 ? "text-emerald-600" : difference < 0 ? "text-rose-600" : "text-sky-700",
-          )}
-        >
-          <span>{difference === 0 ? "Cuadrada" : difference < 0 ? "Faltante" : "Sobrante"}</span>
-          <span className="tabular-nums">{formatCOP(difference)}</span>
-        </div>
+        {showDiff && (
+          <div
+            className={cn(
+              "flex justify-between font-bold",
+              difference === 0 ? "text-emerald-600" : difference < 0 ? "text-rose-600" : "text-sky-700",
+            )}
+          >
+            <span>{difference === 0 ? "Cuadrada" : difference < 0 ? "Faltante" : "Sobrante"}</span>
+            <span className="tabular-nums">{formatCOP(difference)}</span>
+          </div>
+        )}
       </div>
 
       <div className="mt-6 grid grid-cols-2 gap-3">

@@ -290,12 +290,14 @@ export function PurchaseSuggestionsDialog({
                         </div>
 
                         <div className="flex items-center gap-4">
-                          <div className="text-right">
-                            <span className="text-xs text-slate-400 block">Subtotal est.</span>
-                            <span className="text-sm font-semibold text-slate-900">
-                              {formatCOP(groupSubtotal)}
-                            </span>
-                          </div>
+                          {g.items.some((it) => it.last_cost !== null) && (
+                            <div className="text-right">
+                              <span className="text-xs text-slate-400 block">Subtotal est.</span>
+                              <span className="text-sm font-semibold text-slate-900">
+                                {formatCOP(groupSubtotal)}
+                              </span>
+                            </div>
+                          )}
 
                           <button
                             type="button"
@@ -322,8 +324,12 @@ export function PurchaseSuggestionsDialog({
                                 <th className="px-3 py-2.5 text-right">Existencia</th>
                                 <th className="px-3 py-2.5 text-right">Mínimo</th>
                                 <th className="px-3 py-2.5 text-right">Sugerido</th>
-                                <th className="px-3 py-2.5 text-right">Último costo</th>
-                                <th className="px-4 py-2.5 text-right">Subtotal</th>
+                                {g.items.some((it) => it.last_cost !== null) && (
+                                  <th className="px-3 py-2.5 text-right">Último costo</th>
+                                )}
+                                {g.items.some((it) => it.last_cost !== null) && (
+                                  <th className="px-4 py-2.5 text-right">Subtotal</th>
+                                )}
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
@@ -331,6 +337,7 @@ export function PurchaseSuggestionsDialog({
                                 const cost = Number(it.last_cost ?? 0);
                                 const qty = Number(it.suggested_qty);
                                 const lineTotal = cost * qty;
+                                const hasLastCost = g.items.some((item) => item.last_cost !== null);
 
                                 return (
                                   <tr key={it.product_id} className="hover:bg-slate-50/50">
@@ -349,12 +356,16 @@ export function PurchaseSuggestionsDialog({
                                         {it.purchase_uom ?? "UND"}
                                       </span>
                                     </td>
-                                    <td className="px-3 py-2.5 text-right text-slate-600 font-mono">
-                                      {it.last_cost ? formatCOP(cost) : "—"}
-                                    </td>
-                                    <td className="px-4 py-2.5 text-right font-medium text-slate-900 font-mono">
-                                      {formatCOP(lineTotal)}
-                                    </td>
+                                    {hasLastCost && (
+                                      <td className="px-3 py-2.5 text-right text-slate-600 font-mono">
+                                        {it.last_cost ? formatCOP(cost) : "—"}
+                                      </td>
+                                    )}
+                                    {hasLastCost && (
+                                      <td className="px-4 py-2.5 text-right font-medium text-slate-900 font-mono">
+                                        {formatCOP(lineTotal)}
+                                      </td>
+                                    )}
                                   </tr>
                                 );
                               })}
@@ -431,7 +442,7 @@ export function PurchaseSuggestionsDialog({
               {selectedStats.orderCount === 1 ? "orden a generar" : "órdenes a generar"} (
               <span className="font-semibold text-slate-900">{selectedStats.itemsCount}</span> ítems)
             </div>
-            {selectedStats.orderCount > 0 && (
+            {groups.some((g) => g.items.some((it) => it.last_cost !== null)) && selectedStats.orderCount > 0 && (
               <div className="text-xs text-slate-600">
                 Total estimado:{" "}
                 <span className="font-bold text-slate-900 font-mono text-sm">

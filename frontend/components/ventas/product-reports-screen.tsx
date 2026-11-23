@@ -98,14 +98,30 @@ export function ProductReportsScreen() {
   const highlights = useMemo(() => {
     const rows = data?.byProduct.rows ?? [];
     if (rows.length === 0) return null;
+    const hasCost = rows.some((r) => r.costo !== null);
+    const hasMargin = rows.some((r) => r.margen !== null);
+    const hasPctMargin = rows.some((r) => r.pct_margen !== null);
     const leader = [...rows].sort((a, b) => Number(b.venta_sin_impuesto) - Number(a.venta_sin_impuesto))[0];
-    const lowestMargin = [...rows].sort((a, b) => Number(a.pct_margen) - Number(b.pct_margen))[0];
+    const lowestMargin = hasPctMargin
+      ? [...rows].sort((a, b) => Number(a.pct_margen ?? 0) - Number(b.pct_margen ?? 0))[0]
+      : null;
     const totalNet = rows.reduce((s, r) => s + Number(r.venta_sin_impuesto), 0);
-    const totalCost = rows.reduce((s, r) => s + Number(r.costo), 0);
-    const totalMargin = rows.reduce((s, r) => s + Number(r.margen), 0);
+    const totalCost = hasCost ? rows.reduce((s, r) => s + Number(r.costo ?? 0), 0) : null;
+    const totalMargin = hasMargin ? rows.reduce((s, r) => s + Number(r.margen ?? 0), 0) : null;
     const totalQty = rows.reduce((s, r) => s + Number(r.cantidad), 0);
-    const avgMarginPct = totalNet > 0 ? (totalMargin / totalNet) * 100 : 0;
-    return { leader, lowestMargin, totalNet, totalCost, totalMargin, totalQty, avgMarginPct };
+    const avgMarginPct = totalMargin !== null && totalNet > 0 ? (totalMargin / totalNet) * 100 : null;
+    return {
+      leader,
+      lowestMargin,
+      totalNet,
+      totalCost,
+      totalMargin,
+      totalQty,
+      avgMarginPct,
+      hasCost,
+      hasMargin,
+      hasPctMargin,
+    };
   }, [data]);
 
   const categoryTotalNet = useMemo(
@@ -196,31 +212,35 @@ export function ProductReportsScreen() {
                   icon={Award}
                   tone="success"
                 />
-                <StatCard
-                  title="Menor rentabilidad"
-                  value={formatPercent(Number(highlights.lowestMargin.pct_margen))}
-                  caption={highlights.lowestMargin.producto}
-                  icon={AlertTriangle}
-                  tone={Number(highlights.lowestMargin.pct_margen) < 15 ? "danger" : "warning"}
-                  badge={
-                    Number(highlights.lowestMargin.pct_margen) < 15
-                      ? { label: "Margen crítico", tone: "down" }
-                      : undefined
-                  }
-                />
+                {highlights.lowestMargin && highlights.lowestMargin.pct_margen !== null && (
+                  <StatCard
+                    title="Menor rentabilidad"
+                    value={formatPercent(Number(highlights.lowestMargin.pct_margen))}
+                    caption={highlights.lowestMargin.producto}
+                    icon={AlertTriangle}
+                    tone={Number(highlights.lowestMargin.pct_margen) < 15 ? "danger" : "warning"}
+                    badge={
+                      Number(highlights.lowestMargin.pct_margen) < 15
+                        ? { label: "Margen crítico", tone: "down" }
+                        : undefined
+                    }
+                  />
+                )}
                 <StatCard
                   title="Venta sin impuesto"
                   value={formatCOP(highlights.totalNet)}
                   caption={`${formatQty(highlights.totalQty)} unidades vendidas`}
                   icon={Package}
                 />
-                <StatCard
-                  title="Margen bruto total"
-                  value={formatCOP(highlights.totalMargin)}
-                  caption={`${formatPercent(highlights.avgMarginPct)} sobre venta sin impuesto`}
-                  icon={Banknote}
-                  tone="success"
-                />
+                {highlights.totalMargin !== null && highlights.avgMarginPct !== null && (
+                  <StatCard
+                    title="Margen bruto total"
+                    value={formatCOP(highlights.totalMargin)}
+                    caption={`${formatPercent(highlights.avgMarginPct)} sobre venta sin impuesto`}
+                    icon={Banknote}
+                    tone="success"
+                  />
+                )}
               </div>
             )}
 
@@ -314,33 +334,39 @@ export function ProductReportsScreen() {
                             Venta sin imp. <SortIcon active={sortCol === "venta_sin_impuesto"} dir={sortDir} />
                           </button>
                         </th>
-                        <th className="py-2.5 pr-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => toggleSort("costo")}
-                            className="inline-flex items-center gap-1 hover:text-slate-700"
-                          >
-                            Costo <SortIcon active={sortCol === "costo"} dir={sortDir} />
-                          </button>
-                        </th>
-                        <th className="py-2.5 pr-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => toggleSort("margen")}
-                            className="inline-flex items-center gap-1 hover:text-slate-700"
-                          >
-                            Margen <SortIcon active={sortCol === "margen"} dir={sortDir} />
-                          </button>
-                        </th>
-                        <th className="py-2.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => toggleSort("pct_margen")}
-                            className="inline-flex items-center gap-1 hover:text-slate-700"
-                          >
-                            % Margen <SortIcon active={sortCol === "pct_margen"} dir={sortDir} />
-                          </button>
-                        </th>
+                        {highlights?.hasCost && (
+                          <th className="py-2.5 pr-4 text-right">
+                            <button
+                              type="button"
+                              onClick={() => toggleSort("costo")}
+                              className="inline-flex items-center gap-1 hover:text-slate-700"
+                            >
+                              Costo <SortIcon active={sortCol === "costo"} dir={sortDir} />
+                            </button>
+                          </th>
+                        )}
+                        {highlights?.hasMargin && (
+                          <th className="py-2.5 pr-4 text-right">
+                            <button
+                              type="button"
+                              onClick={() => toggleSort("margen")}
+                              className="inline-flex items-center gap-1 hover:text-slate-700"
+                            >
+                              Margen <SortIcon active={sortCol === "margen"} dir={sortDir} />
+                            </button>
+                          </th>
+                        )}
+                        {highlights?.hasPctMargin && (
+                          <th className="py-2.5 text-right">
+                            <button
+                              type="button"
+                              onClick={() => toggleSort("pct_margen")}
+                              className="inline-flex items-center gap-1 hover:text-slate-700"
+                            >
+                              % Margen <SortIcon active={sortCol === "pct_margen"} dir={sortDir} />
+                            </button>
+                          </th>
+                        )}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -359,15 +385,21 @@ export function ProductReportsScreen() {
                             <td className="py-3 pr-4 text-right font-semibold text-slate-900 tabular-nums">
                               {formatCOP(Number(r.venta_sin_impuesto))}
                             </td>
-                            <td className="py-3 pr-4 text-right text-slate-600 tabular-nums">
-                              {formatCOP(Number(r.costo))}
-                            </td>
-                            <td className="py-3 pr-4 text-right font-semibold text-slate-900 tabular-nums">
-                              {formatCOP(Number(r.margen))}
-                            </td>
-                            <td className={cn("py-3 text-right font-bold tabular-nums", marginClass(pct))}>
-                              {formatPercent(pct)}
-                            </td>
+                            {highlights?.hasCost && (
+                              <td className="py-3 pr-4 text-right text-slate-600 tabular-nums">
+                                {formatCOP(Number(r.costo))}
+                              </td>
+                            )}
+                            {highlights?.hasMargin && (
+                              <td className="py-3 pr-4 text-right font-semibold text-slate-900 tabular-nums">
+                                {formatCOP(Number(r.margen))}
+                              </td>
+                            )}
+                            {highlights?.hasPctMargin && (
+                              <td className={cn("py-3 text-right font-bold tabular-nums", marginClass(pct))}>
+                                {formatPercent(pct)}
+                              </td>
+                            )}
                           </tr>
                         );
                       })}
@@ -404,8 +436,12 @@ export function ProductReportsScreen() {
                         <th className="py-2.5 pr-4 text-right">Cantidad</th>
                         <th className="py-2.5 pr-4 text-right">Venta sin imp.</th>
                         <th className="py-2.5 pr-4 text-right">Participación</th>
-                        <th className="py-2.5 pr-4 text-right">Margen</th>
-                        <th className="py-2.5 text-right">% Margen</th>
+                        {data.byCategory.rows.some((r) => r.margen !== null) && (
+                          <th className="py-2.5 pr-4 text-right">Margen</th>
+                        )}
+                        {data.byCategory.rows.some((r) => r.pct_margen !== null) && (
+                          <th className="py-2.5 text-right">% Margen</th>
+                        )}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -413,6 +449,8 @@ export function ProductReportsScreen() {
                         const net = Number(r.venta_sin_impuesto);
                         const pct = Number(r.pct_margen);
                         const share = categoryTotalNet > 0 ? (net / categoryTotalNet) * 100 : 0;
+                        const catHasMargin = data.byCategory.rows.some((row) => row.margen !== null);
+                        const catHasPctMargin = data.byCategory.rows.some((row) => row.pct_margen !== null);
                         return (
                           <tr key={r.categoria} className="hover:bg-slate-50/70">
                             <td className="py-3 pr-4 font-semibold text-slate-900">{r.categoria}</td>
@@ -433,12 +471,16 @@ export function ProductReportsScreen() {
                                 </span>
                               </div>
                             </td>
-                            <td className="py-3 pr-4 text-right font-semibold text-slate-900 tabular-nums">
-                              {formatCOP(Number(r.margen))}
-                            </td>
-                            <td className={cn("py-3 text-right font-bold tabular-nums", marginClass(pct))}>
-                              {formatPercent(pct)}
-                            </td>
+                            {catHasMargin && (
+                              <td className="py-3 pr-4 text-right font-semibold text-slate-900 tabular-nums">
+                                {formatCOP(Number(r.margen))}
+                              </td>
+                            )}
+                            {catHasPctMargin && (
+                              <td className={cn("py-3 text-right font-bold tabular-nums", marginClass(pct))}>
+                                {formatPercent(pct)}
+                              </td>
+                            )}
                           </tr>
                         );
                       })}
