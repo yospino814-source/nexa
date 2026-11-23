@@ -46,7 +46,7 @@ function ProductFormContent({
   onCancel: () => void;
 }) {
   const isNew = !product;
-  const feature = useSession((s) => s.feature);
+  const { feature } = useSession();
 
   const [name, setName] = useState(() => product?.name || "");
   const [category, setCategory] = useState(

@@ -47,7 +47,7 @@ export function SettingsScreen() {
   const currentBranch = useCurrentBranch();
   const branches = useSession((s) => s.branches);
   const can = useSession((s) => s.can);
-  const feature = useSession((s) => s.feature);
+  const { feature } = useSession();
   const boot = useSession((s) => s.boot);
   const isOwner = branches.some((b) => b.role === "DUENO");
 
