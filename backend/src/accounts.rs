@@ -418,6 +418,8 @@ pub async fn get_account(
 // Abrir cuenta
 // -----------------------------------------------------------------------------
 
+type ExistingAccount = (Uuid, Option<Uuid>, Option<String>, Option<Uuid>);
+
 /// POST /v1/accounts
 pub async fn open_account(
     pool: &PgPool,
@@ -457,15 +459,15 @@ pub async fn open_account(
     }
 
     // 4. account_name ya recortado de más de 60 caracteres: 422 ACCOUNT_NAME_INVALID
-    if let Some(name) = account_name {
-        if name.chars().count() > 60 {
-            return Err(error::coded(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "ACCOUNT_NAME_INVALID",
-                "El nombre tiene hasta 60 letras.",
-                None,
-            ));
-        }
+    if let Some(name) = account_name
+        && name.chars().count() > 60
+    {
+        return Err(error::coded(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "ACCOUNT_NAME_INVALID",
+            "El nombre tiene hasta 60 letras.",
+            None,
+        ));
     }
 
     // 5. Candado y reintentos idempotentes con el mismo id
@@ -474,7 +476,7 @@ pub async fn open_account(
         .execute(&mut *tx)
         .await?;
 
-    let existing: Option<(Uuid, Option<Uuid>, Option<String>, Option<Uuid>)> = sqlx::query_as(
+    let existing: Option<ExistingAccount> = sqlx::query_as(
         "select branch_id, table_id, account_name, customer_id from open_accounts where id = $1",
     )
     .bind(req.id)
@@ -607,12 +609,11 @@ pub async fn add_line(
 
     crate::orders::sellable_price(&mut tx, branch_id, req.product_id).await?;
 
-    let existing: Option<(Uuid, Uuid, Decimal)> = sqlx::query_as(
-        "select account_id, product_id, qty from open_account_lines where id = $1",
-    )
-    .bind(req.id)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let existing: Option<(Uuid, Uuid, Decimal)> =
+        sqlx::query_as("select account_id, product_id, qty from open_account_lines where id = $1")
+            .bind(req.id)
+            .fetch_optional(&mut *tx)
+            .await?;
 
     if let Some((ex_acc, ex_prod, ex_qty)) = existing {
         if ex_acc == account_id && ex_prod == req.product_id && ex_qty == req.qty {
@@ -1030,7 +1031,7 @@ pub async fn report_unpaid(
     // 3. reason de 3 a 200 caracteres: 422 ACCOUNT_REASON_REQUIRED
     let reason = req.reason.trim();
     let len = reason.chars().count();
-    if len < 3 || len > 200 {
+    if !(3..=200).contains(&len) {
         return Err(error::coded(
             StatusCode::UNPROCESSABLE_ENTITY,
             "ACCOUNT_REASON_REQUIRED",
@@ -1061,7 +1062,9 @@ pub async fn report_unpaid(
         "open_accounts",
         account_id,
         Some(serde_json::json!({ "status": "ABIERTA" })),
-        Some(serde_json::json!({ "status": "NO_PAGO", "reported_by": scope.user, "reason": reason })),
+        Some(
+            serde_json::json!({ "status": "NO_PAGO", "reported_by": scope.user, "reason": reason }),
+        ),
         None,
     )
     .await?;
@@ -1134,7 +1137,7 @@ pub async fn resolve_account(
     // 4. note de 3 a 200 caracteres: 422 ACCOUNT_NOTE_REQUIRED
     let note = req.note.trim();
     let len = note.chars().count();
-    if len < 3 || len > 200 {
+    if !(3..=200).contains(&len) {
         return Err(error::coded(
             StatusCode::UNPROCESSABLE_ENTITY,
             "ACCOUNT_NOTE_REQUIRED",
@@ -1216,7 +1219,9 @@ pub async fn resolve_account(
         let mut product_totals: std::collections::HashMap<Uuid, Decimal> =
             std::collections::HashMap::new();
         for line in &lines {
-            *product_totals.entry(line.product_id).or_insert(Decimal::ZERO) += line.qty;
+            *product_totals
+                .entry(line.product_id)
+                .or_insert(Decimal::ZERO) += line.qty;
         }
 
         let location_id = crate::locations::default_location_id_tx(&mut tx, branch).await?;

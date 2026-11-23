@@ -83,7 +83,10 @@ pub fn base_allows(role: &str, code: &str) -> bool {
                 | "credit:sell"
                 | "purchases:receive" // M21
         ),
-        "MESERO" => matches!(code, "inventory:read" | "pos:order" | "pos:collect_open" | "customers:read"),
+        "MESERO" => matches!(
+            code,
+            "inventory:read" | "pos:order" | "pos:collect_open" | "customers:read"
+        ),
         "COCINA" => matches!(code, "inventory:read" | "pos:kitchen"),
         "SUPERVISOR" => matches!(
             code,

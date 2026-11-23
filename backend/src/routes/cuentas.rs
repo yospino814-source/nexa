@@ -54,8 +54,7 @@ async fn list_accounts(
     user: AuthUser,
     Query(q): Query<AccountsQuery>,
 ) -> ApiResult<Json<Vec<accounts::AccountResponse>>> {
-    let accs =
-        accounts::list_accounts(&state.pool, &user.claims, q.branch_id, q.status).await?;
+    let accs = accounts::list_accounts(&state.pool, &user.claims, q.branch_id, q.status).await?;
     Ok(Json(accs))
 }
 
