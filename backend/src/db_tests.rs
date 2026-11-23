@@ -15,7 +15,7 @@ use crate::orders::OrderStatus;
 use crate::sales::{Checkout, PaymentMethod, QuoteRequest, SaleItem, SalePayment, SaleRequest};
 use crate::test_support::*;
 use crate::{
-    AppState, cash, catalog, coupons, customers, expenses, inventory, options, orders, outbox,
+    accounts, AppState, cash, catalog, coupons, customers, expenses, inventory, options, orders, outbox,
     payables, permissions, procurement, products, receivables, refunds, registers, reports, routes,
     sales, sales_history, sequences, settings, tenancy, users,
 };
@@ -831,6 +831,7 @@ async fn database_integration() {
     f7_dashboard(&app, &admin).await;
     f7_reports(&app, &admin).await;
     m21_roles(&app, &admin).await;
+    m23_cuentas(&app, &admin).await;
 }
 
 /// Existencias con punto de reorden, conteo fisico, kardex con saldo y traslados.
@@ -12336,8 +12337,8 @@ async fn s2_invitations(app: &PgPool, admin: &PgPool) {
     seed_membership(admin, tenant, None, owner, "DUENO").await;
     let owner_c = claims(owner, Some(tenant), Some(branch));
 
-    // [P] Invitar con role = "MESERO": 422 ROLE_NOT_AVAILABLE.
-    let err_mesero = crate::users::invite_user(
+    // [P] Invitar con role = "MESERO": 200. Con "COCINA": sigue 422 ROLE_NOT_AVAILABLE.
+    let res_mesero = crate::users::invite_user(
         app,
         &owner_c,
         crate::users::InviteUserRequest {
@@ -12348,8 +12349,22 @@ async fn s2_invitations(app: &PgPool, admin: &PgPool) {
         },
     )
     .await
+    .unwrap();
+    assert_eq!(res_mesero.role, "MESERO");
+
+    let err_cocina = crate::users::invite_user(
+        app,
+        &owner_c,
+        crate::users::InviteUserRequest {
+            email: "cocina@test.com".into(),
+            full_name: "Juan Cocina".into(),
+            role: "COCINA".into(),
+            branch_id: Some(branch),
+        },
+    )
+    .await
     .unwrap_err();
-    match err_mesero {
+    match err_cocina {
         crate::error::ApiError::Domain(crate::error::DomainError::Coded {
             status, code, ..
         }) => {
@@ -15711,5 +15726,997 @@ async fn m21_roles(app: &PgPool, admin: &PgPool) {
     );
 
     cleanup(admin, tenant, &[owner, admin_user, supervisor, cashier, bodega]).await;
+}
+
+/// M23: Pruebas de cuentas abiertas, cobro compartido, no pagó y mesas.
+async fn m23_cuentas(app: &PgPool, admin: &PgPool) {
+    // 1. [P] Matriz: base_allows da pos:collect_open a CAJERO, MESERO y SUPERVISOR, y no a BODEGA; y coincide con role_permissions
+    assert!(tenancy::base_allows("CAJERO", "pos:collect_open"));
+    assert!(tenancy::base_allows("MESERO", "pos:collect_open"));
+    assert!(tenancy::base_allows("SUPERVISOR", "pos:collect_open"));
+    assert!(!tenancy::base_allows("BODEGA", "pos:collect_open"));
+
+    for role in ["CAJERO", "MESERO", "SUPERVISOR", "BODEGA"] {
+        let has_in_db: bool = sqlx::query_scalar(
+            "select exists (
+                select 1 from public.role_permissions rp
+                join public.tbl_tipos_maestra r on r.tima_id = rp.role_id
+                where r.tima_codigo = $1 and rp.permission_code = 'pos:collect_open'
+            )",
+        )
+        .bind(role)
+        .fetch_one(admin)
+        .await
+        .unwrap();
+        assert_eq!(
+            tenancy::base_allows(role, "pos:collect_open"),
+            has_in_db,
+            "Rol {role} pos:collect_open base_allows != db"
+        );
+    }
+
+    // Setup de datos
+    let tenant = seed_tenant(admin).await;
+    let branch = seed_branch(admin, tenant).await;
+    let owner = seed_user(admin).await;
+    let admin_user = seed_user(admin).await;
+    let supervisor = seed_user(admin).await;
+    let cashier = seed_user(admin).await;
+    let mesero = seed_user(admin).await;
+    let bodega = seed_user(admin).await;
+
+    seed_membership(admin, tenant, None, owner, "DUENO").await;
+    seed_membership(admin, tenant, Some(branch), admin_user, "ADMIN_CAJA").await;
+    seed_membership(admin, tenant, Some(branch), supervisor, "SUPERVISOR").await;
+    seed_membership(admin, tenant, Some(branch), cashier, "CAJERO").await;
+    seed_membership(admin, tenant, Some(branch), mesero, "MESERO").await;
+    seed_membership(admin, tenant, Some(branch), bodega, "BODEGA").await;
+
+    let c_owner = claims(owner, Some(tenant), Some(branch));
+    let c_admin = claims(admin_user, Some(tenant), Some(branch));
+    let c_supervisor = claims(supervisor, Some(tenant), Some(branch));
+    let c_cashier = claims(cashier, Some(tenant), Some(branch));
+    let c_mesero = claims(mesero, Some(tenant), Some(branch));
+    let c_bodega = claims(bodega, Some(tenant), Some(branch));
+
+    // Activar features.uses_tables = true
+    sqlx::query(
+        "insert into branch_settings (tenant_id, branch_id, data)
+         values ($1, $2, jsonb_build_object('features', jsonb_build_object('uses_tables', true)))
+         on conflict (branch_id) do update set data = jsonb_set(coalesce(branch_settings.data, '{}'::jsonb), '{features,uses_tables}', 'true')",
+    )
+    .bind(tenant)
+    .bind(branch)
+    .execute(admin)
+    .await
+    .unwrap();
+
+    let prod1 = seed_product(admin, tenant, "Cerveza Club Colombia", "UND", Some("IVA19"), false).await;
+    set_base_price(admin, prod1, "10000").await;
+    seed_branch_product(admin, tenant, branch, prod1, None, None).await;
+    seed_stock(admin, tenant, branch, prod1, "100", "0").await;
+
+    let prod2 = seed_product(admin, tenant, "Aguardiente Antioqueño", "UND", Some("IVA19"), false).await;
+    set_base_price(admin, prod2, "50000").await;
+    seed_branch_product(admin, tenant, branch, prod2, None, None).await;
+    seed_stock(admin, tenant, branch, prod2, "50", "0").await;
+
+    let table1 = accounts::create_table(
+        app,
+        &c_owner,
+        accounts::CreateTableRequest {
+            branch_id: branch,
+            code: "Mesa 1".to_string(),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(table1.status, "LIBRE");
+
+    // 2. [P] MESERO abre una cuenta en una mesa libre con uses_tables: 200 y la mesa queda OCUPADA. Otra cuenta en la misma mesa: 409 TABLE_BUSY.
+    let acc1_id = Uuid::new_v4();
+    let acc1 = accounts::open_account(
+        app,
+        &c_mesero,
+        accounts::OpenAccountRequest {
+            id: acc1_id,
+            branch_id: branch,
+            table_id: Some(table1.id),
+            account_name: None,
+            customer_id: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(acc1.status, "ABIERTA");
+    assert_eq!(acc1.opened_by, mesero);
+
+    let tables = accounts::list_tables(app, &c_mesero, branch).await.unwrap();
+    let t1 = tables.iter().find(|t| t.id == table1.id).unwrap();
+    assert_eq!(t1.status, "OCUPADA");
+    assert_eq!(t1.account_id, Some(acc1_id));
+
+    let err_busy = accounts::open_account(
+        app,
+        &c_mesero,
+        accounts::OpenAccountRequest {
+            id: Uuid::new_v4(),
+            branch_id: branch,
+            table_id: Some(table1.id),
+            account_name: None,
+            customer_id: None,
+        },
+    )
+    .await
+    .unwrap_err();
+    match err_busy {
+        ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+            assert_eq!(status, axum::http::StatusCode::CONFLICT);
+            assert_eq!(code, "TABLE_BUSY");
+        }
+        other => panic!("Esperaba TABLE_BUSY pero obtuve {:?}", other),
+    }
+
+    // 3. [P] Sin mesa ni nombre: 422 ACCOUNT_NEEDS_TARGET.
+    let err_target = accounts::open_account(
+        app,
+        &c_mesero,
+        accounts::OpenAccountRequest {
+            id: Uuid::new_v4(),
+            branch_id: branch,
+            table_id: None,
+            account_name: None,
+            customer_id: None,
+        },
+    )
+    .await
+    .unwrap_err();
+    match err_target {
+        ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+            assert_eq!(status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(code, "ACCOUNT_NEEDS_TARGET");
+        }
+        other => panic!("Esperaba ACCOUNT_NEEDS_TARGET pero obtuve {:?}", other),
+    }
+
+    // [P] table_id con uses_tables = false: 422 TABLES_DISABLED.
+    sqlx::query(
+        "update branch_settings set data = jsonb_set(data, '{features,uses_tables}', 'false') where branch_id = $1",
+    )
+    .bind(branch)
+    .execute(admin)
+    .await
+    .unwrap();
+
+    let err_disabled = accounts::open_account(
+        app,
+        &c_mesero,
+        accounts::OpenAccountRequest {
+            id: Uuid::new_v4(),
+            branch_id: branch,
+            table_id: Some(table1.id),
+            account_name: None,
+            customer_id: None,
+        },
+    )
+    .await
+    .unwrap_err();
+    match err_disabled {
+        ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+            assert_eq!(status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(code, "TABLES_DISABLED");
+        }
+        other => panic!("Esperaba TABLES_DISABLED pero obtuve {:?}", other),
+    }
+
+    // Restaurar uses_tables = true
+    sqlx::query(
+        "update branch_settings set data = jsonb_set(data, '{features,uses_tables}', 'true') where branch_id = $1",
+    )
+    .bind(branch)
+    .execute(admin)
+    .await
+    .unwrap();
+
+    // 4. [P] Reintentar abrir con el mismo id y mismos datos: 200 con la misma cuenta. Con datos distintos: 409 ACCOUNT_ID_REUSED.
+    let re_open = accounts::open_account(
+        app,
+        &c_mesero,
+        accounts::OpenAccountRequest {
+            id: acc1_id,
+            branch_id: branch,
+            table_id: Some(table1.id),
+            account_name: None,
+            customer_id: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(re_open.id, acc1_id);
+
+    let err_reused = accounts::open_account(
+        app,
+        &c_mesero,
+        accounts::OpenAccountRequest {
+            id: acc1_id,
+            branch_id: branch,
+            table_id: None,
+            account_name: Some("Otro nombre".into()),
+            customer_id: None,
+        },
+    )
+    .await
+    .unwrap_err();
+    match err_reused {
+        ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+            assert_eq!(status, axum::http::StatusCode::CONFLICT);
+            assert_eq!(code, "ACCOUNT_ID_REUSED");
+        }
+        other => panic!("Esperaba ACCOUNT_ID_REUSED pero obtuve {:?}", other),
+    }
+
+    // 5. [P] CAJERO abre una cuenta por nombre, MESERO le agrega un producto: la línea guarda added_by = el mesero y opened_by = el cajero. Ambos la ven en la lista.
+    let acc2_id = Uuid::new_v4();
+    let acc2 = accounts::open_account(
+        app,
+        &c_cashier,
+        accounts::OpenAccountRequest {
+            id: acc2_id,
+            branch_id: branch,
+            table_id: None,
+            account_name: Some("Don Pedro".into()),
+            customer_id: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(acc2.opened_by, cashier);
+
+    let line1_id = Uuid::new_v4();
+    let acc2_with_line = accounts::add_line(
+        app,
+        &c_mesero,
+        acc2_id,
+        accounts::AddLineRequest {
+            id: line1_id,
+            product_id: prod1,
+            qty: dec(2),
+            notes: Some("Bien fría".into()),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(acc2_with_line.lines.len(), 1);
+    assert_eq!(acc2_with_line.lines[0].added_by, mesero);
+    assert_eq!(acc2_with_line.opened_by, cashier);
+
+    let list_cajero = accounts::list_accounts(app, &c_cashier, branch, None).await.unwrap();
+    assert!(list_cajero.iter().any(|a| a.id == acc2_id));
+    let list_mesero = accounts::list_accounts(app, &c_mesero, branch, None).await.unwrap();
+    assert!(list_mesero.iter().any(|a| a.id == acc2_id));
+
+    // 6. [P] Reintentar addLine con el mismo id: no duplica la línea.
+    let re_line = accounts::add_line(
+        app,
+        &c_mesero,
+        acc2_id,
+        accounts::AddLineRequest {
+            id: line1_id,
+            product_id: prod1,
+            qty: dec(2),
+            notes: Some("Bien fría".into()),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(re_line.lines.len(), 1);
+
+    // 7. [P] Quitar una línea: el total baja, la fila sigue con removed_by, y audit_log tiene ACCOUNT_LINE_REMOVED.
+    let line2_id = Uuid::new_v4();
+    let acc2_line2 = accounts::add_line(
+        app,
+        &c_mesero,
+        acc2_id,
+        accounts::AddLineRequest {
+            id: line2_id,
+            product_id: prod2,
+            qty: dec(1),
+            notes: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(acc2_line2.lines.len(), 2);
+    let total_before: Decimal = acc2_line2.total.parse().unwrap();
+
+    let acc2_removed = accounts::remove_line(app, &c_mesero, acc2_id, line2_id).await.unwrap();
+    assert_eq!(acc2_removed.lines.len(), 1);
+    let total_after: Decimal = acc2_removed.total.parse().unwrap();
+    assert!(total_after < total_before);
+
+    let removed_by_db: Option<Uuid> = sqlx::query_scalar(
+        "select removed_by from open_account_lines where id = $1",
+    )
+    .bind(line2_id)
+    .fetch_one(admin)
+    .await
+    .unwrap();
+    assert_eq!(removed_by_db, Some(mesero));
+
+    let audit_removed: bool = sqlx::query_scalar(
+        "select exists (select 1 from audit_log where action = 'ACCOUNT_LINE_REMOVED' and entity_id = $1)",
+    )
+    .bind(line2_id)
+    .fetch_one(admin)
+    .await
+    .unwrap();
+    assert!(audit_removed);
+
+    // 8. [P] MESERO cobra sin ningún turno abierto: 409 ACCOUNT_NEEDS_CASH_SESSION. Con dos turnos abiertos y sin turno propio: igual 409.
+    let pay_req = accounts::PayAccountRequest {
+        payments: vec![SalePayment {
+            method: PaymentMethod::Efectivo,
+            amount: dec(23800),
+            reference: None,
+        }],
+        tip_amount: None,
+        coupon_code: None,
+    };
+    let err_no_session = accounts::pay_account(app, &c_mesero, acc2_id, pay_req.clone())
+        .await
+        .unwrap_err();
+    match err_no_session {
+        ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+            assert_eq!(status, axum::http::StatusCode::CONFLICT);
+            assert_eq!(code, "ACCOUNT_NEEDS_CASH_SESSION");
+        }
+        other => panic!("Esperaba ACCOUNT_NEEDS_CASH_SESSION pero obtuve {:?}", other),
+    }
+
+    let reg1 = default_register(admin, branch).await;
+    cash::open(app, &c_cashier, branch, reg1, dec(10000)).await.unwrap();
+
+    let reg2 = registers::create(
+        app,
+        &c_owner,
+        registers::CreateRegisterRequest {
+            branch_id: branch,
+            location_id: None,
+            name: "Caja 2 Cuentas".to_string(),
+            code: "CAJA-2-CTA".to_string(),
+            default_opening: dec(10000),
+        },
+    )
+    .await
+    .unwrap();
+    cash::open(app, &c_supervisor, branch, reg2.id, dec(10000)).await.unwrap();
+
+    let err_two_sessions = accounts::pay_account(app, &c_mesero, acc2_id, pay_req.clone())
+        .await
+        .unwrap_err();
+    match err_two_sessions {
+        ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+            assert_eq!(status, axum::http::StatusCode::CONFLICT);
+            assert_eq!(code, "ACCOUNT_NEEDS_CASH_SESSION");
+        }
+        other => panic!("Esperaba ACCOUNT_NEEDS_CASH_SESSION con 2 turnos pero obtuve {:?}", other),
+    }
+
+    let cur_sup = cash::current(app, &c_supervisor, branch).await.unwrap().unwrap();
+    cash::close(app, &c_supervisor, cur_sup.session.id, dec(10000), None, &cur_sup.state_token).await.unwrap();
+
+    // 9. [P] MESERO cobra una cuenta abierta por el CAJERO, con exactamente un turno abierto en la sucursal: 200; el pago queda con created_by = mesero, la cuenta con collected_by = mesero y opened_by = cajero; el stock baja; la mesa queda LIBRE; orders.waiter_id = quien abrió.
+    let table2 = accounts::create_table(
+        app,
+        &c_owner,
+        accounts::CreateTableRequest {
+            branch_id: branch,
+            code: "Mesa 2".to_string(),
+        },
+    )
+    .await
+    .unwrap();
+
+    let acc_mesa_id = Uuid::new_v4();
+    accounts::open_account(
+        app,
+        &c_cashier,
+        accounts::OpenAccountRequest {
+            id: acc_mesa_id,
+            branch_id: branch,
+            table_id: Some(table2.id),
+            account_name: None,
+            customer_id: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    accounts::add_line(
+        app,
+        &c_mesero,
+        acc_mesa_id,
+        accounts::AddLineRequest {
+            id: Uuid::new_v4(),
+            product_id: prod1,
+            qty: dec(1),
+            notes: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    let stock_before: Decimal = sqlx::query_scalar(
+        "select on_hand from stock where branch_id = $1 and product_id = $2",
+    )
+    .bind(branch)
+    .bind(prod1)
+    .fetch_one(admin)
+    .await
+    .unwrap();
+
+    let pay_mesa_req = accounts::PayAccountRequest {
+        payments: vec![SalePayment {
+            method: PaymentMethod::Efectivo,
+            amount: dec(11900),
+            reference: None,
+        }],
+        tip_amount: None,
+        coupon_code: None,
+    };
+
+    let sale_res1 = accounts::pay_account(app, &c_mesero, acc_mesa_id, pay_mesa_req.clone()).await.unwrap();
+    assert_eq!(sale_res1.order.id, acc_mesa_id);
+
+    let payment_created_by: Uuid = sqlx::query_scalar(
+        "select created_by from payments where order_id = $1 limit 1",
+    )
+    .bind(acc_mesa_id)
+    .fetch_one(admin)
+    .await
+    .unwrap();
+    assert_eq!(payment_created_by, mesero);
+
+    let (col_by, op_by): (Option<Uuid>, Uuid) = sqlx::query_as(
+        "select collected_by, opened_by from open_accounts where id = $1",
+    )
+    .bind(acc_mesa_id)
+    .fetch_one(admin)
+    .await
+    .unwrap();
+    assert_eq!(col_by, Some(mesero));
+    assert_eq!(op_by, cashier);
+
+    let stock_after: Decimal = sqlx::query_scalar(
+        "select on_hand from stock where branch_id = $1 and product_id = $2",
+    )
+    .bind(branch)
+    .bind(prod1)
+    .fetch_one(admin)
+    .await
+    .unwrap();
+    assert_eq!(stock_after, stock_before - dec(1));
+
+    let t2_status: String = sqlx::query_scalar(
+        "select case when status_id = public.tipo_id('MESA', 'LIBRE') then 'LIBRE' else 'OCUPADA' end from restaurant_tables where id = $1",
+    )
+    .bind(table2.id)
+    .fetch_one(admin)
+    .await
+    .unwrap();
+    assert_eq!(t2_status, "LIBRE");
+
+    let waiter_id: Option<Uuid> = sqlx::query_scalar(
+        "select waiter_id from orders where id = $1",
+    )
+    .bind(acc_mesa_id)
+    .fetch_one(admin)
+    .await
+    .unwrap();
+    assert_eq!(waiter_id, Some(cashier));
+
+    // [P] Cobrar dos veces el mismo id: la segunda devuelve 200 con la misma venta y hay una sola fila de payments.
+    let sale_res2 = accounts::pay_account(app, &c_mesero, acc_mesa_id, pay_mesa_req).await.unwrap();
+    assert_eq!(sale_res2.order.id, acc_mesa_id);
+    let payments_count: i64 = sqlx::query_scalar(
+        "select count(*) from payments where order_id = $1",
+    )
+    .bind(acc_mesa_id)
+    .fetch_one(admin)
+    .await
+    .unwrap();
+    assert_eq!(payments_count, 1);
+
+    // 10. [P] MESERO con turno propio cobra: el pago va a su turno, no a otro.
+    let mesero_session_id: Uuid = sqlx::query_scalar(
+        "insert into cash_sessions (id, tenant_id, branch_id, register_id, opened_by, opened_at, opening_amount)
+         values (gen_random_uuid(), $1, $2, $3, $4, now(), $5)
+         returning id",
+    )
+    .bind(tenant)
+    .bind(branch)
+    .bind(reg2.id)
+    .bind(mesero)
+    .bind(dec(5000))
+    .fetch_one(admin)
+    .await
+    .unwrap();
+
+    let acc3_id = Uuid::new_v4();
+    accounts::open_account(
+        app,
+        &c_mesero,
+        accounts::OpenAccountRequest {
+            id: acc3_id,
+            branch_id: branch,
+            table_id: None,
+            account_name: Some("Cuenta Turno Propio".into()),
+            customer_id: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    accounts::add_line(
+        app,
+        &c_mesero,
+        acc3_id,
+        accounts::AddLineRequest {
+            id: Uuid::new_v4(),
+            product_id: prod1,
+            qty: dec(1),
+            notes: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    accounts::pay_account(
+        app,
+        &c_mesero,
+        acc3_id,
+        accounts::PayAccountRequest {
+            payments: vec![SalePayment {
+                method: PaymentMethod::Efectivo,
+                amount: dec(11900),
+                reference: None,
+            }],
+            tip_amount: None,
+            coupon_code: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    let payment_session_id: Option<Uuid> = sqlx::query_scalar(
+        "select cash_session_id from payments where order_id = $1 limit 1",
+    )
+    .bind(acc3_id)
+    .fetch_one(admin)
+    .await
+    .unwrap();
+    assert_eq!(payment_session_id, Some(mesero_session_id));
+
+    sqlx::query("update cash_sessions set closed_at = now(), counted_cash = $1 where id = $2")
+        .bind(dec(16900))
+        .bind(mesero_session_id)
+        .execute(admin)
+        .await
+        .unwrap();
+
+    // 11. [P] BODEGA cobra: 403. Cobrar una cuenta vacía: 422 ACCOUNT_EMPTY.
+    let acc_empty_id = Uuid::new_v4();
+    accounts::open_account(
+        app,
+        &c_cashier,
+        accounts::OpenAccountRequest {
+            id: acc_empty_id,
+            branch_id: branch,
+            table_id: None,
+            account_name: Some("Cuenta Vacia".into()),
+            customer_id: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    let err_empty = accounts::pay_account(
+        app,
+        &c_cashier,
+        acc_empty_id,
+        accounts::PayAccountRequest {
+            payments: vec![SalePayment { method: PaymentMethod::Efectivo, amount: dec(1000), reference: None }],
+            tip_amount: None,
+            coupon_code: None,
+        },
+    )
+    .await
+    .unwrap_err();
+    match err_empty {
+        ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+            assert_eq!(status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(code, "ACCOUNT_EMPTY");
+        }
+        other => panic!("Esperaba ACCOUNT_EMPTY pero obtuve {:?}", other),
+    }
+
+    let err_bodega_pay = accounts::pay_account(
+        app,
+        &c_bodega,
+        acc_empty_id,
+        accounts::PayAccountRequest {
+            payments: vec![],
+            tip_amount: None,
+            coupon_code: None,
+        },
+    )
+    .await;
+    assert!(is_forbidden(&err_bodega_pay), "BODEGA cobrando debe dar 403");
+
+    accounts::add_line(
+        app,
+        &c_cashier,
+        acc_empty_id,
+        accounts::AddLineRequest {
+            id: Uuid::new_v4(),
+            product_id: prod1,
+            qty: dec(1),
+            notes: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    // 12. [P] MESERO reporta que no pagó: la cuenta queda NO_PAGO y la mesa OCUPADA. Motivo corto: 422 ACCOUNT_REASON_REQUIRED. Reportar dos veces: 409. Cobrar cuenta NO_PAGO: 409 ACCOUNT_NOT_OPEN.
+    let err_reason = accounts::report_unpaid(
+        app,
+        &c_mesero,
+        acc1_id,
+        accounts::ReportUnpaidRequest { reason: "no".into() },
+    )
+    .await
+    .unwrap_err();
+    match err_reason {
+        ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+            assert_eq!(status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(code, "ACCOUNT_REASON_REQUIRED");
+        }
+        other => panic!("Esperaba ACCOUNT_REASON_REQUIRED pero obtuve {:?}", other),
+    }
+
+    let rep_ok = accounts::report_unpaid(
+        app,
+        &c_mesero,
+        acc1_id,
+        accounts::ReportUnpaidRequest { reason: "Se fueron sin pagar".into() },
+    )
+    .await
+    .unwrap();
+    assert_eq!(rep_ok.status, "NO_PAGO");
+
+    let t1_status: String = sqlx::query_scalar(
+        "select case when status_id = public.tipo_id('MESA', 'LIBRE') then 'LIBRE' else 'OCUPADA' end from restaurant_tables where id = $1",
+    )
+    .bind(table1.id)
+    .fetch_one(admin)
+    .await
+    .unwrap();
+    assert_eq!(t1_status, "OCUPADA");
+
+    let err_rep_twice = accounts::report_unpaid(
+        app,
+        &c_mesero,
+        acc1_id,
+        accounts::ReportUnpaidRequest { reason: "Otra vez".into() },
+    )
+    .await
+    .unwrap_err();
+    match err_rep_twice {
+        ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+            assert_eq!(status, axum::http::StatusCode::CONFLICT);
+            assert_eq!(code, "ACCOUNT_NOT_OPEN");
+        }
+        other => panic!("Esperaba 409 ACCOUNT_NOT_OPEN pero obtuve {:?}", other),
+    }
+
+    let err_pay_nopago = accounts::pay_account(
+        app,
+        &c_cashier,
+        acc1_id,
+        accounts::PayAccountRequest {
+            payments: vec![SalePayment { method: PaymentMethod::Efectivo, amount: dec(10000), reference: None }],
+            tip_amount: None,
+            coupon_code: None,
+        },
+    )
+    .await
+    .unwrap_err();
+    match err_pay_nopago {
+        ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+            assert_eq!(status, axum::http::StatusCode::CONFLICT);
+            assert_eq!(code, "ACCOUNT_NOT_OPEN");
+        }
+        other => panic!("Esperaba 409 ACCOUNT_NOT_OPEN pero obtuve {:?}", other),
+    }
+
+    // 13. [P] resolve: MESERO 403. Sin nota: 422 ACCOUNT_NOTE_REQUIRED.
+    let err_mesero_resolve = accounts::resolve_account(
+        app,
+        &c_mesero,
+        acc1_id,
+        accounts::ResolveAccountRequest {
+            decision: "REABRIR".into(),
+            note: "Reabrir por mesero".into(),
+        },
+    )
+    .await;
+    assert!(is_forbidden(&err_mesero_resolve), "MESERO resolviendo debe dar 403");
+
+    let err_note = accounts::resolve_account(
+        app,
+        &c_admin,
+        acc1_id,
+        accounts::ResolveAccountRequest {
+            decision: "REABRIR".into(),
+            note: "ok".into(),
+        },
+    )
+    .await
+    .unwrap_err();
+    match err_note {
+        ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+            assert_eq!(status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(code, "ACCOUNT_NOTE_REQUIRED");
+        }
+        other => panic!("Esperaba ACCOUNT_NOTE_REQUIRED pero obtuve {:?}", other),
+    }
+
+    // [P] ADMIN_CAJA que no reportó: 200 y REABRIR vuelve a ABIERTA y mesa sigue OCUPADA
+    let res_reabrir = accounts::resolve_account(
+        app,
+        &c_admin,
+        acc1_id,
+        accounts::ResolveAccountRequest {
+            decision: "REABRIR".into(),
+            note: "Van a regresar a pagar".into(),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(res_reabrir.status, "ABIERTA");
+    let t1_st: String = sqlx::query_scalar(
+        "select case when status_id = public.tipo_id('MESA', 'LIBRE') then 'LIBRE' else 'OCUPADA' end from restaurant_tables where id = $1",
+    )
+    .bind(table1.id)
+    .fetch_one(admin)
+    .await
+    .unwrap();
+    assert_eq!(t1_st, "OCUPADA");
+
+    // [P] El mismo ADMIN_CAJA que reportó: 403 ACCOUNT_SELF_RESOLVE.
+    accounts::report_unpaid(
+        app,
+        &c_admin,
+        acc_empty_id,
+        accounts::ReportUnpaidRequest { reason: "Cliente huyó".into() },
+    )
+    .await
+    .unwrap();
+
+    let err_self = accounts::resolve_account(
+        app,
+        &c_admin,
+        acc_empty_id,
+        accounts::ResolveAccountRequest {
+            decision: "PERDIDA".into(),
+            note: "Cerrar como perdida".into(),
+        },
+    )
+    .await
+    .unwrap_err();
+    match err_self {
+        ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+            assert_eq!(status, axum::http::StatusCode::FORBIDDEN);
+            assert_eq!(code, "ACCOUNT_SELF_RESOLVE");
+        }
+        other => panic!("Esperaba ACCOUNT_SELF_RESOLVE pero obtuve {:?}", other),
+    }
+
+    // [P] DUENO que reportó: 200. PERDIDA: queda movimiento de stock AJUSTE_SALIDA, loss_amount = total cotizado y mesa LIBRE.
+    let table3 = accounts::create_table(
+        app,
+        &c_owner,
+        accounts::CreateTableRequest {
+            branch_id: branch,
+            code: "Mesa 3".to_string(),
+        },
+    )
+    .await
+    .unwrap();
+
+    let acc_own_id = Uuid::new_v4();
+    accounts::open_account(
+        app,
+        &c_owner,
+        accounts::OpenAccountRequest {
+            id: acc_own_id,
+            branch_id: branch,
+            table_id: Some(table3.id),
+            account_name: None,
+            customer_id: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    accounts::add_line(
+        app,
+        &c_owner,
+        acc_own_id,
+        accounts::AddLineRequest {
+            id: Uuid::new_v4(),
+            product_id: prod1,
+            qty: dec(3),
+            notes: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    accounts::report_unpaid(
+        app,
+        &c_owner,
+        acc_own_id,
+        accounts::ReportUnpaidRequest { reason: "Cliente escapó".into() },
+    )
+    .await
+    .unwrap();
+
+    let res_loss = accounts::resolve_account(
+        app,
+        &c_owner,
+        acc_own_id,
+        accounts::ResolveAccountRequest {
+            decision: "PERDIDA".into(),
+            note: "Asumir como pérdida".into(),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(res_loss.status, "PERDIDA");
+    assert_eq!(res_loss.total, "35700.00");
+
+    let t3_st: String = sqlx::query_scalar(
+        "select case when status_id = public.tipo_id('MESA', 'LIBRE') then 'LIBRE' else 'OCUPADA' end from restaurant_tables where id = $1",
+    )
+    .bind(table3.id)
+    .fetch_one(admin)
+    .await
+    .unwrap();
+    assert_eq!(t3_st, "LIBRE");
+
+    let adj_count: i64 = sqlx::query_scalar(
+        "select count(*) from inventory_movements where ref_type = 'CUENTA_ABIERTA' and ref_id = $1 and movement_type_id = public.tipo_id('MOV', 'AJUSTE_SALIDA')",
+    )
+    .bind(acc_own_id)
+    .fetch_one(admin)
+    .await
+    .unwrap();
+    assert_eq!(adj_count, 1);
+
+    // [P] CORTESIA: igual con estado CORTESIA
+    let res_cortesia = accounts::resolve_account(
+        app,
+        &c_owner,
+        acc_empty_id,
+        accounts::ResolveAccountRequest {
+            decision: "CORTESIA".into(),
+            note: "Cortesía de la casa".into(),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(res_cortesia.status, "CORTESIA");
+
+    // 14. [P] cancel: MESERO anula una cuenta vacía: 200. Con productos: 403; SUPERVISOR: 200.
+    let table4 = accounts::create_table(
+        app,
+        &c_owner,
+        accounts::CreateTableRequest {
+            branch_id: branch,
+            code: "Mesa 4".to_string(),
+        },
+    )
+    .await
+    .unwrap();
+
+    let acc_cancel_id = Uuid::new_v4();
+    accounts::open_account(
+        app,
+        &c_mesero,
+        accounts::OpenAccountRequest {
+            id: acc_cancel_id,
+            branch_id: branch,
+            table_id: Some(table4.id),
+            account_name: None,
+            customer_id: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    let c_vac = accounts::cancel_account(app, &c_mesero, acc_cancel_id).await.unwrap();
+    assert_eq!(c_vac.status, "ANULADA");
+
+    let t4_st: String = sqlx::query_scalar(
+        "select case when status_id = public.tipo_id('MESA', 'LIBRE') then 'LIBRE' else 'OCUPADA' end from restaurant_tables where id = $1",
+    )
+    .bind(table4.id)
+    .fetch_one(admin)
+    .await
+    .unwrap();
+    assert_eq!(t4_st, "LIBRE");
+
+    let acc_prod_id = Uuid::new_v4();
+    accounts::open_account(
+        app,
+        &c_mesero,
+        accounts::OpenAccountRequest {
+            id: acc_prod_id,
+            branch_id: branch,
+            table_id: Some(table4.id),
+            account_name: None,
+            customer_id: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    accounts::add_line(
+        app,
+        &c_mesero,
+        acc_prod_id,
+        accounts::AddLineRequest {
+            id: Uuid::new_v4(),
+            product_id: prod1,
+            qty: dec(1),
+            notes: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    let err_mesero_cancel = accounts::cancel_account(app, &c_mesero, acc_prod_id).await;
+    assert!(is_forbidden(&err_mesero_cancel), "MESERO anulando con productos debe dar 403");
+
+    let c_sup = accounts::cancel_account(app, &c_supervisor, acc_prod_id).await.unwrap();
+    assert_eq!(c_sup.status, "ANULADA");
+
+    // 15. [P] RLS: un usuario de otro negocio no ve cuentas ni líneas; uno de otra sucursal tampoco.
+    let other_tenant = seed_tenant(admin).await;
+    let other_branch = seed_branch(admin, other_tenant).await;
+    let other_owner = seed_user(admin).await;
+    seed_membership(admin, other_tenant, None, other_owner, "DUENO").await;
+    let c_other_owner = claims(other_owner, Some(other_tenant), Some(other_branch));
+
+    let list_other = accounts::list_accounts(app, &c_other_owner, branch, None).await;
+    assert!(is_forbidden(&list_other) || list_other.is_err(), "Otro negocio no debe listar cuentas de esta sucursal");
+
+    let get_other = accounts::get_account(app, &c_other_owner, acc3_id).await;
+    assert!(is_forbidden(&get_other) || get_other.is_err(), "Otro negocio no debe ver cuenta ajena");
+
+    let branch2 = seed_branch(admin, tenant).await;
+    let user_b2 = seed_user(admin).await;
+    seed_membership(admin, tenant, Some(branch2), user_b2, "MESERO").await;
+    let c_user_b2 = claims(user_b2, Some(tenant), Some(branch2));
+
+    let list_b2 = accounts::list_accounts(app, &c_user_b2, branch, None).await;
+    assert!(is_forbidden(&list_b2) || list_b2.is_err(), "Usuario de sucursal 2 no debe listar sucursal 1");
+
+    let get_b2 = accounts::get_account(app, &c_user_b2, acc3_id).await;
+    assert!(is_forbidden(&get_b2) || get_b2.is_err(), "Usuario de sucursal 2 no debe ver cuenta de sucursal 1");
+
+    cleanup(admin, tenant, &[owner, admin_user, supervisor, cashier, mesero, bodega, user_b2]).await;
+    cleanup(admin, other_tenant, &[other_owner]).await;
 }
 

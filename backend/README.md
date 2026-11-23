@@ -163,6 +163,17 @@ Todos, salvo `health`, exigen `Authorization: Bearer <JWT de Supabase>`. Los err
 | POST | `/v1/orders/{id}/confirm` | Reservar stock (pasa a `EN_PREPARACION`) |
 | POST | `/v1/orders/{id}/transition` | `{to: "LISTA" \| "ENTREGADA" \| "COBRADA" \| "CERRADA"}` |
 | POST | `/v1/orders/{id}/cancel` | Cancelar y liberar reservas y mesa |
+| GET | `/v1/tables?branch_id=` | Listar mesas con estado (`LIBRE` / `OCUPADA`) y cuenta viva (`pos:order`) |
+| POST | `/v1/tables` | Crear mesa `{branch_id, code}` (`pos:order`) |
+| GET | `/v1/accounts?branch_id=&status=` | Listar cuentas vivas de la sucursal (`pos:order`) |
+| GET | `/v1/accounts/{id}` | Detalle de cuenta con líneas activas y total cotizado (`pos:order`) |
+| POST | `/v1/accounts` | Abrir cuenta `{id, branch_id, table_id?, account_name?, customer_id?}` (`pos:order`) |
+| POST | `/v1/accounts/{id}/lines` | Agregar producto `{id, product_id, qty, notes?}` (`pos:order`) |
+| DELETE | `/v1/accounts/{id}/lines/{line_id}` | Quitar línea de cuenta (`pos:order`) |
+| POST | `/v1/accounts/{id}/pay` | Cobrar cuenta `{payments, tip_amount?, coupon_code?}` (`pos:collect_open`) |
+| POST | `/v1/accounts/{id}/report-unpaid` | Reportar que no pagó `{reason}` (`pos:order`) |
+| POST | `/v1/accounts/{id}/resolve` | Decidir sobre cuenta no pagada `{decision, note}` (`pos:resolve_unpaid`) |
+| POST | `/v1/accounts/{id}/cancel` | Anular cuenta abierta (`pos:order`, con productos `pos:refund`) |
 | GET | `/v1/orders/{id}/refunds` | Devoluciones de una venta (`pos:sell`) |
 | POST | `/v1/refunds` | Crear devolución idempotente por `id`; queda `PENDIENTE` o `APROBADA` según el ajuste y el permiso (`pos:sell`) |
 | POST | `/v1/refunds/{id}/approve` | Aprobar: stock, caja, saldo devuelto y nota crédito (`pos:refund`) |
