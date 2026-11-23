@@ -182,7 +182,7 @@ pub enum Checkout {
 }
 
 /// Validaciones que no necesitan la BD.
-fn validate(req: &SaleRequest) -> Result<(), ApiError> {
+pub(crate) fn validate(req: &SaleRequest) -> Result<(), ApiError> {
     if req.items.is_empty() {
         return Err(validation("sale has no items"));
     }
@@ -969,6 +969,15 @@ pub async fn checkout_tx(
     scope: &Scope,
     req: &SaleRequest,
 ) -> Result<Checkout, ApiError> {
+    checkout_with_session_tx(tx, scope, req, None).await
+}
+
+pub async fn checkout_with_session_tx(
+    tx: &mut Tx<'_>,
+    scope: &Scope,
+    req: &SaleRequest,
+    session_override: Option<Uuid>,
+) -> Result<Checkout, ApiError> {
     let body = serde_json::to_value(req).map_err(anyhow::Error::from)?;
     let branch = req.branch_id;
 
@@ -1035,7 +1044,9 @@ pub async fn checkout_tx(
     let customer_alias = req.customer_alias.as_deref().map(|a| a.trim());
 
     // 2. Turno de caja del cajero (si la sucursal lo exige)
-    let session = if settings.cash.require_session {
+    let session = if let Some(s) = session_override {
+        Some(s)
+    } else if settings.cash.require_session {
         let s = cash::open_session_tx(tx, scope, branch)
             .await?
             .ok_or_else(|| state("no open cash session for this cashier"))?;

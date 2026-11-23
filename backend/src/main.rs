@@ -1,3 +1,4 @@
+pub mod accounts;
 mod audit;
 pub mod auth;
 mod cash;

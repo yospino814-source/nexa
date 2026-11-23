@@ -28,6 +28,7 @@ mod administracion;
 mod catalogo;
 mod clientes;
 mod compras;
+mod cuentas;
 mod inventario;
 mod ordenes;
 mod reportes;
@@ -89,6 +90,7 @@ pub fn router() -> Router<AppState> {
         .merge(crate::whatsapp::router())
         .merge(crate::product_images::router())
         .merge(crate::fiscal::router())
+        .merge(cuentas::router())
 }
 
 #[derive(Deserialize)]
