@@ -1,9 +1,16 @@
 // Tabla de permisos requeridos por prefijo de ruta.
 // Gana el prefijo mas largo y el usuario necesita al menos uno de sus permisos.
 
+import { useSession } from "@/lib/stores/session";
+
+export type RouteContext = {
+  usesCredit?: boolean;
+};
+
 type RoutePermissionRule = {
   prefix: string;
   permissions: string[];
+  extraCondition?: (ctx: RouteContext) => boolean;
 };
 
 const ROUTE_PERMISSIONS: RoutePermissionRule[] = [
@@ -22,19 +29,83 @@ const ROUTE_PERMISSIONS: RoutePermissionRule[] = [
   { prefix: "/ordenes/devoluciones", permissions: ["pos:refund"] },
   { prefix: "/gastos", permissions: ["expenses:create", "expenses:approve"] },
   { prefix: "/clientes", permissions: ["customers:read"] },
-  { prefix: "/cartera", permissions: ["customers:read"] },
+  {
+    prefix: "/cartera",
+    permissions: ["customers:read"],
+    extraCondition: (ctx) => ctx.usesCredit === true,
+  },
   { prefix: "/marketing", permissions: ["settings:write"] },
   { prefix: "/configuracion", permissions: ["settings:write"] },
   { prefix: "/configuracion/usuarios", permissions: ["users:manage"] },
   { prefix: "/configuracion/auditoria", permissions: ["reports:read"] },
 ];
 
-export function canOpen(pathname: string, can: (code: string) => boolean): boolean {
+type SessionStateWithFeatures = {
+  features?: {
+    uses_credit?: boolean;
+    [key: string]: unknown;
+  };
+  branches?: Array<{
+    id: string;
+    features?: {
+      uses_credit?: boolean;
+      [key: string]: unknown;
+    };
+  }>;
+  branchId?: string | null;
+};
+
+function resolveUsesCreditFromSession(): boolean {
+  try {
+    const state = useSession.getState() as unknown as SessionStateWithFeatures;
+    if (state?.features && typeof state.features.uses_credit === "boolean") {
+      return state.features.uses_credit;
+    }
+    const currentBranch = state?.branches?.find((b) => b.id === state.branchId);
+    if (currentBranch?.features && typeof currentBranch.features.uses_credit === "boolean") {
+      return currentBranch.features.uses_credit;
+    }
+    if (typeof window !== "undefined") {
+      const branchId = state?.branchId || localStorage.getItem("nexa.branch");
+      if (branchId) {
+        const stored = localStorage.getItem(`nexa.features.${branchId}`);
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (typeof parsed.uses_credit === "boolean") return parsed.uses_credit;
+        }
+      }
+    }
+  } catch {
+    // fallback
+  }
+  return false;
+}
+
+export function canOpen(
+  pathname: string,
+  can: (code: string) => boolean,
+  context?: RouteContext | boolean,
+): boolean {
   const clean = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
   const match = ROUTE_PERMISSIONS.filter(
     (rule) => clean === rule.prefix || clean.startsWith(`${rule.prefix}/`),
   ).sort((a, b) => b.prefix.length - a.prefix.length)[0];
 
   if (!match) return true;
+
+  if (match.extraCondition) {
+    const resolvedContext: RouteContext =
+      typeof context === "boolean"
+        ? { usesCredit: context }
+        : {
+            usesCredit: context?.usesCredit ?? resolveUsesCreditFromSession(),
+            ...context,
+          };
+
+    if (!match.extraCondition(resolvedContext)) {
+      return false;
+    }
+  }
+
   return match.permissions.some((code) => can(code));
 }

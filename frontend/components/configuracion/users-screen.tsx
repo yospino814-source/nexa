@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   Check,
+  ChevronDown,
   Copy,
   Lock,
   Mail,
@@ -25,19 +26,58 @@ import {
   type TenantUser,
 } from "@/lib/api";
 import { useApi } from "@/lib/api/use-api";
-import { ASSIGNABLE_ROLES, ROLE_LABELS, initials, useSession } from "@/lib/stores/session";
+import { ROLE_LABELS, initials, useSession } from "@/lib/stores/session";
 import { cn } from "@/lib/utils";
 
 const ROLE_DESCRIPTIONS: Record<Role, string> = {
   DUENO: "Ve todo y configura el negocio",
-  ADMIN_CAJA: "Abre y cierra caja, ve reportes de su sucursal",
-  CAJERO: "Vende y cobra en el mostrador",
+  ADMIN_CAJA: "Encargado: abre y cierra caja, ve las ventas de su sucursal",
+  CAJERO: "Vende, cobra y recibe mercancía",
+  SUPERVISOR: "Anula ventas, aprueba ajustes y propone promociones",
+  BODEGA: "Recibe compras y ajusta inventario, no maneja dinero",
   MESERO: "Abre mesas y toma comandas",
   COCINA: "Ve y despacha los platos en la pantalla de cocina",
   REPARTIDOR: "Ve sus entregas del día y cobra contra entrega",
-  BODEGA: "Recibe compras y ajusta inventario",
-  SUPERVISOR: "Supervisa turnos, autoriza excepciones y revisa arqueos",
 };
+
+const ROLE_CAPABILITIES: Record<Role, string[]> = {
+  DUENO: [
+    "Ve todo y configura el negocio",
+    "Acceso total y permanente",
+    "Ver costos y márgenes",
+    "Aprobar descuentos y promociones",
+  ],
+  ADMIN_CAJA: [
+    "Abrir y cerrar caja",
+    "Ver las ventas de su sucursal",
+    "Ver efectivo esperado en arqueo",
+    "Crear y aprobar compras",
+  ],
+  CAJERO: [
+    "Vender en mostrador",
+    "Cobrar",
+    "Recibir mercancía",
+    "Abrir y cerrar su caja",
+  ],
+  SUPERVISOR: [
+    "Anular ventas",
+    "Aprobar ajustes de inventario",
+    "Proponer promociones",
+    "Ver efectivo esperado en arqueo",
+    "Recibir mercancía",
+  ],
+  BODEGA: [
+    "Recibir compras",
+    "Ajustar inventario",
+    "Traslados de inventario",
+    "No maneja dinero",
+  ],
+  MESERO: ["Abre mesas y toma comandas"],
+  COCINA: ["Ve y despacha platos en pantalla"],
+  REPARTIDOR: ["Entrega pedidos y cobra contra entrega"],
+};
+
+const ROLES_TAB_LIST: Role[] = ["DUENO", "ADMIN_CAJA", "CAJERO", "SUPERVISOR", "BODEGA"];
 
 const MODULE_LABELS: Record<string, string> = {
   pos: "Punto de Venta (POS)",
@@ -55,7 +95,13 @@ export function UsersScreen() {
   const branches = useSession((s) => s.branches);
   const currentEmail = useSession((s) => s.email);
   const isOwner = branches.some((b) => b.role === "DUENO");
-  const availableRoles: Role[] = isOwner ? [...ASSIGNABLE_ROLES, "DUENO"] : ASSIGNABLE_ROLES;
+  const visibleRoles: Role[] = isOwner
+    ? ["DUENO", "ADMIN_CAJA", "CAJERO", "SUPERVISOR"]
+    : ["ADMIN_CAJA", "CAJERO", "SUPERVISOR"];
+  const moreRoles: Role[] = ["BODEGA"];
+  const assignableRolesForChange: Role[] = isOwner
+    ? ["DUENO", "ADMIN_CAJA", "CAJERO", "SUPERVISOR", "BODEGA"]
+    : ["ADMIN_CAJA", "CAJERO", "SUPERVISOR", "BODEGA"];
 
   const { data: businessInfo } = useApi(() => api.business.get(), "business-info");
   const businessName = businessInfo?.business_name || businessInfo?.name || branches[0]?.name || "Nexa";
@@ -66,6 +112,7 @@ export function UsersScreen() {
   const [branchFilter, setBranchFilter] = useState<string>("");
 
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [showMoreRoles, setShowMoreRoles] = useState(false);
   const [changeRoleUser, setChangeRoleUser] = useState<TenantUser | null>(null);
   const [selectedRoleForPerms, setSelectedRoleForPerms] = useState<Role>("CAJERO");
   const [overrides, setOverrides] = useState<Record<string, boolean>>({});
@@ -95,6 +142,7 @@ export function UsersScreen() {
     setInviteError(null);
     setCreatedInvite(null);
     setCopiedMessage(false);
+    setShowMoreRoles(false);
     setInviteModalOpen(true);
   }
 
@@ -321,7 +369,7 @@ export function UsersScreen() {
                 className="h-10 rounded-full border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 outline-none hover:bg-slate-50 focus:border-slate-900"
               >
                 <option value="">Todos los roles</option>
-                {(["DUENO", ...ASSIGNABLE_ROLES] as const).map((code) => (
+                {ROLES_TAB_LIST.map((code) => (
                   <option key={code} value={code}>
                     {ROLE_LABELS[code]}
                   </option>
@@ -498,8 +546,8 @@ export function UsersScreen() {
         /* Tab Roles y Permisos */
         <div className="space-y-8">
           {/* Grid of Roles */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {ASSIGNABLE_ROLES.map((r) => {
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            {ROLES_TAB_LIST.map((r) => {
               const isSelected = selectedRoleForPerms === r;
               return (
                 <button
@@ -530,6 +578,20 @@ export function UsersScreen() {
                     <p className={cn("mt-1 text-xs leading-relaxed", isSelected ? "text-slate-300" : "text-slate-500")}>
                       {ROLE_DESCRIPTIONS[r]}
                     </p>
+                    <ul className={cn("mt-3 space-y-1.5 border-t pt-3", isSelected ? "border-slate-700" : "border-slate-100")}>
+                      {ROLE_CAPABILITIES[r]?.map((cap) => (
+                        <li
+                          key={cap}
+                          className={cn(
+                            "flex items-center gap-1.5 text-xs font-medium",
+                            isSelected ? "text-slate-300" : "text-slate-600",
+                          )}
+                        >
+                          <Check className={cn("size-3.5 shrink-0", isSelected ? "text-emerald-400" : "text-emerald-600")} />
+                          <span>{cap}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                   <div className="mt-4 flex items-center gap-1.5 text-xs font-semibold">
                     {isSelected ? "Editando permisos ↓" : "Configurar permisos →"}
@@ -718,8 +780,8 @@ export function UsersScreen() {
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-2">Rol en el equipo</label>
-                  <div className="grid max-h-56 gap-2 overflow-y-auto pr-1">
-                    {availableRoles.map((r) => (
+                  <div className="grid max-h-64 gap-2 overflow-y-auto pr-1">
+                    {visibleRoles.map((r) => (
                       <label
                         key={r}
                         className={cn(
@@ -743,6 +805,45 @@ export function UsersScreen() {
                         </div>
                       </label>
                     ))}
+
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setShowMoreRoles(!showMoreRoles)}
+                        className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 py-1"
+                      >
+                        <ChevronDown className={cn("size-4 transition-transform", showMoreRoles && "rotate-180")} />
+                        <span>{showMoreRoles ? "Menos roles" : "Más roles"}</span>
+                      </button>
+                      {showMoreRoles && (
+                        <div className="mt-2 space-y-2">
+                          {moreRoles.map((r) => (
+                            <label
+                              key={r}
+                              className={cn(
+                                "flex cursor-pointer items-start gap-3 rounded-2xl border p-3 transition",
+                                inviteRole === r
+                                  ? "border-slate-900 bg-slate-50 ring-1 ring-slate-900"
+                                  : "border-slate-200 hover:border-slate-300",
+                              )}
+                            >
+                              <input
+                                type="radio"
+                                name="inviteRole"
+                                value={r}
+                                checked={inviteRole === r}
+                                onChange={() => setInviteRole(r)}
+                                className="mt-0.5 text-slate-900 focus:ring-slate-900"
+                              />
+                              <div className="text-xs">
+                                <div className="font-bold text-slate-900">{ROLE_LABELS[r]}</div>
+                                <div className="text-slate-500">{ROLE_DESCRIPTIONS[r]}</div>
+                              </div>
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -806,7 +907,7 @@ export function UsersScreen() {
 
             <div className="mt-5 space-y-2">
               <label className="block text-xs font-semibold text-slate-700">Seleccionar nuevo rol</label>
-              {availableRoles.map((r) => (
+              {assignableRolesForChange.map((r) => (
                 <button
                   key={r}
                   onClick={() => handleChangeRole(changeRoleUser, r)}

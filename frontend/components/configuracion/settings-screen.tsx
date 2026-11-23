@@ -29,6 +29,13 @@ import { nitDv } from "@/lib/nit";
 
 type SettingsTab = "negocio" | "sucursales" | "pos" | "caja" | "inventario" | "impresion";
 
+type SettingsWithFeatures = BranchSettings & {
+  features?: {
+    uses_credit?: boolean;
+    [key: string]: unknown;
+  };
+};
+
 export function SettingsScreen() {
   const currentBranch = useCurrentBranch();
   const branches = useSession((s) => s.branches);
@@ -101,6 +108,19 @@ export function SettingsScreen() {
     setSaving(true);
     try {
       await api.settings.update(selectedBranchId, formSettings);
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem(
+            `nexa.features.${selectedBranchId}`,
+            JSON.stringify((formSettings as SettingsWithFeatures)?.features ?? {}),
+          );
+          window.dispatchEvent(
+            new CustomEvent("nexa:settings-updated", { detail: formSettings }),
+          );
+        } catch {
+          // ignore
+        }
+      }
       setSettingsDraft(null);
       notify("Ajustes guardados correctamente");
       reload();
@@ -241,6 +261,31 @@ export function SettingsScreen() {
           <p className="text-xs text-slate-500 mb-6">Políticas de cobro, descuentos y devoluciones en mostrador.</p>
 
           <div className="grid gap-6 md:grid-cols-2">
+            <div className="rounded-2xl border border-slate-100 bg-slate-50 p-5">
+              <label className="flex items-start justify-between gap-4 cursor-pointer">
+                <div>
+                  <span className="font-bold text-slate-900 text-sm block">Vender fiado</span>
+                  <span className="text-xs text-slate-500 block mt-0.5">
+                    Habilita las ventas a crédito y el seguimiento de cartera para clientes con cupo asignado.
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={(formSettings as SettingsWithFeatures)?.features?.uses_credit ?? false}
+                  onChange={(e) =>
+                    setFormSettings({
+                      ...formSettings,
+                      features: {
+                        ...((formSettings as SettingsWithFeatures)?.features ?? {}),
+                        uses_credit: e.target.checked,
+                      },
+                    } as SettingsWithFeatures)
+                  }
+                  className="mt-1 size-5 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                />
+              </label>
+            </div>
+
             <div className="rounded-2xl border border-slate-100 bg-slate-50 p-5">
               <label className="flex items-start justify-between gap-4 cursor-pointer">
                 <div>

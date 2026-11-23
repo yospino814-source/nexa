@@ -19,11 +19,12 @@ import {
   type Waiter,
 } from "@/lib/api";
 import { useCurrentBranch, useSession } from "@/lib/stores/session";
+import { useApi } from "@/lib/api/use-api";
 import { formatCOP } from "@/lib/format";
 import { toSaleItems, useCart, type CartLine } from "@/lib/stores/cart";
 import { cn } from "@/lib/utils";
 
-import { PAYMENT_METHODS } from "./payment-methods";
+import { getPaymentMethods, PAYMENT_METHODS } from "./payment-methods";
 import { PrintTicket, ticketFromSale, withFiscal, type TicketMeta } from "./print-ticket";
 import { FiscalStatusPanel, useOrderFiscal } from "@/components/fiscal/fiscal-status";
 import { useBusinessInfo } from "@/lib/api/use-business";
@@ -62,6 +63,13 @@ type Receipt = {
   creditPlan?: CreditPlan | null;
 };
 
+type FeaturesHolder = {
+  features?: {
+    uses_credit?: boolean;
+    [key: string]: unknown;
+  };
+};
+
 /** Pantalla 14: modal de cobro rápido + comprobante + crédito (F3.2). */
 export function CheckoutDialog({
   open,
@@ -73,6 +81,7 @@ export function CheckoutDialog({
   suggestedTipPct = 0,
   ticketWidth = 80,
   registerName = null,
+  usesCredit: propUsesCredit,
   onCompleted,
 }: {
   open: boolean;
@@ -88,6 +97,8 @@ export function CheckoutDialog({
   ticketWidth?: number;
   /** Caja del turno abierto, para la tirilla. */
   registerName?: string | null;
+  /** Bandera `features.uses_credit` de la sucursal (R5.4). */
+  usesCredit?: boolean;
   onCompleted: () => void;
 }) {
   const [payments, setPayments] = useState<PaymentLine[]>([]);
@@ -105,6 +116,19 @@ export function CheckoutDialog({
   const customer = useCart((s) => s.customer);
   const customerAlias = useCart((s) => s.customerAlias);
   const couponCode = useCart((s) => s.couponCode);
+
+  const branches = useSession((s) => s.branches);
+  const currentBranch = branches.find((b) => b.id === branchId);
+  const { data: branchSettings } = useApi(
+    () => (open && branchId ? api.settings.get(branchId) : Promise.resolve(null)),
+    `checkout-settings-${branchId}`,
+  );
+  const usesCredit =
+    propUsesCredit ??
+    Boolean(
+      (currentBranch as FeaturesHolder | undefined)?.features?.uses_credit ??
+      (branchSettings as FeaturesHolder | null)?.features?.uses_credit
+    );
 
   const can = useSession((s) => s.can);
   const canCreditSell = can("credit:sell");
@@ -189,7 +213,7 @@ export function CheckoutDialog({
     setLastOpen(open);
     if (open) {
       const allowedInit =
-        initialMethod === "CREDITO" && (!hasCustomer || !canCreditSell) ? "EFECTIVO" : initialMethod;
+        initialMethod === "CREDITO" && (!usesCredit || !hasCustomer || !canCreditSell) ? "EFECTIVO" : initialMethod;
       setPayments([{ id: crypto.randomUUID(), method: allowedInit, amount: total }]);
       setReceived(null);
       setError(null);
@@ -249,7 +273,7 @@ export function CheckoutDialog({
   const activeSchedulePreview = hasInstallments && creditLine && creditLine.amount > 0 ? schedulePreview : null;
 
   // Lista de métodos disponibles
-  const availablePaymentMethods = PAYMENT_METHODS.filter((m) => {
+  const availablePaymentMethods = getPaymentMethods({ usesCredit }).filter((m) => {
     if (m.id === "CREDITO") {
       return hasCustomer && canCreditSell;
     }
@@ -273,6 +297,9 @@ export function CheckoutDialog({
     (!creditLine || (creditLimit > 0 && creditLine.amount > 0));
 
   function selectOrAddMethod(m: PaymentMethod) {
+    if (m === "CREDITO" && !usesCredit) {
+      return;
+    }
     setError(null);
     setCreditErrorData(null);
     setShowOverrideForm(false);

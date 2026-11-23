@@ -19,11 +19,20 @@ import {
 } from "lucide-react";
 
 import { BrandMark } from "@/components/nexa/brand";
+import { api } from "@/lib/api";
+import { useApi } from "@/lib/api/use-api";
 import { canOpen } from "@/lib/route-permissions";
 import { homeFor, initials, useSession } from "@/lib/stores/session";
 import { cn } from "@/lib/utils";
 
 type NavItem = { href: string; label: string; title: string; icon: LucideIcon; match?: string[] };
+
+type BranchWithFeatures = {
+  features?: {
+    uses_credit?: boolean;
+    [key: string]: unknown;
+  };
+};
 
 const navItems: NavItem[] = [
   { href: "/panel", label: "Panel", title: "Panel principal", icon: LayoutDashboard },
@@ -76,10 +85,25 @@ export function Sidebar() {
   const currentBranch = branches.find((b) => b.id === branchId) ?? branches[0];
   const role = currentBranch?.role ?? null;
 
+  const currentBranchId = currentBranch?.id;
+  const { data: branchSettings } = useApi(
+    () => (currentBranchId ? api.settings.get(currentBranchId) : Promise.resolve(null)),
+    `sidebar-settings-${currentBranchId}`,
+  );
+  const usesCredit = Boolean(
+    (currentBranch as BranchWithFeatures | undefined)?.features?.uses_credit ??
+    (branchSettings as BranchWithFeatures | null)?.features?.uses_credit
+  );
+
   const isActive = (item: NavItem) =>
     (item.match ?? [item.href]).some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 
-  const visibleNavItems = role === null ? [] : navItems.filter((item) => canOpen(item.href, can));
+  const visibleNavItems =
+    role === null
+      ? []
+      : navItems
+          .filter((item) => (item.href === "/cartera" ? usesCredit : true))
+          .filter((item) => canOpen(item.href, can, { usesCredit }));
   const showModules = process.env.NODE_ENV !== "production";
 
   return (

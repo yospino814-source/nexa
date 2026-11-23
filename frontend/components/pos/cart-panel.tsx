@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, Minus, Pencil, Percent, Plus, Printer, ShoppingCart, Tag, Trash2, User, X } from "lucide-react";
 
 import { api, friendlyError, type PaymentMethod } from "@/lib/api";
+import { useApi } from "@/lib/api/use-api";
 import { useBusinessInfo } from "@/lib/api/use-business";
 import { formatCOP, taxLabel } from "@/lib/format";
 import { linePrice, toSaleItems, useCart, type CartLine } from "@/lib/stores/cart";
@@ -13,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { CustomerDialog } from "./customer-dialog";
 import { DiscountDialog } from "./discount-dialog";
 import { HeldSales } from "./held-sales";
-import { PAYMENT_METHODS } from "./payment-methods";
+import { getPaymentMethods } from "./payment-methods";
 import { PriceOverrideDialog } from "./price-override-dialog";
 import { PrintTicket, ticketFromQuote, type TicketModel } from "./print-ticket";
 import { ProductArt } from "./product-art";
@@ -28,6 +29,13 @@ const SHORTCUTS: [string, string][] = [
   ["Esc", "Cerrar"],
 ];
 
+type FeaturesHolder = {
+  features?: {
+    uses_credit?: boolean;
+    [key: string]: unknown;
+  };
+};
+
 /** Componente compartido "Carrito": líneas + totales de la cotización + acción principal. */
 export function CartPanel({
   method,
@@ -40,6 +48,7 @@ export function CartPanel({
   allowPriceOverride = false,
   maxDiscountPct = 0,
   ticketWidth = 80,
+  usesCredit: propUsesCredit,
 }: {
   method: PaymentMethod;
   onMethodChange: (method: PaymentMethod) => void;
@@ -55,6 +64,8 @@ export function CartPanel({
   maxDiscountPct?: number;
   /** Ajuste `print.ticket_width_mm` (F1.15). */
   ticketWidth?: number;
+  /** Bandera `features.uses_credit` de la sucursal (R5.4). */
+  usesCredit?: boolean;
 }) {
   const {
     lines,
@@ -79,13 +90,27 @@ export function CartPanel({
   const can = useSession((s) => s.can);
   const canCreditSell = can("credit:sell");
   const hasCustomer = Boolean(customer?.id);
-  const availableMethods = PAYMENT_METHODS.filter((m) => m.id !== "CREDITO" || (hasCustomer && canCreditSell));
+
+  const { data: branchSettings } = useApi(
+    () => api.settings.get(branch.id),
+    `cart-panel-settings-${branch.id}`,
+  );
+  const usesCredit =
+    propUsesCredit ??
+    Boolean(
+      (branch as FeaturesHolder | undefined)?.features?.uses_credit ??
+      (branchSettings as FeaturesHolder | null)?.features?.uses_credit
+    );
+
+  const availableMethods = getPaymentMethods({ usesCredit }).filter(
+    (m) => m.id !== "CREDITO" || (hasCustomer && canCreditSell),
+  );
 
   useEffect(() => {
-    if (method === "CREDITO" && (!hasCustomer || !canCreditSell)) {
+    if (method === "CREDITO" && (!usesCredit || !hasCustomer || !canCreditSell)) {
       onMethodChange("EFECTIVO");
     }
-  }, [method, hasCustomer, canCreditSell, onMethodChange]);
+  }, [method, usesCredit, hasCustomer, canCreditSell, onMethodChange]);
 
   const canOverride = allowPriceOverride && can("pos:price_override");
   const [overrideLine, setOverrideLine] = useState<CartLine | null>(null);
