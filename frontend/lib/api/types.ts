@@ -1077,9 +1077,14 @@ export type PrintSettings = {
   footer_text: string | null;
 };
 
+export type BusinessType = "TIENDA" | "LICORERA" | "BODEGA" | "RESTAURANTE" | "OTRO";
+
 export type FeaturesSettings = {
   uses_credit: boolean;
   uses_tables?: boolean;
+  business_type: BusinessType;
+  uses_warehouses: boolean;
+  uses_alcohol: boolean;
 };
 
 export type BranchSettings = {
@@ -1088,7 +1093,7 @@ export type BranchSettings = {
   inventory: InventorySettings;
   tips: TipsSettings;
   print: PrintSettings;
-  features?: FeaturesSettings;
+  features: FeaturesSettings;
   uses_credit?: boolean;
   uses_tables?: boolean;
 };
@@ -2191,6 +2196,7 @@ export interface CreateBusinessInput {
   business_name: string;
   branch_name: string;
   full_name: string;
+  business_type?: BusinessType;
 }
 
 export interface OnboardingResult {

@@ -26,6 +26,15 @@ export type SessionStatus =
   | "ready"
   | "error";
 
+export type FeatureCode = "uses_credit" | "uses_warehouses" | "uses_alcohol";
+
+/** Lo que se asume mientras cargan los ajustes o si fallan: no esconde nada, salvo el fiado. */
+export const DEFAULT_FEATURES = {
+  uses_credit: false,
+  uses_warehouses: true,
+  uses_alcohol: true,
+} as const;
+
 type SessionState = {
   status: SessionStatus;
   error: string | null;
@@ -35,7 +44,10 @@ type SessionState = {
   branchId: string | null;
   permissions: string[];
   invitations: MyInvitation[];
+  features: Record<FeatureCode, boolean>;
   can: (code: string) => boolean;
+  feature: (code: FeatureCode) => boolean;
+  loadFeatures: () => Promise<void>;
   boot: () => Promise<void>;
   selectBranch: (branchId: string) => void;
   acceptInvitation: (id: string) => Promise<void>;
@@ -91,11 +103,34 @@ export const useSession = create<SessionState>((set, get) => ({
   branchId: null,
   permissions: [],
   invitations: [],
+  features: { ...DEFAULT_FEATURES },
 
   can(code) {
     const role = get().branches.find((b) => b.id === get().branchId)?.role;
     if (role === "DUENO") return true;
     return get().permissions.includes(code);
+  },
+
+  feature(code) {
+    return get().features[code];
+  },
+
+  async loadFeatures() {
+    const branchId = get().branchId;
+    if (!branchId) return;
+    try {
+      const settings = await api.settings.get(branchId);
+      const f = settings?.features;
+      set({
+        features: {
+          uses_credit: f?.uses_credit ?? DEFAULT_FEATURES.uses_credit,
+          uses_warehouses: f?.uses_warehouses ?? DEFAULT_FEATURES.uses_warehouses,
+          uses_alcohol: f?.uses_alcohol ?? DEFAULT_FEATURES.uses_alcohol,
+        },
+      });
+    } catch {
+      set({ features: { ...DEFAULT_FEATURES } });
+    }
   },
 
   boot() {
@@ -121,12 +156,22 @@ export const useSession = create<SessionState>((set, get) => ({
     } catch {
       // ignore
     }
+    void get().loadFeatures();
   },
 
   async signOut() {
     await getSupabase()?.auth.signOut();
     localStorage.removeItem(BRANCH_KEY);
-    set({ status: "signed-out", email: null, name: null, branches: [], branchId: null, permissions: [], invitations: [] });
+    set({
+      status: "signed-out",
+      email: null,
+      name: null,
+      branches: [],
+      branchId: null,
+      permissions: [],
+      invitations: [],
+      features: { ...DEFAULT_FEATURES },
+    });
   },
 }));
 
@@ -188,6 +233,7 @@ async function bootOnce(set: Setter) {
       } catch {
         // ignore
       }
+      void useSession.getState().loadFeatures();
     }
   } catch (e) {
     if (e instanceof ApiError && e.status === 403) {

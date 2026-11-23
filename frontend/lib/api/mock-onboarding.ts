@@ -39,6 +39,19 @@ export async function mockCreateBusiness(
     );
   }
 
+  if (input.business_type !== undefined) {
+    const validTypes = ["TIENDA", "LICORERA", "BODEGA", "RESTAURANTE", "OTRO"];
+    const bt = String(input.business_type).trim();
+    if (!validTypes.includes(bt)) {
+      throw new ApiError(
+        422,
+        "Revisá los datos del negocio.",
+        "ONBOARDING_INVALID",
+        { field: "business_type" },
+      );
+    }
+  }
+
   return {
     tenant_id: crypto.randomUUID(),
     branch_id: crypto.randomUUID(),

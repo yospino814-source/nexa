@@ -247,6 +247,9 @@ const mockBranchSettings: Record<string, BranchSettings> = {
     features: {
       uses_credit: false,
       uses_tables: true,
+      business_type: "TIENDA",
+      uses_warehouses: true,
+      uses_alcohol: true,
     },
   },
 };

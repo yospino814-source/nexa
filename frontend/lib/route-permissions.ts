@@ -5,6 +5,7 @@ import { useSession } from "@/lib/stores/session";
 
 export type RouteContext = {
   usesCredit?: boolean;
+  usesWarehouses?: boolean;
 };
 
 type RoutePermissionRule = {
@@ -36,6 +37,11 @@ const ROUTE_PERMISSIONS: RoutePermissionRule[] = [
     extraCondition: (ctx) => ctx.usesCredit === true,
   },
   { prefix: "/marketing", permissions: ["settings:write"] },
+  {
+    prefix: "/configuracion/bodegas",
+    permissions: ["settings:write"],
+    extraCondition: (ctx) => ctx.usesWarehouses === true,
+  },
   { prefix: "/configuracion", permissions: ["settings:write"] },
   { prefix: "/configuracion/usuarios", permissions: ["users:manage"] },
   { prefix: "/configuracion/auditoria", permissions: ["reports:read"] },
@@ -44,12 +50,14 @@ const ROUTE_PERMISSIONS: RoutePermissionRule[] = [
 type SessionStateWithFeatures = {
   features?: {
     uses_credit?: boolean;
+    uses_warehouses?: boolean;
     [key: string]: unknown;
   };
   branches?: Array<{
     id: string;
     features?: {
       uses_credit?: boolean;
+      uses_warehouses?: boolean;
       [key: string]: unknown;
     };
   }>;
@@ -82,6 +90,32 @@ function resolveUsesCreditFromSession(): boolean {
   return false;
 }
 
+function resolveUsesWarehousesFromSession(): boolean {
+  try {
+    const state = useSession.getState() as unknown as SessionStateWithFeatures;
+    if (state?.features && typeof state.features.uses_warehouses === "boolean") {
+      return state.features.uses_warehouses;
+    }
+    const currentBranch = state?.branches?.find((b) => b.id === state.branchId);
+    if (currentBranch?.features && typeof currentBranch.features.uses_warehouses === "boolean") {
+      return currentBranch.features.uses_warehouses;
+    }
+    if (typeof window !== "undefined") {
+      const branchId = state?.branchId || localStorage.getItem("nexa.branch");
+      if (branchId) {
+        const stored = localStorage.getItem(`nexa.features.${branchId}`);
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (typeof parsed.uses_warehouses === "boolean") return parsed.uses_warehouses;
+        }
+      }
+    }
+  } catch {
+    // fallback
+  }
+  return true;
+}
+
 export function canOpen(
   pathname: string,
   can: (code: string) => boolean,
@@ -97,9 +131,10 @@ export function canOpen(
   if (match.extraCondition) {
     const resolvedContext: RouteContext =
       typeof context === "boolean"
-        ? { usesCredit: context }
+        ? { usesCredit: context, usesWarehouses: resolveUsesWarehousesFromSession() }
         : {
             usesCredit: context?.usesCredit ?? resolveUsesCreditFromSession(),
+            usesWarehouses: context?.usesWarehouses ?? resolveUsesWarehousesFromSession(),
             ...context,
           };
 
