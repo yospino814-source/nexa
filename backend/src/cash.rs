@@ -66,6 +66,7 @@ pub struct CashSummary {
     pub tips_paid: Decimal,
     pub tips_pending: Decimal,
     pub state_token: String,
+    pub expected_hidden: bool,
 }
 
 /// Tipo de movimiento de efectivo del turno (9 tipos).
@@ -303,6 +304,23 @@ pub async fn open_session_of_tx(
 
 // ------------------------------------------------------------------- resumen
 
+/// Oculta al cajero lo que le permitiría ver el efectivo esperado.
+pub fn mask_blind(mut s: CashSummary, scope: &Scope, blind_close: bool) -> CashSummary {
+    if !blind_close || scope.has_permission("cash:see_expected") {
+        s.expected_hidden = false;
+        return s;
+    }
+    s.expected_hidden = true;
+    s.expected_cash = Decimal::ZERO;
+    s.cash_in = Decimal::ZERO;
+    s.cash_out = Decimal::ZERO;
+    s.by_method.retain(|m| m.method != "EFECTIVO");
+    s.movements_by_kind.clear();
+    s.session.expected_cash = None;
+    s.session.difference = None;
+    s
+}
+
 /// Resumen del turno abierto del usuario en la sucursal (`None` si no hay).
 pub async fn current(
     pool: &PgPool,
@@ -311,8 +329,12 @@ pub async fn current(
 ) -> Result<Option<CashSummary>, ApiError> {
     let (scope, mut tx) = tenancy::begin_in_branch(pool, claims, branch_id).await?;
     scope.require(Action::ManageCash)?;
+    let settings = crate::settings::load_tx(&mut tx, branch_id).await?;
     let summary = match open_session_tx(&mut tx, &scope, branch_id).await? {
-        Some(id) => Some(summary_tx(&mut tx, id).await?),
+        Some(id) => {
+            let s = summary_tx(&mut tx, id).await?;
+            Some(mask_blind(s, &scope, settings.cash.blind_close))
+        }
         None => None,
     };
     tx.commit().await?;
@@ -433,6 +455,7 @@ pub async fn summary_tx(tx: &mut Tx<'_>, session_id: Uuid) -> Result<CashSummary
         tips_paid,
         tips_pending,
         state_token,
+        expected_hidden: false,
     })
 }
 
@@ -529,11 +552,17 @@ pub async fn record_movement_tx(
     if !kind.is_inflow() {
         let available = summary_tx(tx, session_id).await?.expected_cash;
         if amount > available {
+            let settings = crate::settings::load_tx(tx, branch_id).await?;
+            let data = if settings.cash.blind_close && !scope.has_permission("cash:see_expected") {
+                None
+            } else {
+                Some(serde_json::json!({ "available": available }))
+            };
             return Err(error::coded(
                 axum::http::StatusCode::CONFLICT,
                 "CASH_INSUFFICIENT",
                 "Efectivo insuficiente en gaveta",
-                Some(serde_json::json!({ "available": available })),
+                data,
             ));
         }
     }
@@ -667,6 +696,9 @@ pub async fn add_movement(
     .await?;
 
     let summary = summary_tx(&mut tx, session_id).await?;
+    let branch_id = summary.session.branch_id;
+    let settings = crate::settings::load_tx(&mut tx, branch_id).await?;
+    let summary = mask_blind(summary, &scope, settings.cash.blind_close);
     tx.commit().await?;
     Ok(summary)
 }
@@ -749,7 +781,7 @@ pub async fn history(
     scope.require(Action::ManageCash)?;
     let only_user = (!scope.is_admin()).then_some(scope.user);
 
-    let rows = sqlx::query_as::<_, SessionRow>(
+    let mut rows = sqlx::query_as::<_, SessionRow>(
         "select s.id, s.opened_by, u.full_name as opened_by_name, s.opening_amount, s.opened_at,
                 s.closed_at, s.expected_cash, s.counted_cash, s.difference,
                 coalesce(o.n, 0) as sales_count, coalesce(o.total, 0) as sales_total
@@ -770,6 +802,15 @@ pub async fn history(
     .bind(limit.clamp(1, 200))
     .fetch_all(&mut *tx)
     .await?;
+
+    let settings = crate::settings::load_tx(&mut tx, branch_id).await?;
+    if settings.cash.blind_close && !scope.has_permission("cash:see_expected") {
+        for row in &mut rows {
+            row.expected_cash = None;
+            row.difference = None;
+        }
+    }
+
     tx.commit().await?;
     Ok(rows)
 }
@@ -810,8 +851,11 @@ pub async fn close(
     let expected = summary_tx(&mut tx, session_id).await?.expected_cash;
     let diff = (counted_cash - expected).abs();
     if diff > settings.cash.close_tolerance && notes.as_ref().is_none_or(|n| n.trim().is_empty()) {
-        return Err(validation(
-            "notes are required when cash difference exceeds tolerance",
+        return Err(error::coded(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "CASH_NOTES_REQUIRED",
+            "Hay una diferencia en la caja. Escribí una nota y volvé a cerrar.",
+            None,
         ));
     }
 
@@ -846,6 +890,7 @@ pub async fn close(
     .await?;
 
     let summary = summary_tx(&mut tx, session_id).await?;
+    let summary = mask_blind(summary, &scope, settings.cash.blind_close);
     tx.commit().await?;
     Ok(summary)
 }
