@@ -30,6 +30,7 @@ import { useCurrentBranch, useSession } from "@/lib/stores/session";
 import { cn } from "@/lib/utils";
 
 import { DailySalesChart, SalesTrendChart } from "./sales-trend-chart";
+import { PendingCard } from "./pending-card";
 
 type PeriodPreset = "HOY" | "AYER" | "SIETE_DIAS" | "ESTE_MES" | "MES_ANTERIOR" | "PERSONALIZADO";
 
@@ -571,6 +572,8 @@ export function PanelScreen() {
             </Link>
           )}
         </section>
+
+        <PendingCard lowStockCount={data?.low_stock.length ?? 0} />
 
         <section className="rounded-2xl border border-slate-200/60 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold">Accesos rápidos</h2>

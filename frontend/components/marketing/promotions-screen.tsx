@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Calendar,
   CheckCircle2,
@@ -13,6 +14,7 @@ import {
   Search,
   Sparkles,
   Tag,
+  Ticket,
   Users,
   XCircle,
 } from "lucide-react";
@@ -253,11 +255,19 @@ export function PromotionsScreen() {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="flex size-9 items-center justify-center rounded-xl bg-teal-50 text-brand">
-              <Sparkles className="size-5" />
-            </span>
-            <h1 className="text-3xl font-bold tracking-tight">Promociones</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <span className="flex size-9 items-center justify-center rounded-xl bg-teal-50 text-brand">
+                <Sparkles className="size-5" />
+              </span>
+              <h1 className="text-3xl font-bold tracking-tight">Promociones</h1>
+            </div>
+            <Link
+              href="/marketing/cupones"
+              className="flex h-9 items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50"
+            >
+              <Ticket className="size-4" /> Cupones
+            </Link>
           </div>
           <p className="mt-1 text-slate-500">
             Descuentos automáticos por producto, categoría o pedido mínimo en {branch.name}.

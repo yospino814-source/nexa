@@ -7,6 +7,7 @@ import {
   ArrowLeftRight,
   Beer,
   CheckCircle2,
+  ClipboardCheck,
   ClipboardList,
   Coffee,
   Download,
@@ -203,6 +204,14 @@ export function InventoryScreen() {
           >
             <History className="size-4" /> Kardex de movimientos
           </Link>
+          {can("inventory:adjust") && (
+            <Link
+              href="/inventario/ajustes"
+              className="flex h-11 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50"
+            >
+              <ClipboardCheck className="size-4" /> Ajustes de inventario
+            </Link>
+          )}
           <Link
             href="/inventario/importar"
             className="flex h-11 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Calendar,
   Edit2,
@@ -10,6 +11,7 @@ import {
   Play,
   Plus,
   Search,
+  Sparkles,
   Tag,
   Users,
   XCircle,
@@ -228,10 +230,18 @@ export function CouponsScreen() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 flex items-center gap-3">
-            <Tag className="size-8 text-brand" />
-            Cupones
-          </h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 flex items-center gap-3">
+              <Tag className="size-8 text-brand" />
+              Cupones
+            </h1>
+            <Link
+              href="/marketing/promociones"
+              className="flex h-9 items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50"
+            >
+              <Sparkles className="size-4" /> Promociones
+            </Link>
+          </div>
           <p className="text-sm text-slate-500 mt-1">
             Administrá códigos promocionales aplicables en el carrito del POS
           </p>
