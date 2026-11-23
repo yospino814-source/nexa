@@ -274,6 +274,7 @@ cd backend && grep -n "fn checkout_tx" src/sales.rs
 | `c72936e` | `fix(frontend): tipos en onboarding y formulario de producto` | Coordinador | `frontend/components/auth/onboarding-screen.tsx`<br>`frontend/components/inventario/product-form-dialog.tsx` |
 | `a5cebc0` | `fix(frontend): regla de lint en bottom-nav` | Coordinador | `frontend/components/nexa/bottom-nav.tsx` |
 | `f05476e` | `test(negocio): pruebas del tipo de negocio y los interruptores` | M24.6 | `backend/src/db_tests.rs`<br>`backend/src/settings.rs` |
+| `ad02e6b` | `fix(frontend): suscripcion reactiva a features en ajustes y formulario de producto` | Adversarial Review | `frontend/components/configuracion/settings-screen.tsx`<br>`frontend/components/inventario/product-form-dialog.tsx` |
 
 ### 2. Salida de las verificaciones
 
