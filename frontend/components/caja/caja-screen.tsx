@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowDownCircle, ArrowLeft, Coins, MinusCircle, PlusCircle, TrendingUp, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowDownCircle, ArrowLeft, Coins, MinusCircle, PlusCircle, TrendingUp, Wallet } from "lucide-react";
 
 import { StatCard } from "@/components/nexa/stat-card";
 import { PAYMENT_METHODS } from "@/components/pos/payment-methods";
@@ -70,12 +70,18 @@ function OpenShiftView({
   onChanged: () => void;
   onClosed: (s: CashSummary) => void;
 }) {
+  const branch = useCurrentBranch();
   const [dialog, setDialog] = useState<CashMovementKind | null>(null);
   const version = useCashVersion();
   const { data: activityReport } = useApi(
     () => api.cash.activity(summary.session.id),
     `${summary.session.id}:${version}`,
   );
+  const { data: accountsList } = useApi(
+    () => api.accounts.list(branch.id),
+    `accounts-live-${branch.id}-${version}`,
+  );
+  const openAccountsCount = accountsList?.length ?? 0;
   const activity = activityReport?.items ?? null;
 
   const s = summary.session;
@@ -151,7 +157,15 @@ function OpenShiftView({
 
       <div className="grid items-start gap-6 xl:grid-cols-[1fr_420px]">
         <ShiftActivity activity={activity} />
-        <CashCount summary={summary} onClosed={onClosed} onReload={onChanged} />
+        <div className="space-y-4">
+          {openAccountsCount > 0 && (
+            <div className="flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-800">
+              <AlertTriangle className="size-4 shrink-0 text-amber-600" />
+              <span>{`Hay ${openAccountsCount} cuentas abiertas. Cobralas o avisale al encargado.`}</span>
+            </div>
+          )}
+          <CashCount summary={summary} onClosed={onClosed} onReload={onChanged} />
+        </div>
       </div>
 
       <CashMovementDialog

@@ -6,7 +6,6 @@ import type {
   DashboardQuery,
   DashboardResponse,
   Role,
-  Uuid,
 } from "./types";
 import { mockHasPermission, MOCK_BRANCH_ID } from "./mock-platform";
 export { MOCK_BRANCH_ID };

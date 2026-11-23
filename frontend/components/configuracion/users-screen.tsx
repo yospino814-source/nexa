@@ -26,7 +26,7 @@ import {
   type TenantUser,
 } from "@/lib/api";
 import { useApi } from "@/lib/api/use-api";
-import { ROLE_LABELS, initials, useSession } from "@/lib/stores/session";
+import { ROLE_LABELS, initials, useCurrentBranch, useSession } from "@/lib/stores/session";
 import { cn } from "@/lib/utils";
 
 const ROLE_DESCRIPTIONS: Record<Role, string> = {
@@ -35,7 +35,7 @@ const ROLE_DESCRIPTIONS: Record<Role, string> = {
   CAJERO: "Vende, cobra y recibe mercancía",
   SUPERVISOR: "Anula ventas, aprueba ajustes y propone promociones",
   BODEGA: "Recibe compras y ajusta inventario, no maneja dinero",
-  MESERO: "Abre mesas y toma comandas",
+  MESERO: "Abre cuentas, toma pedidos y cobra",
   COCINA: "Ve y despacha los platos en la pantalla de cocina",
   REPARTIDOR: "Ve sus entregas del día y cobra contra entrega",
 };
@@ -72,7 +72,7 @@ const ROLE_CAPABILITIES: Record<Role, string[]> = {
     "Traslados de inventario",
     "No maneja dinero",
   ],
-  MESERO: ["Abre mesas y toma comandas"],
+  MESERO: ["Abre cuentas, toma pedidos y cobra"],
   COCINA: ["Ve y despacha platos en pantalla"],
   REPARTIDOR: ["Entrega pedidos y cobra contra entrega"],
 };
@@ -93,15 +93,27 @@ const MODULE_LABELS: Record<string, string> = {
 
 export function UsersScreen() {
   const branches = useSession((s) => s.branches);
+  const currentBranch = useCurrentBranch();
   const currentEmail = useSession((s) => s.email);
   const isOwner = branches.some((b) => b.role === "DUENO");
+
+  const { data: branchSettings } = useApi(
+    () => api.settings.get(currentBranch.id),
+    `branch-settings-${currentBranch.id}`,
+  );
+  const usesTables = branchSettings?.features?.uses_tables ?? false;
+
   const visibleRoles: Role[] = isOwner
     ? ["DUENO", "ADMIN_CAJA", "CAJERO", "SUPERVISOR"]
     : ["ADMIN_CAJA", "CAJERO", "SUPERVISOR"];
-  const moreRoles: Role[] = ["BODEGA"];
+  const moreRoles: Role[] = usesTables ? ["BODEGA", "MESERO"] : ["BODEGA"];
   const assignableRolesForChange: Role[] = isOwner
-    ? ["DUENO", "ADMIN_CAJA", "CAJERO", "SUPERVISOR", "BODEGA"]
-    : ["ADMIN_CAJA", "CAJERO", "SUPERVISOR", "BODEGA"];
+    ? (usesTables
+        ? ["DUENO", "ADMIN_CAJA", "CAJERO", "SUPERVISOR", "BODEGA", "MESERO"]
+        : ["DUENO", "ADMIN_CAJA", "CAJERO", "SUPERVISOR", "BODEGA"])
+    : (usesTables
+        ? ["ADMIN_CAJA", "CAJERO", "SUPERVISOR", "BODEGA", "MESERO"]
+        : ["ADMIN_CAJA", "CAJERO", "SUPERVISOR", "BODEGA"]);
 
   const { data: businessInfo } = useApi(() => api.business.get(), "business-info");
   const businessName = businessInfo?.business_name || businessInfo?.name || branches[0]?.name || "Nexa";

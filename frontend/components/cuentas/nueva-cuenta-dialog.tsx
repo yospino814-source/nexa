@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
 
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api, friendlyError, type AccountDetail, type TableInfo } from "@/lib/api";
+import { api, friendlyError, type AccountDetail } from "@/lib/api";
+import { useApi } from "@/lib/api/use-api";
 
 export function NuevaCuentaDialog({
   open,
@@ -21,39 +22,25 @@ export function NuevaCuentaDialog({
   onOpenChange: (open: boolean) => void;
   onCreated: (acc: AccountDetail) => void;
 }) {
-  const [tables, setTables] = useState<TableInfo[]>([]);
+  const { data: tablesData, loading } = useApi(
+    () => (open && usesTables ? api.tables.list(branchId) : Promise.resolve([])),
+    `${branchId}:${open}:${usesTables}`,
+  );
+
+  const freeTables = useMemo(
+    () => (tablesData ?? []).filter((t) => t.status === "LIBRE"),
+    [tablesData],
+  );
+
   const [selectedTableId, setSelectedTableId] = useState<string>("");
   const [withoutTable, setWithoutTable] = useState(false);
   const [accountName, setAccountName] = useState("");
-  const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (open && usesTables) {
-      setLoading(true);
-      api.tables
-        .list(branchId)
-        .then((res) => {
-          const freeTables = res.filter((t) => t.status === "LIBRE");
-          setTables(freeTables);
-          if (freeTables.length > 0) {
-            setSelectedTableId(freeTables[0].id);
-            setWithoutTable(false);
-          } else {
-            setSelectedTableId("");
-            setWithoutTable(true);
-          }
-        })
-        .catch(() => setTables([]))
-        .finally(() => setLoading(false));
-    } else {
-      setSelectedTableId("");
-      setWithoutTable(true);
-      setAccountName("");
-    }
-    setError(null);
-  }, [open, branchId, usesTables]);
+  const effectiveTableId = selectedTableId || freeTables[0]?.id || "";
+  const isForcedWithoutTable = usesTables && freeTables.length === 0;
+  const isWithoutTableEffective = !usesTables || withoutTable || isForcedWithoutTable;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -62,8 +49,8 @@ export function NuevaCuentaDialog({
 
     try {
       const id = crypto.randomUUID();
-      const tableId = usesTables && !withoutTable && selectedTableId ? selectedTableId : null;
-      const name = usesTables && !withoutTable ? null : accountName.trim() || null;
+      const tableId = usesTables && !isWithoutTableEffective && effectiveTableId ? effectiveTableId : null;
+      const name = usesTables && !isWithoutTableEffective ? null : accountName.trim() || null;
 
       const acc = await api.accounts.open({
         id,
@@ -74,6 +61,9 @@ export function NuevaCuentaDialog({
 
       onCreated(acc);
       onOpenChange(false);
+      setAccountName("");
+      setSelectedTableId("");
+      setWithoutTable(false);
     } catch (err) {
       setError(friendlyError(err));
     } finally {
@@ -99,19 +89,19 @@ export function NuevaCuentaDialog({
                   <div className="flex h-10 items-center gap-2 text-xs text-slate-400">
                     <Loader2 className="size-4 animate-spin" /> Cargando mesas...
                   </div>
-                ) : tables.length > 0 && !withoutTable ? (
+                ) : freeTables.length > 0 && !withoutTable ? (
                   <select
-                    value={selectedTableId}
+                    value={effectiveTableId}
                     onChange={(e) => setSelectedTableId(e.target.value)}
                     className="h-10 w-full rounded-2xl border border-slate-200 bg-white px-3.5 text-sm outline-none focus:border-slate-900"
                   >
-                    {tables.map((t) => (
+                    {freeTables.map((t) => (
                       <option key={t.id} value={t.id}>
                         Mesa {t.code}
                       </option>
                     ))}
                   </select>
-                ) : tables.length === 0 ? (
+                ) : freeTables.length === 0 ? (
                   <p className="text-xs text-slate-500">No hay mesas libres disponibles.</p>
                 ) : null}
               </div>
@@ -128,7 +118,7 @@ export function NuevaCuentaDialog({
                 </label>
               </div>
 
-              {withoutTable && (
+              {isWithoutTableEffective && (
                 <div className="space-y-1">
                   <Input
                     placeholder="Nombre del cliente o referencia"
@@ -157,7 +147,14 @@ export function NuevaCuentaDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={busy}>
+            <Button
+              type="submit"
+              disabled={
+                busy ||
+                (usesTables && !isWithoutTableEffective && !effectiveTableId) ||
+                (isWithoutTableEffective && !accountName.trim())
+              }
+            >
               {busy ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
               Abrir cuenta
             </Button>

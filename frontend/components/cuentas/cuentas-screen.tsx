@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   AlertCircle,
   Clock,
@@ -17,7 +17,6 @@ import { Input } from "@/components/ui/input";
 import {
   api,
   friendlyError,
-  type AccountDetail,
   type AccountSummary,
   type CatalogItem,
 } from "@/lib/api";
@@ -51,7 +50,7 @@ export function CuentasScreen() {
   const [version, setVersion] = useState(0);
   const bump = () => setVersion((v) => v + 1);
 
-  const { data: accounts, loading, reload } = useApi(
+  const { data: accounts, loading } = useApi(
     () => api.accounts.list(branch.id),
     `${branch.id}:${version}`,
   );
@@ -67,7 +66,14 @@ export function CuentasScreen() {
   );
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [activeAccount, setActiveAccount] = useState<AccountDetail | null>(null);
+
+  const isSelectedValid = accounts?.some((a) => a.id === selectedId);
+  const activeId = (isSelectedValid ? selectedId : null) ?? accounts?.[0]?.id ?? null;
+
+  const { data: activeAccount } = useApi(
+    () => (activeId ? api.accounts.get(activeId) : Promise.resolve(null)),
+    `${activeId}:${version}`,
+  );
 
   const [openNewDialog, setOpenNewDialog] = useState(false);
   const [openPayDialog, setOpenPayDialog] = useState(false);
@@ -85,24 +91,6 @@ export function CuentasScreen() {
     [accounts],
   );
 
-  // Load detail for selected account
-  useEffect(() => {
-    if (!selectedId && accounts && accounts.length > 0) {
-      setSelectedId(accounts[0].id);
-    }
-  }, [accounts, selectedId]);
-
-  useEffect(() => {
-    if (selectedId) {
-      api.accounts
-        .get(selectedId)
-        .then((acc) => setActiveAccount(acc))
-        .catch(() => setActiveAccount(null));
-    } else {
-      setActiveAccount(null);
-    }
-  }, [selectedId, version]);
-
   const searchResults = useMemo(() => {
     const q = productSearch.trim().toLowerCase();
     if (!q || !catalog) return [];
@@ -113,12 +101,11 @@ export function CuentasScreen() {
     if (!activeAccount) return;
     setActionError(null);
     try {
-      const updated = await api.accounts.addLine(activeAccount.id, {
+      await api.accounts.addLine(activeAccount.id, {
         id: crypto.randomUUID(),
         product_id: item.product_id,
         qty: "1.0000",
       });
-      setActiveAccount(updated);
       setProductSearch("");
       bump();
     } catch (err) {
@@ -130,8 +117,7 @@ export function CuentasScreen() {
     if (!activeAccount) return;
     setActionError(null);
     try {
-      const updated = await api.accounts.removeLine(activeAccount.id, lineId);
-      setActiveAccount(updated);
+      await api.accounts.removeLine(activeAccount.id, lineId);
       bump();
     } catch (err) {
       setActionError(friendlyError(err));
@@ -149,7 +135,6 @@ export function CuentasScreen() {
     try {
       await api.accounts.cancel(activeAccount.id);
       setSelectedId(null);
-      setActiveAccount(null);
       bump();
     } catch (err) {
       setActionError(friendlyError(err));
@@ -423,7 +408,6 @@ export function CuentasScreen() {
         onOpenChange={setOpenPayDialog}
         onPaid={() => {
           setSelectedId(null);
-          setActiveAccount(null);
           bump();
         }}
       />
@@ -432,8 +416,7 @@ export function CuentasScreen() {
         open={openUnpaidDialog}
         account={activeAccount}
         onOpenChange={setOpenUnpaidDialog}
-        onReported={(acc) => {
-          setActiveAccount(acc);
+        onReported={() => {
           bump();
         }}
       />

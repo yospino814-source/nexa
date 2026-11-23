@@ -4,7 +4,6 @@ import { ApiError } from "./client";
 import { MOCK_BRANCH_ID, mockCatalog, getMockRole } from "./mock";
 import type {
   AccountDetail,
-  AccountLine,
   AccountStatus,
   AccountSummary,
   CheckoutResponse,
@@ -97,6 +96,7 @@ function recalculateTotal(acc: AccountDetail) {
 }
 
 export async function mockListTables(branchId: string): Promise<TableInfo[]> {
+  void branchId;
   return structuredClone(mockTablesData);
 }
 

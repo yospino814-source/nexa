@@ -8,6 +8,7 @@ import {
   CreditCard,
   History,
   Package,
+  Plus,
   Printer,
   Receipt,
   RefreshCw,
@@ -32,6 +33,7 @@ type SettingsTab = "negocio" | "sucursales" | "pos" | "caja" | "inventario" | "i
 type SettingsWithFeatures = BranchSettings & {
   features?: {
     uses_credit?: boolean;
+    uses_tables?: boolean;
     [key: string]: unknown;
   };
 };
@@ -96,6 +98,31 @@ export function SettingsScreen() {
 
   function setFormSettings(updated: BranchSettings) {
     setSettingsDraft(updated);
+  }
+
+  // Tables management
+  const { data: tablesData, reload: reloadTables } = useApi(
+    () => api.tables.list(selectedBranchId),
+    `branch-tables-${selectedBranchId}`,
+  );
+  const [newTableCode, setNewTableCode] = useState("");
+  const [addingTable, setAddingTable] = useState(false);
+
+  async function handleAddTable(e: React.FormEvent) {
+    e.preventDefault();
+    const code = newTableCode.trim();
+    if (!code) return;
+    setAddingTable(true);
+    try {
+      await api.tables.create(selectedBranchId, code);
+      setNewTableCode("");
+      reloadTables();
+      notify("Mesa agregada correctamente");
+    } catch (err) {
+      notify(friendlyError(err));
+    } finally {
+      setAddingTable(false);
+    }
   }
 
   function notify(msg: string) {
@@ -289,6 +316,31 @@ export function SettingsScreen() {
             <div className="rounded-2xl border border-slate-100 bg-slate-50 p-5">
               <label className="flex items-start justify-between gap-4 cursor-pointer">
                 <div>
+                  <span className="font-bold text-slate-900 text-sm block">Usar mesas</span>
+                  <span className="text-xs text-slate-500 block mt-0.5">
+                    Habilita la asignación de cuentas a mesas físicas del local.
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={(formSettings as SettingsWithFeatures)?.features?.uses_tables ?? false}
+                  onChange={(e) =>
+                    setFormSettings({
+                      ...formSettings,
+                      features: {
+                        ...((formSettings as SettingsWithFeatures)?.features ?? {}),
+                        uses_tables: e.target.checked,
+                      },
+                    } as SettingsWithFeatures)
+                  }
+                  className="mt-1 size-5 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                />
+              </label>
+            </div>
+
+            <div className="rounded-2xl border border-slate-100 bg-slate-50 p-5">
+              <label className="flex items-start justify-between gap-4 cursor-pointer">
+                <div>
                   <span className="font-bold text-slate-900 text-sm block">Permitir modificación de precios</span>
                   <span className="text-xs text-slate-500 block mt-0.5">
                     Permite al cajero cambiar el precio unitario en el mostrador al agregar productos.
@@ -377,6 +429,60 @@ export function SettingsScreen() {
               </label>
             </div>
           </div>
+
+          {((formSettings as SettingsWithFeatures)?.features?.uses_tables ?? false) && (
+            <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <h3 className="text-base font-bold text-slate-900 mb-1">Mesas</h3>
+              <p className="text-xs text-slate-500 mb-4">
+                Administrá las mesas de la sucursal para la toma de pedidos y cuentas abiertas.
+              </p>
+
+              {/* Formulario para agregar mesa */}
+              <form onSubmit={handleAddTable} className="mb-6 flex gap-3 max-w-md">
+                <input
+                  type="text"
+                  value={newTableCode}
+                  onChange={(e) => setNewTableCode(e.target.value)}
+                  placeholder="Mesa 1, Terraza 2…"
+                  className="flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-slate-900"
+                />
+                <button
+                  type="submit"
+                  disabled={addingTable || !newTableCode.trim()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {addingTable ? <RefreshCw className="size-4 animate-spin" /> : <Plus className="size-4" />}
+                  Agregar mesa
+                </button>
+              </form>
+
+              {/* Lista de mesas */}
+              {tablesData && tablesData.length > 0 ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+                  {tablesData.map((table) => (
+                    <div
+                      key={table.id}
+                      className="flex flex-col items-center justify-center p-3 rounded-xl border border-slate-100 bg-slate-50 text-center"
+                    >
+                      <span className="text-sm font-bold text-slate-900">{table.code}</span>
+                      <span
+                        className={cn(
+                          "mt-1 text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full",
+                          table.status === "LIBRE"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-amber-100 text-amber-800",
+                        )}
+                      >
+                        {table.status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-slate-400">No hay mesas registradas en esta sucursal.</p>
+              )}
+            </div>
+          )}
         </div>
       )}
 

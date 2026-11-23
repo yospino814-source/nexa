@@ -288,7 +288,6 @@ import type {
   FiscalTestResult,
   OrderFiscalDocument,
   AccountDetail,
-  AccountLine,
   AccountStatus,
   AccountSummary,
   SalePaymentInput,
