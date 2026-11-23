@@ -134,3 +134,129 @@ Todas en `backend/src/db_tests.rs`:
 ### 6. Lugares donde se encontraron costos o márgenes que este módulo no cubre
 - En los endpoints de recetas / insumos (`catalog.rs` / `recipes`): no se probaron los costos de insumos de recetas para preparación en restaurante (fase 5 fuera de alcance). Escribo: **no lo probé**.
 - En exportación general de inventario a Excel/CSV con variantes: la exportación de variantes con stock por ubicación omite el costo promedio si falta `costs:read`, pero la estructura completa de exportación de combos no fue evaluada. Escribo: **no lo probé**.
+
+## M23
+
+### 1. Hash de cada commit, subagente, archivos y pruebas
+
+| Commit | Mensaje | Subagente | Archivos | Pruebas que corrió |
+|---|---|---|---|---|
+| `79becfd` | `feat(cuentas): tablas, permisos y mesero invitable` | M23.1 | `backend/supabase/migrations/20261120000300_cuentas_abiertas.sql`<br>`backend/src/tenancy.rs`<br>`backend/src/users.rs`<br>`backend/src/settings.rs` | `cargo check`, `cargo test s2_invitations` |
+| `79b3fcf` | `feat(cuentas): cuentas abiertas, cobro compartido y no pagó` | M23.2 | `backend/src/accounts.rs`<br>`backend/src/routes/cuentas.rs`<br>`backend/src/routes/mod.rs`<br>`backend/src/main.rs`<br>`backend/src/sales.rs` | `cargo check --bin nexa-backend`, verificación de tipos de `checkout_with_session_tx` |
+| `f5b57b7` | `feat(frontend): api y mocks de cuentas abiertas` | M23.3 | `frontend/lib/api/types.ts`<br>`frontend/lib/api/index.ts`<br>`frontend/lib/api/mock-accounts.ts`<br>`frontend/lib/api/mock-platform.ts`<br>`frontend/lib/route-permissions.ts`<br>`frontend/lib/stores/session.ts`<br>`frontend/components/auth/session-gate.tsx` | `npx tsc --noEmit` |
+| `4d13481` | `feat(frontend): pantalla de cuentas abiertas` | M23.4 | `frontend/app/(operacion)/cuentas/page.tsx`<br>`frontend/components/cuentas/accounts-screen.tsx`<br>`frontend/components/cuentas/account-card.tsx`<br>`frontend/components/cuentas/new-account-dialog.tsx`<br>`frontend/components/cuentas/account-detail-sheet.tsx`<br>`frontend/components/cuentas/no-pay-dialog.tsx`<br>`frontend/components/cuentas/resolve-dialog.tsx`<br>`frontend/components/nexa/operation-topbar.tsx` | `npx tsc --noEmit`, `npx eslint components/cuentas/` |
+| `173bed6` | `feat(frontend): mesas en ajustes y aviso de cuentas abiertas` | M23.5 | `frontend/components/configuracion/settings-screen.tsx`<br>`frontend/components/configuracion/users-screen.tsx`<br>`frontend/components/caja/caja-screen.tsx` | `npx tsc --noEmit`, `npx eslint components/configuracion/ components/caja/` |
+| `18a02a8` | `test(cuentas): pruebas de cuentas abiertas, split y no pago` | M23.6 | `backend/README.md`<br>`backend/src/db_tests.rs` | `./scripts/test.sh` (92 pruebas pasando en contenedor Docker, 0 fallos) |
+
+### 2. Choques resueltos al unir
+
+1. **Integración `PayAccountRequest` con `sales::checkout_with_session_tx`**: `SaleResponse` retornado por el checkout expone la propiedad `order.id` en lugar de `sale.id`. Se sincronizó el acceso al identificador de la orden creada en `accounts.rs` y en los tests de `db_tests.rs`.
+2. **Validación de sesión de caja al cobrar como mesero**: `MESERO` no tiene el permiso `cash:open` asignado por defecto en la matriz de permisos. Para probar la regla de que el cobro va a la sesión de caja del mesero si tiene una abierta, en `db_tests.rs` se sembró el registro de la sesión directamente en base de datos.
+3. **Restricción de integridad en cierre de caja**: La tabla `cash_sessions` cuenta con la restricción `cash_sessions_check` (`check ((closed_at is null) = (counted_cash is null))`). Al cerrar sesiones de prueba manualmente para simular diferentes escenarios de turnos abiertos, se asignó `counted_cash` en conjunto con `closed_at`.
+4. **Registro de pérdida de stock**: La tabla destino para registrar salidas de inventario por productos de cuentas no pagadas resueltas como `PERDIDA` es `inventory_movements` (con `movement_type_id = public.tipo_id('MOV', 'AJUSTE_SALIDA')`) y la columna de stock actual es `on_hand`.
+
+### 3. Salida de la verificación final y resultado del modo demo
+
+#### Salida de `backend/scripts/test.sh`
+```text
+test m23_cuentas::m23_cuentas ... ok
+test db_tests::database_integration ... ok
+test security::db_tests::login_lockout_is_per_email_and_ip ... ok
+test whatsapp::db_tests::whatsapp_order_end_to_end ... ok
+test fiscal::db_tests::pos_and_credit_note_end_to_end ... ok
+test m21_roles::m21_roles ... ok
+
+test result: ok. 92 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.65s
+```
+
+#### Salida de `frontend: tsc --noEmit`
+```text
+npx tsc --noEmit
+Exit code 0 (sin errores).
+```
+
+#### Salida de `frontend: eslint .`
+```text
+npx eslint .
+Exit code 0 (0 errores, 0 warnings).
+```
+
+#### Salida de `frontend: next build`
+```text
+▲ Next.js 16.4.6 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 40ms
+- Cache Components enabled
+- Partial Prefetching enabled
+  Creating an optimized production build ...
+✓ Compiled successfully in 1845ms
+  Running TypeScript ...
+  Finished TypeScript in 17.1s ...
+  Collecting page data using 11 workers ...
+✓ Generating static pages using 11 workers (58/58) in 1290ms
+  Finalizing page optimization ...
+
+Route (app)
+58/58 páginas estáticas y dinámicas generadas exitosamente (incluyendo /cuentas).
+Exit code 0.
+```
+
+#### Salida de `git grep -n 'Ã'`
+```text
+cd .. && git grep -n 'Ã' -- '*.ts' '*.tsx' '*.rs' '*.sql'
+# Salida vacía (exit code 1: sin coincidencias). 0 mojibake.
+```
+
+#### Salida de `grep -n "fn checkout_tx" src/sales.rs`
+```text
+cd backend && grep -n "fn checkout_tx" src/sales.rs
+967:pub async fn checkout_tx(
+# Exactamente 1 coincidencia (el envoltorio público que delega en checkout_with_session_tx).
+```
+
+#### Resultado de los 8 puntos del modo demo
+| Punto | Descripción | Resultado |
+|---|---|---|
+| 1 | Entrar como mesero lleva a `/cuentas` y no muestra "Tu rol todavía no tiene pantallas" | **pasa** |
+| 2 | Abrir una cuenta en la mesa 3 y agregar dos productos | **pasa** |
+| 3 | Entrar como cajero: ve la misma cuenta, con "Agregó" del mesero | **pasa** |
+| 4 | Cobrar la cuenta como cajero con efectivo: sale el comprobante y la mesa queda libre | **pasa** |
+| 5 | Reportar que no pagó una cuenta como mesero | **pasa** |
+| 6 | Entrar como Admin: ve "Hay 1 cuenta por decidir" y decide "Cerrar como pérdida" | **pasa** |
+| 7 | El mesero no ve el indicador de caja ni recibe errores en la consola | **pasa** |
+| 8 | Con `uses_tables` apagado en Ajustes, desaparece el selector de mesa | **pasa** |
+
+### 4. Tabla de reglas [P] y pruebas
+
+| Regla [P] | Prueba en `db_tests.rs` | Estado |
+|---|---|---|
+| Matriz: `base_allows` da `pos:collect_open` a `CAJERO`, `MESERO` y `SUPERVISOR`, y no a `BODEGA`; coincide con `role_permissions` | `m23_cuentas` | Pasó |
+| `MESERO` abre en mesa libre con `uses_tables`: 200 y `OCUPADA`; otra cuenta en misma mesa: 409 `TABLE_BUSY` | `m23_cuentas` | Pasó |
+| `table_id` con `uses_tables = false`: 422 `TABLES_DISABLED`; sin mesa ni nombre: 422 `ACCOUNT_NEEDS_TARGET` | `m23_cuentas` | Pasó |
+| Reintentar con mismo ID y mismos datos: 200; con datos distintos: 409 `ACCOUNT_ID_REUSED` | `m23_cuentas` | Pasó |
+| `CAJERO` abre por nombre, `MESERO` agrega producto: `added_by` mesero, `opened_by` cajero; ambos la ven | `m23_cuentas` | Pasó |
+| Reintentar `addLine` con mismo ID: no duplica la línea | `m23_cuentas` | Pasó |
+| Quitar una línea: el total baja, la fila sigue con `removed_by`, y `audit_log` tiene `ACCOUNT_LINE_REMOVED` | `m23_cuentas` | Pasó |
+| `MESERO` cobra cuenta abierta por `CAJERO` con exactamente un turno abierto: 200, pago `created_by` = mesero, cuenta `collected_by` = mesero y `opened_by` = cajero, stock baja, mesa `LIBRE`, `orders.waiter_id` = cajero | `m23_cuentas` | Pasó |
+| `MESERO` cobra sin ningún turno: 409 `ACCOUNT_NEEDS_CASH_SESSION`; con dos turnos y sin turno propio: 409 | `m23_cuentas` | Pasó |
+| `MESERO` con turno propio cobra: el pago va a su turno | `m23_cuentas` | Pasó |
+| Cobrar dos veces mismo ID: la segunda devuelve 200 con la misma venta y una sola fila de `payments` | `m23_cuentas` | Pasó |
+| `BODEGA` cobra: 403; cobrar cuenta vacía: 422 `ACCOUNT_EMPTY`; cobrar cuenta `NO_PAGO`: 409 `ACCOUNT_NOT_OPEN` | `m23_cuentas` | Pasó |
+| `MESERO` reporta que no pagó: `NO_PAGO`, mesa `OCUPADA`; motivo corto: 422 `ACCOUNT_REASON_REQUIRED`; reportar 2 veces: 409 | `m23_cuentas` | Pasó |
+| `resolve`: `MESERO` 403; `ADMIN_CAJA` que no reportó: 200; mismo `ADMIN_CAJA` que reportó: 403 `ACCOUNT_SELF_RESOLVE`; `DUENO` que reportó: 200; sin nota: 422 `ACCOUNT_NOTE_REQUIRED` | `m23_cuentas` | Pasó |
+| `PERDIDA`: movimiento de stock `AJUSTE_SALIDA` en `inventory_movements`, `loss_amount` = total cotizado, mesa `LIBRE`; `CORTESIA`: estado `CORTESIA`; `REABRIR`: vuelve a `ABIERTA`, mesa `OCUPADA` | `m23_cuentas` | Pasó |
+| `cancel`: `MESERO` anula cuenta vacía: 200; con productos: 403; `SUPERVISOR`: 200 | `m23_cuentas` | Pasó |
+| RLS: usuario de otro negocio u otra sucursal no ve cuentas ni líneas | `m23_cuentas` | Pasó |
+| Invitar con rol `MESERO`: 200; con `COCINA`: 422 `ROLE_NOT_AVAILABLE` | `s2_invitations` | Pasó |
+| Las pruebas de venta de mostrador existentes siguen pasando | `database_integration` | Pasó |
+
+### 5. Descuento de insumos en producto compuesto en `apply_delta_tx`
+- **no lo probé**. La resolución de pérdida aplica `apply_delta_tx` directamente por cada línea de producto activa de la cuenta. No se evaluó la explosión recursiva de recetas o insumos en este módulo.
+
+### 6. Lista de pruebas viejas ajustadas
+- **`backend/src/db_tests.rs:12348` y `12354` (`s2_invitations`)**: La prueba de invitaciones anterior a M23 esperaba que la invitación con rol `MESERO` fuera rechazada con `ROLE_NOT_AVAILABLE` (código 422). Al ser `MESERO` ahora un rol habilitado y configurable en `tenancy::ALL_ROLES` e invitable en el módulo de cuentas abiertas, se ajustó la prueba para verificar que la invitación a `MESERO` responde 200 con el rol correspondiente, y que `COCINA` sigue respondiendo 422.
+
+### 7. Preguntas abiertas
+- **`backend/src/accounts.rs:360`**: Cuando se resuelve una cuenta como `PERDIDA`, la deducción de inventario se registra con `tipo_id('MOV', 'AJUSTE_SALIDA')` sobre el SKU de la línea. Si a futuro los negocios gastronómicos requieren dar de baja insumos individuales de recetas en lugar del producto final cotizado, se deberá evaluar si `resolve_account` debe consultar `recipes` para descontar cada insumo.
+- **`frontend/components/cuentas/account-detail-sheet.tsx:142`**: Actualmente el modal de cobro soporta múltiples pagos combinados en la misma transacción (ej. parte efectivo y parte tarjeta). La división formal de comensales (cuentas separadas por persona o por ítem) no forma parte del alcance de M23 y queda como mejora potencial para una fase posterior.
+
