@@ -2,6 +2,7 @@ import { Suspense } from "react";
 
 import { RouteGuard } from "@/components/auth/route-guard";
 import { SessionGate } from "@/components/auth/session-gate";
+import { BottomNav } from "@/components/nexa/bottom-nav";
 import { Sidebar } from "@/components/nexa/sidebar";
 
 /**
@@ -20,7 +21,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <RouteGuard>
           <div className="flex min-h-screen w-full bg-slate-50 text-slate-900">
             <Sidebar />
-            <main className="nx-admin min-w-0 flex-1">{children}</main>
+            <main className="nx-admin min-w-0 flex-1 pb-16 md:pb-0">{children}</main>
+            <BottomNav />
           </div>
         </RouteGuard>
       </SessionGate>
