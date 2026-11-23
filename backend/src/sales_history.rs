@@ -3,6 +3,8 @@
 //! Exige `cash:history`. Quien no tiene `reports:read` solo ve las ventas que
 //! cobró él (`payments.created_by`), aunque pida otro cajero.
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -66,14 +68,64 @@ pub struct HistoryPage {
 }
 
 #[derive(Debug, Serialize)]
-pub struct SaleDetail {
+pub struct SaleDetailItem<'a> {
     #[serde(flatten)]
+    pub item: &'a crate::orders::OrderItem,
+    pub unit_cost: Option<Decimal>,
+    pub cost_total: Option<Decimal>,
+}
+
+#[derive(Debug)]
+pub struct SaleDetail {
     pub sale: SaleResponse,
+    pub line_costs: HashMap<Uuid, (Option<Decimal>, Option<Decimal>)>,
+    pub can_costs: bool,
     pub refunds: Vec<Refund>,
     pub customer: Option<Customer>,
     pub cashier_name: Option<String>,
     pub register_name: Option<String>,
     pub waiter_name: Option<String>,
+}
+
+impl Serialize for SaleDetail {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeStruct;
+        let mut s = serializer.serialize_struct("SaleDetail", 11)?;
+        s.serialize_field("order", &self.sale.order)?;
+
+        let items: Vec<SaleDetailItem<'_>> = self
+            .sale
+            .items
+            .iter()
+            .map(|it| {
+                let (unit_cost, cost_total) = if self.can_costs {
+                    self.line_costs.get(&it.id).copied().unwrap_or((None, None))
+                } else {
+                    (None, None)
+                };
+                SaleDetailItem {
+                    item: it,
+                    unit_cost,
+                    cost_total,
+                }
+            })
+            .collect();
+
+        s.serialize_field("items", &items)?;
+        s.serialize_field("payments", &self.sale.payments)?;
+        s.serialize_field("receipt_number", &self.sale.receipt_number)?;
+        s.serialize_field("change_due", &self.sale.change_due)?;
+        s.serialize_field("fiscal_status", &self.sale.fiscal_status)?;
+        s.serialize_field("refunds", &self.refunds)?;
+        s.serialize_field("customer", &self.customer)?;
+        s.serialize_field("cashier_name", &self.cashier_name)?;
+        s.serialize_field("register_name", &self.register_name)?;
+        s.serialize_field("waiter_name", &self.waiter_name)?;
+        s.end()
+    }
 }
 
 /// Filtro común de la lista: sucursal, fechas locales, estado, método, cajero,
@@ -268,9 +320,26 @@ pub async fn detail(
     .fetch_one(&mut *tx)
     .await?;
 
+    let can_costs = scope.has_permission("costs:read");
+    let line_costs: HashMap<Uuid, (Option<Decimal>, Option<Decimal>)> = if can_costs {
+        sqlx::query_as::<_, (Uuid, Option<Decimal>, Option<Decimal>)>(
+            "select id, unit_cost, cost_total from order_items where order_id = $1",
+        )
+        .bind(order_id)
+        .fetch_all(&mut *tx)
+        .await?
+        .into_iter()
+        .map(|(id, uc, ct)| (id, (uc, ct)))
+        .collect()
+    } else {
+        HashMap::new()
+    };
+
     tx.commit().await?;
     Ok(SaleDetail {
         sale,
+        line_costs,
+        can_costs,
         refunds,
         customer,
         cashier_name,

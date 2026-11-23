@@ -119,7 +119,7 @@ pub struct LocationStockRow {
     pub on_hand: Decimal,
     pub reserved: Decimal,
     pub min_qty: Option<Decimal>,
-    pub avg_cost: Decimal,
+    pub avg_cost: Option<Decimal>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -464,7 +464,7 @@ pub async fn list_products(
     .fetch_one(&mut *tx)
     .await?;
 
-    let items: Vec<ProductRow> = sqlx::query_as(
+    let mut items: Vec<ProductRow> = sqlx::query_as(
         "select
            p.id,
            p.name,
@@ -506,6 +506,12 @@ pub async fn list_products(
     .bind(offset)
     .fetch_all(&mut *tx)
     .await?;
+
+    if !scope.has_permission("costs:read") {
+        for p in &mut items {
+            p.cost_price = None;
+        }
+    }
 
     Ok(ProductListResponse { items, total_count })
 }
@@ -620,6 +626,20 @@ pub async fn get_product_detail_tx(
     .await
     .unwrap_or_default();
 
+    let can_costs = scope.has_permission("costs:read");
+    let mut cost_price = row.cost_price;
+    let mut variants = variants;
+    let mut stock_by_location = stock_by_location;
+    if !can_costs {
+        cost_price = None;
+        for v in &mut variants {
+            v.cost_price = None;
+        }
+        for loc in &mut stock_by_location {
+            loc.avg_cost = None;
+        }
+    }
+
     Ok(ProductDetail {
         row: ProductRow {
             id: row.id,
@@ -629,7 +649,7 @@ pub async fn get_product_detail_tx(
             kind: row.kind,
             usage: row.usage,
             price: row.price,
-            cost_price: row.cost_price,
+            cost_price,
             tax_code: row.tax_code.unwrap_or_else(|| "EXENTO".to_string()),
             on_hand: row.on_hand,
             category_name: row.category_name,
@@ -701,6 +721,12 @@ pub async fn create_product_tx(
     };
     let tax_id = resolve_tax_type_id(tx, &input.tax_code).await?;
 
+    let cost_price_to_save = if scope.has_permission("costs:read") {
+        input.cost_price
+    } else {
+        None
+    };
+
     let id: Uuid = sqlx::query_scalar(
         "insert into products (
            tenant_id, name, sku, barcode, kind, usage, unit_measure_id,
@@ -721,7 +747,7 @@ pub async fn create_product_tx(
     .bind(puom_id)
     .bind(input.purchase_factor)
     .bind(tax_id)
-    .bind(input.cost_price)
+    .bind(cost_price_to_save)
     .bind(input.base_price)
     .bind(input.reorder_qty)
     .bind(input.max_qty)
@@ -868,6 +894,7 @@ pub async fn update_product_tx(
     let tax_id = resolve_tax_type_id(tx, &input.tax_code).await?;
 
     let before_detail = get_product_detail_tx(tx, scope, id, scope.branch).await?;
+    let can_costs = scope.has_permission("costs:read");
 
     sqlx::query(
         "update products set
@@ -880,7 +907,7 @@ pub async fn update_product_tx(
            purchase_uom_id = $9,
            purchase_factor = $10,
            tax_type_id = $11,
-           cost_price = $12,
+           cost_price = case when $22 then $12 else cost_price end,
            base_price = $13,
            reorder_qty = $14,
            max_qty = $15,
@@ -913,6 +940,7 @@ pub async fn update_product_tx(
     .bind(&input.description)
     .bind(input.alcohol_degrees)
     .bind(input.volume_ml)
+    .bind(can_costs)
     .execute(&mut **tx)
     .await?;
 
@@ -1148,6 +1176,11 @@ pub async fn create_variant_tx(
     let values: Vec<&str> = input.attrs.values().map(|v| v.as_str()).collect();
     let variant_name = format!("{} - {}", p.name, values.join(" / "));
     let attrs_json = serde_json::to_value(&input.attrs).unwrap_or_default();
+    let cost_price_to_save = if scope.has_permission("costs:read") {
+        input.cost_price
+    } else {
+        None
+    };
 
     let id: Uuid = sqlx::query_scalar(
         "insert into products (
@@ -1168,7 +1201,7 @@ pub async fn create_variant_tx(
     .bind(p.purchase_uom_id)
     .bind(p.purchase_factor)
     .bind(p.tax_type_id)
-    .bind(input.cost_price)
+    .bind(cost_price_to_save)
     .bind(input.price)
     .bind(p.track_lots)
     .bind(parent_id)
@@ -1290,8 +1323,8 @@ pub struct ArchivePlanItem {
     pub location_id: Uuid,
     pub location_name: String,
     pub on_hand: Decimal,
-    pub avg_cost: Decimal,
-    pub value: Decimal,
+    pub avg_cost: Option<Decimal>,
+    pub value: Option<Decimal>,
 }
 
 pub async fn archive_product(
@@ -1367,6 +1400,7 @@ pub async fn archive_product(
 
     let mut plan = Vec::new();
     let mut total_value = Decimal::ZERO;
+    let can_costs = scope.has_permission("costs:read");
 
     for (branch_id, branch_name, _pid, on_hand, _reserved, cost_price) in &stock_rows {
         let avg_cost = cost_price.unwrap_or(Decimal::ZERO);
@@ -1376,8 +1410,8 @@ pub async fn archive_product(
             location_id: *branch_id,
             location_name: branch_name.clone(),
             on_hand: *on_hand,
-            avg_cost,
-            value,
+            avg_cost: if can_costs { Some(avg_cost) } else { None },
+            value: if can_costs { Some(value) } else { None },
         });
     }
 
@@ -1389,7 +1423,7 @@ pub async fn archive_product(
             "El producto tiene existencias que deben darse de baja para archivar",
             Some(serde_json::json!({
                 "plan": plan,
-                "total_value": total_value,
+                "total_value": if can_costs { Some(total_value) } else { None },
             })),
         ));
     }

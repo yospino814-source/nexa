@@ -54,11 +54,11 @@ pub struct DashboardKpis {
     pub net_sale: Decimal,
     pub sales_count: i64,
     pub avg_ticket: Decimal,
-    pub gross_margin: Decimal,
-    pub margin_pct: Decimal,
+    pub gross_margin: Option<Decimal>,
+    pub margin_pct: Option<Decimal>,
     pub refunds: Decimal,
     pub tips: Decimal,
-    pub cost_missing_lines: i64,
+    pub cost_missing_lines: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -210,6 +210,8 @@ async fn load_kpis_tx(
     branch_filter: Option<Uuid>,
     from: NaiveDate,
     to: NaiveDate,
+    has_costs: bool,
+    has_margins: bool,
 ) -> Result<DashboardKpis, ApiError> {
     let (gross_sale, sales_count, tips): (Decimal, i64, Decimal) = sqlx::query_as(
         "select coalesce(sum(v.gross_sale), 0),
@@ -271,16 +273,20 @@ async fn load_kpis_tx(
         cost_missing_lines,
     );
 
+    let gross_margin = if has_margins { Some(m.gross_margin) } else { None };
+    let margin_pct = if has_margins { Some(m.margin_pct) } else { None };
+    let cost_missing_lines = if has_costs { Some(m.cost_missing_lines) } else { None };
+
     Ok(DashboardKpis {
         gross_sale: m.gross_sale,
         net_sale: m.net_sale,
         sales_count: m.sales_count,
         avg_ticket: m.avg_ticket,
-        gross_margin: m.gross_margin,
-        margin_pct: m.margin_pct,
+        gross_margin,
+        margin_pct,
         refunds: m.refunds,
         tips: money(tips),
-        cost_missing_lines: m.cost_missing_lines,
+        cost_missing_lines,
     })
 }
 
@@ -296,6 +302,9 @@ pub async fn get(
         tenancy::begin(pool, claims).await?
     };
     scope.require_permission("reports:read")?;
+
+    let can_costs = scope.has_permission("costs:read");
+    let can_margins = scope.has_permission("margins:read");
 
     let branch_filter = q.branch_id.or(scope.branch);
     let (from, to) = match (q.from, q.to) {
@@ -318,13 +327,15 @@ pub async fn get(
     let previous =
         previous_period(from, to).ok_or_else(|| error::validation("invalid date range"))?;
 
-    let kpis = load_kpis_tx(&mut tx, scope.tenant, branch_filter, from, to).await?;
+    let kpis = load_kpis_tx(&mut tx, scope.tenant, branch_filter, from, to, can_costs, can_margins).await?;
     let kpis_previous = load_kpis_tx(
         &mut tx,
         scope.tenant,
         branch_filter,
         previous.from,
         previous.to,
+        can_costs,
+        can_margins,
     )
     .await?;
 

@@ -46,6 +46,10 @@ pub struct ImportSummary {
     pub errors: usize,
     pub create: usize,
     pub update: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub messages: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -334,6 +338,13 @@ pub async fn analyze_csv(
     let mut row_results = Vec::new();
     let mut summary = ImportSummary::default();
 
+    let can_costs = scope.has_permission("costs:read");
+    if !can_costs && idx_cost.is_some() {
+        let msg = "Columna de costo ignorada: se requiere permiso costs:read".to_string();
+        summary.messages.push(msg.clone());
+        summary.notes.push(msg);
+    }
+
     for (row_num, row) in records[1..].iter().enumerate() {
         let line = row_num + 2; // Fila 1 es encabezado, fila 2 es primer dato
         let get_val = |opt_idx: Option<usize>| -> Option<String> {
@@ -393,7 +404,9 @@ pub async fn analyze_csv(
         }
 
         // 5. precio o costo no numérico o negativo
-        let parsed_cost = if let Some(ref c_str) = raw_cost {
+        let parsed_cost = if !can_costs {
+            None
+        } else if let Some(ref c_str) = raw_cost {
             match c_str.parse::<Decimal>() {
                 Ok(val) if val >= Decimal::ZERO => Some(val),
                 _ => {
@@ -614,6 +627,11 @@ pub async fn commit_import(
 
         let item = &rows[idx];
         let data = &item.data;
+        let row_cost = if scope.has_permission("costs:read") {
+            data.costo
+        } else {
+            None
+        };
 
         // Resolver o crear categoría si está especificada
         let category_id: Option<Uuid> = if let Some(ref cat_name) = data.categoria {
@@ -671,7 +689,7 @@ pub async fn commit_import(
                     barcode: data.codigo_barras.clone(),
                     attrs: data.atributos.clone(),
                     price: data.precio.unwrap_or_default(),
-                    cost_price: data.costo,
+                    cost_price: row_cost,
                 };
                 let variant_id =
                     crate::products::create_variant_tx(&mut tx, &scope, parent_id, var_input)
@@ -698,7 +716,7 @@ pub async fn commit_import(
                             branch_id,
                             variant_id,
                             init_q,
-                            data.costo,
+                            row_cost,
                             req.session_id,
                         )
                         .await?;
@@ -729,7 +747,7 @@ pub async fn commit_import(
                     purchase_uom_code: None,
                     purchase_factor: Decimal::ONE,
                     tax_code: data.impuesto.clone(),
-                    cost_price: data.costo,
+                    cost_price: row_cost,
                     base_price: data.precio,
                     reorder_qty: None,
                     max_qty: None,
@@ -763,7 +781,7 @@ pub async fn commit_import(
                     purchase_uom_code: None,
                     purchase_factor: Decimal::ONE,
                     tax_code: data.impuesto.clone(),
-                    cost_price: data.costo,
+                    cost_price: row_cost,
                     base_price: data.precio,
                     reorder_qty: None,
                     max_qty: None,
@@ -807,7 +825,7 @@ pub async fn commit_import(
                             branch_id,
                             product_id,
                             init_q,
-                            data.costo,
+                            row_cost,
                             req.session_id,
                         )
                         .await?;

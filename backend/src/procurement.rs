@@ -222,6 +222,7 @@ pub async fn list_suppliers(
     .bind(pattern)
     .fetch_all(&mut *tx)
     .await?;
+
     tx.commit().await?;
     Ok(rows)
 }
@@ -1022,8 +1023,8 @@ pub struct PurchaseItemDetail {
     pub purchase_factor: Decimal,
     pub qty: Decimal,
     pub qty_received: Decimal,
-    pub unit_cost: Decimal,
-    pub line_total: Decimal,
+    pub unit_cost: Option<Decimal>,
+    pub line_total: Option<Decimal>,
     pub discount_alloc: Decimal,
     pub freight_alloc: Decimal,
     pub tax_code: Option<String>,
@@ -1233,10 +1234,31 @@ pub async fn get_purchase_detail_tx(
     .fetch_all(&mut **tx)
     .await?;
 
+    let can_costs = scope.has_permission("purchases:create")
+        || scope.has_permission("purchases:approve")
+        || scope.has_permission("costs:read");
+
+    let mut purchase = purchase;
+    if !can_costs {
+        purchase.subtotal = Decimal::ZERO;
+        purchase.total_amount = Decimal::ZERO;
+        purchase.tax_amount = Decimal::ZERO;
+        purchase.discount_amount = Decimal::ZERO;
+        purchase.freight_amount = Decimal::ZERO;
+    }
+
     let items = items
         .into_iter()
         .map(|mut it| {
             it.tax_rate = catalog::tax_rate_for(it.tax_code.as_deref());
+            if !can_costs {
+                it.unit_cost = None;
+                it.landed_unit_cost = None;
+                it.line_total = None;
+                it.discount_alloc = Decimal::ZERO;
+                it.freight_alloc = Decimal::ZERO;
+                it.tax_amount = Decimal::ZERO;
+            }
             it
         })
         .collect();
@@ -2617,6 +2639,21 @@ pub async fn list_purchases(
         .bind(limit)
         .fetch_all(&mut *tx)
         .await?;
+
+    let can_costs = scope.has_permission("purchases:create")
+        || scope.has_permission("purchases:approve")
+        || scope.has_permission("costs:read");
+
+    let mut rows = rows;
+    if !can_costs {
+        for r in &mut rows {
+            r.subtotal = Decimal::ZERO;
+            r.total_amount = Decimal::ZERO;
+            r.tax_amount = Decimal::ZERO;
+            r.discount_amount = Decimal::ZERO;
+            r.freight_amount = Decimal::ZERO;
+        }
+    }
 
     tx.commit().await?;
     Ok(rows)

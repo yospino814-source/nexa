@@ -152,46 +152,56 @@ pub struct SalesByDayRow {
     pub devoluciones: Decimal,
     pub venta_neta: Decimal,
     pub ticket_promedio: Decimal,
-    pub margen: Decimal,
-    pub cost_missing_lines: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_of_sales: Option<Decimal>,
+    pub margen: Option<Decimal>,
+    pub cost_missing_lines: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SalesByDayResponse {
     pub period: DateRange,
-    pub cost_missing_lines: i64,
+    pub cost_missing_lines: Option<i64>,
     pub rows: Vec<SalesByDayRow>,
+    #[serde(skip)]
+    pub can_costs: bool,
+    #[serde(skip)]
+    pub can_margins: bool,
 }
 
 impl SalesByDayResponse {
     pub fn to_csv(&self) -> String {
+        let mut headers = vec![
+            "fecha",
+            "ventas",
+            "venta_bruta",
+            "devoluciones",
+            "venta_neta",
+            "ticket_promedio",
+        ];
+        if self.can_margins {
+            headers.push("margen");
+        }
+
         let rows: Vec<Vec<String>> = self
             .rows
             .iter()
             .map(|r| {
-                vec![
+                let mut row = vec![
                     r.fecha.to_string(),
                     r.ventas.to_string(),
                     csv::format_decimal_2(r.venta_bruta),
                     csv::format_decimal_2(r.devoluciones),
                     csv::format_decimal_2(r.venta_neta),
                     csv::format_decimal_2(r.ticket_promedio),
-                    csv::format_decimal_2(r.margen),
-                ]
+                ];
+                if self.can_margins {
+                    row.push(r.margen.map(csv::format_decimal_2).unwrap_or_default());
+                }
+                row
             })
             .collect();
-        csv::build_csv(
-            &[
-                "fecha",
-                "ventas",
-                "venta_bruta",
-                "devoluciones",
-                "venta_neta",
-                "ticket_promedio",
-                "margen",
-            ],
-            &rows,
-        )
+        csv::build_csv(&headers, &rows)
     }
 }
 
@@ -272,6 +282,9 @@ pub async fn sales_by_day_data(
 
     tx.commit().await?;
 
+    let can_costs = scope.has_permission("costs:read");
+    let can_margins = scope.has_permission("margins:read");
+
     let mut total_cost_missing = 0i64;
     let rows = raw
         .into_iter()
@@ -292,16 +305,19 @@ pub async fn sales_by_day_data(
                 devoluciones: m.refunds,
                 venta_neta: m.net_sale,
                 ticket_promedio: m.avg_ticket,
-                margen: m.gross_margin,
-                cost_missing_lines: m.cost_missing_lines,
+                cost_of_sales: if can_costs { Some(m.cost_of_sales) } else { None },
+                margen: if can_margins { Some(m.gross_margin) } else { None },
+                cost_missing_lines: if can_costs { Some(m.cost_missing_lines) } else { None },
             }
         })
         .collect();
 
     Ok(SalesByDayResponse {
         period,
-        cost_missing_lines: total_cost_missing,
+        cost_missing_lines: if can_costs { Some(total_cost_missing) } else { None },
         rows,
+        can_costs,
+        can_margins,
     })
 }
 
@@ -334,50 +350,62 @@ pub struct SalesByProductRow {
     pub categoria: String,
     pub cantidad: Decimal,
     pub venta_sin_impuesto: Decimal,
-    pub costo: Decimal,
-    pub margen: Decimal,
-    pub pct_margen: Decimal,
-    pub cost_missing_lines: i64,
+    pub costo: Option<Decimal>,
+    pub margen: Option<Decimal>,
+    pub pct_margen: Option<Decimal>,
+    pub cost_missing_lines: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SalesByProductResponse {
     pub period: DateRange,
-    pub cost_missing_lines: i64,
+    pub cost_missing_lines: Option<i64>,
     pub rows: Vec<SalesByProductRow>,
+    #[serde(skip)]
+    pub can_costs: bool,
+    #[serde(skip)]
+    pub can_margins: bool,
 }
 
 impl SalesByProductResponse {
     pub fn to_csv(&self) -> String {
+        let mut headers = vec![
+            "sku",
+            "producto",
+            "categoría",
+            "cantidad",
+            "venta_sin_impuesto",
+        ];
+        if self.can_costs {
+            headers.push("costo");
+        }
+        if self.can_margins {
+            headers.push("margen");
+            headers.push("pct_margen");
+        }
+
         let rows: Vec<Vec<String>> = self
             .rows
             .iter()
             .map(|r| {
-                vec![
+                let mut row = vec![
                     r.sku.clone().unwrap_or_default(),
                     r.producto.clone(),
                     r.categoria.clone(),
                     csv::format_qty(r.cantidad),
                     csv::format_decimal_2(r.venta_sin_impuesto),
-                    csv::format_decimal_2(r.costo),
-                    csv::format_decimal_2(r.margen),
-                    csv::format_decimal_2(r.pct_margen),
-                ]
+                ];
+                if self.can_costs {
+                    row.push(r.costo.map(csv::format_decimal_2).unwrap_or_default());
+                }
+                if self.can_margins {
+                    row.push(r.margen.map(csv::format_decimal_2).unwrap_or_default());
+                    row.push(r.pct_margen.map(csv::format_decimal_2).unwrap_or_default());
+                }
+                row
             })
             .collect();
-        csv::build_csv(
-            &[
-                "sku",
-                "producto",
-                "categoría",
-                "cantidad",
-                "venta_sin_impuesto",
-                "costo",
-                "margen",
-                "pct_margen",
-            ],
-            &rows,
-        )
+        csv::build_csv(&headers, &rows)
     }
 }
 
@@ -434,6 +462,9 @@ pub async fn sales_by_product_data(
 
     tx.commit().await?;
 
+    let can_costs = scope.has_permission("costs:read");
+    let can_margins = scope.has_permission("margins:read");
+
     let mut total_cost_missing = 0i64;
     let rows = raw
         .into_iter()
@@ -450,18 +481,20 @@ pub async fn sales_by_product_data(
                 categoria: r.categoria,
                 cantidad: r.cantidad,
                 venta_sin_impuesto: venta,
-                costo,
-                margen,
-                pct_margen,
-                cost_missing_lines: r.cost_missing_lines,
+                costo: if can_costs { Some(costo) } else { None },
+                margen: if can_margins { Some(margen) } else { None },
+                pct_margen: if can_margins { Some(pct_margen) } else { None },
+                cost_missing_lines: if can_costs { Some(r.cost_missing_lines) } else { None },
             }
         })
         .collect();
 
     Ok(SalesByProductResponse {
         period,
-        cost_missing_lines: total_cost_missing,
+        cost_missing_lines: if can_costs { Some(total_cost_missing) } else { None },
         rows,
+        can_costs,
+        can_margins,
     })
 }
 
@@ -491,37 +524,46 @@ pub struct SalesByCategoryRow {
     pub categoria: String,
     pub cantidad: Decimal,
     pub venta_sin_impuesto: Decimal,
-    pub costo: Decimal,
-    pub margen: Decimal,
-    pub pct_margen: Decimal,
-    pub cost_missing_lines: i64,
+    pub costo: Option<Decimal>,
+    pub margen: Option<Decimal>,
+    pub pct_margen: Option<Decimal>,
+    pub cost_missing_lines: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SalesByCategoryResponse {
     pub period: DateRange,
-    pub cost_missing_lines: i64,
+    pub cost_missing_lines: Option<i64>,
     pub rows: Vec<SalesByCategoryRow>,
+    #[serde(skip)]
+    pub can_costs: bool,
+    #[serde(skip)]
+    pub can_margins: bool,
 }
 
 impl SalesByCategoryResponse {
     pub fn to_csv(&self) -> String {
+        let mut headers = vec!["categoría", "cantidad", "venta_sin_impuesto"];
+        if self.can_margins {
+            headers.push("margen");
+        }
+
         let rows: Vec<Vec<String>> = self
             .rows
             .iter()
             .map(|r| {
-                vec![
+                let mut row = vec![
                     r.categoria.clone(),
                     csv::format_qty(r.cantidad),
                     csv::format_decimal_2(r.venta_sin_impuesto),
-                    csv::format_decimal_2(r.margen),
-                ]
+                ];
+                if self.can_margins {
+                    row.push(r.margen.map(csv::format_decimal_2).unwrap_or_default());
+                }
+                row
             })
             .collect();
-        csv::build_csv(
-            &["categoría", "cantidad", "venta_sin_impuesto", "margen"],
-            &rows,
-        )
+        csv::build_csv(&headers, &rows)
     }
 }
 
@@ -571,6 +613,9 @@ pub async fn sales_by_category_data(
 
     tx.commit().await?;
 
+    let can_costs = scope.has_permission("costs:read");
+    let can_margins = scope.has_permission("margins:read");
+
     let mut total_cost_missing = 0i64;
     let rows = raw
         .into_iter()
@@ -584,18 +629,20 @@ pub async fn sales_by_category_data(
                 categoria: r.categoria,
                 cantidad: r.cantidad,
                 venta_sin_impuesto: venta,
-                costo,
-                margen,
-                pct_margen,
-                cost_missing_lines: r.cost_missing_lines,
+                costo: if can_costs { Some(costo) } else { None },
+                margen: if can_margins { Some(margen) } else { None },
+                pct_margen: if can_margins { Some(pct_margen) } else { None },
+                cost_missing_lines: if can_costs { Some(r.cost_missing_lines) } else { None },
             }
         })
         .collect();
 
     Ok(SalesByCategoryResponse {
         period,
-        cost_missing_lines: total_cost_missing,
+        cost_missing_lines: if can_costs { Some(total_cost_missing) } else { None },
         rows,
+        can_costs,
+        can_margins,
     })
 }
 
@@ -627,32 +674,58 @@ pub struct SalesByCashierRow {
     pub ventas: i64,
     pub venta_bruta: Decimal,
     pub ticket_promedio: Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub costo: Option<Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub margen: Option<Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pct_margen: Option<Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_missing_lines: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SalesByCashierResponse {
     pub period: DateRange,
     pub rows: Vec<SalesByCashierRow>,
+    #[serde(skip)]
+    pub can_costs: bool,
+    #[serde(skip)]
+    pub can_margins: bool,
 }
 
 impl SalesByCashierResponse {
     pub fn to_csv(&self) -> String {
+        let mut headers = vec!["cajero", "ventas", "venta_bruta", "ticket_promedio"];
+        if self.can_costs {
+            headers.push("costo");
+        }
+        if self.can_margins {
+            headers.push("margen");
+            headers.push("pct_margen");
+        }
+
         let rows: Vec<Vec<String>> = self
             .rows
             .iter()
             .map(|r| {
-                vec![
+                let mut row = vec![
                     r.cajero.clone(),
                     r.ventas.to_string(),
                     csv::format_decimal_2(r.venta_bruta),
                     csv::format_decimal_2(r.ticket_promedio),
-                ]
+                ];
+                if self.can_costs {
+                    row.push(r.costo.map(csv::format_decimal_2).unwrap_or_default());
+                }
+                if self.can_margins {
+                    row.push(r.margen.map(csv::format_decimal_2).unwrap_or_default());
+                    row.push(r.pct_margen.map(csv::format_decimal_2).unwrap_or_default());
+                }
+                row
             })
             .collect();
-        csv::build_csv(
-            &["cajero", "ventas", "venta_bruta", "ticket_promedio"],
-            &rows,
-        )
+        csv::build_csv(&headers, &rows)
     }
 }
 
@@ -666,19 +739,26 @@ pub async fn sales_by_cashier_data(
     let branch_filter = q.branch_id.or(scope.branch);
     let period = resolve_range_tx(&mut tx, scope.tenant, branch_filter, q.from, q.to).await?;
 
+    let can_costs = scope.has_permission("costs:read");
+    let can_margins = scope.has_permission("margins:read");
+
     #[derive(sqlx::FromRow)]
     struct CashierAgg {
         cashier_id: Option<Uuid>,
         cajero: String,
         ventas: i64,
         venta_bruta: Decimal,
+        costo: Decimal,
+        cost_missing_lines: i64,
     }
 
     let raw = sqlx::query_as::<_, CashierAgg>(
         "select fp.created_by as cashier_id,
                 coalesce(u.full_name, u.email, 'Sin cajero') as cajero,
                 count(*)::bigint as ventas,
-                coalesce(sum(v.gross_sale), 0) as venta_bruta
+                coalesce(sum(v.gross_sale), 0) as venta_bruta,
+                coalesce(sum(coalesce(oi_agg.costo, 0)), 0) as costo,
+                coalesce(sum(coalesce(oi_agg.cost_missing_lines, 0)), 0)::bigint as cost_missing_lines
            from public.v_sales v
            left join lateral (
                select p.created_by
@@ -687,6 +767,12 @@ pub async fn sales_by_cashier_data(
                 order by p.created_at asc, p.id asc
                 limit 1
            ) fp on true
+           left join lateral (
+               select sum(coalesce(oi.cost_total, 0)) as costo,
+                      count(*) filter (where oi.cost_missing)::bigint as cost_missing_lines
+                 from public.order_items oi
+                where oi.order_id = v.id
+           ) oi_agg on true
            left join public.users u on u.id = fp.created_by
           where v.tenant_id = $1
             and ($2::uuid is null or v.branch_id = $2)
@@ -708,17 +794,29 @@ pub async fn sales_by_cashier_data(
         .map(|r| {
             let venta_bruta = money(r.venta_bruta);
             let ticket_promedio = metrics::avg_ticket(venta_bruta, r.ventas);
+            let costo = money(r.costo);
+            let margen = metrics::gross_margin(venta_bruta, costo);
+            let pct_margen = metrics::margin_pct(margen, venta_bruta);
             SalesByCashierRow {
                 cashier_id: r.cashier_id,
                 cajero: r.cajero,
                 ventas: r.ventas,
                 venta_bruta,
                 ticket_promedio,
+                costo: if can_costs { Some(costo) } else { None },
+                margen: if can_margins { Some(margen) } else { None },
+                pct_margen: if can_margins { Some(pct_margen) } else { None },
+                cost_missing_lines: if can_costs { Some(r.cost_missing_lines) } else { None },
             }
         })
         .collect();
 
-    Ok(SalesByCashierResponse { period, rows })
+    Ok(SalesByCashierResponse {
+        period,
+        rows,
+        can_costs,
+        can_margins,
+    })
 }
 
 pub async fn sales_by_cashier(
@@ -933,42 +1031,44 @@ pub struct InventoryValuationRow {
     pub producto: String,
     pub ubicacion: String,
     pub existencias: Decimal,
-    pub costo_promedio: Decimal,
-    pub valor: Decimal,
+    pub costo_promedio: Option<Decimal>,
+    pub valor: Option<Decimal>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InventoryValuationResponse {
     pub period: DateRange,
-    pub total_valor: Decimal,
+    pub total_valor: Option<Decimal>,
     pub rows: Vec<InventoryValuationRow>,
+    #[serde(skip)]
+    pub can_costs: bool,
 }
 
 impl InventoryValuationResponse {
     pub fn to_csv(&self) -> String {
+        let mut headers = vec!["producto", "ubicación", "existencias"];
+        if self.can_costs {
+            headers.push("costo_promedio");
+            headers.push("valor");
+        }
+
         let rows: Vec<Vec<String>> = self
             .rows
             .iter()
             .map(|r| {
-                vec![
+                let mut row = vec![
                     r.producto.clone(),
                     r.ubicacion.clone(),
                     csv::format_qty(r.existencias),
-                    csv::format_decimal_2(r.costo_promedio),
-                    csv::format_decimal_2(r.valor),
-                ]
+                ];
+                if self.can_costs {
+                    row.push(r.costo_promedio.map(csv::format_decimal_2).unwrap_or_default());
+                    row.push(r.valor.map(csv::format_decimal_2).unwrap_or_default());
+                }
+                row
             })
             .collect();
-        csv::build_csv(
-            &[
-                "producto",
-                "ubicación",
-                "existencias",
-                "costo_promedio",
-                "valor",
-            ],
-            &rows,
-        )
+        csv::build_csv(&headers, &rows)
     }
 }
 
@@ -981,6 +1081,8 @@ pub async fn inventory_valuation_data(
     let (scope, mut tx) = begin_report_tx(pool, claims, q.branch_id).await?;
     let branch_filter = q.branch_id.or(scope.branch);
     let period = resolve_range_tx(&mut tx, scope.tenant, branch_filter, q.from, q.to).await?;
+
+    let can_costs = scope.has_permission("costs:read");
 
     #[derive(sqlx::FromRow)]
     struct ValuationAgg {
@@ -1030,16 +1132,17 @@ pub async fn inventory_valuation_data(
                 producto: r.producto,
                 ubicacion: r.ubicacion,
                 existencias: r.existencias,
-                costo_promedio: money(r.costo_promedio),
-                valor,
+                costo_promedio: if can_costs { Some(money(r.costo_promedio)) } else { None },
+                valor: if can_costs { Some(valor) } else { None },
             }
         })
         .collect();
 
     Ok(InventoryValuationResponse {
         period,
-        total_valor,
+        total_valor: if can_costs { Some(total_valor) } else { None },
         rows,
+        can_costs,
     })
 }
 
@@ -1438,7 +1541,7 @@ mod tests {
         };
         let resp = SalesByProductResponse {
             period,
-            cost_missing_lines: 0,
+            cost_missing_lines: Some(0),
             rows: vec![SalesByProductRow {
                 product_id: None,
                 sku: Some("LIC-001".into()),
@@ -1446,11 +1549,13 @@ mod tests {
                 categoria: "Licores".into(),
                 cantidad: d("3.0000"),
                 venta_sin_impuesto: d("114000"),
-                costo: d("72000"),
-                margen: d("42000"),
-                pct_margen: d("36.84"),
-                cost_missing_lines: 0,
+                costo: Some(d("72000")),
+                margen: Some(d("42000")),
+                pct_margen: Some(d("36.84")),
+                cost_missing_lines: Some(0),
             }],
+            can_costs: true,
+            can_margins: true,
         };
         let body = resp.to_csv();
         assert!(body.starts_with('\u{FEFF}'));
@@ -1460,5 +1565,37 @@ mod tests {
         assert!(body.contains(
             "LIC-001;Aguardiente Antioqueño;Licores;3;114000,00;72000,00;42000,00;36,84"
         ));
+    }
+
+    #[test]
+    fn sales_by_product_csv_omits_costs_and_margins_when_unauthorized() {
+        let period = DateRange {
+            from: NaiveDate::from_ymd_opt(2026, 11, 1).unwrap(),
+            to: NaiveDate::from_ymd_opt(2026, 11, 10).unwrap(),
+        };
+        let resp = SalesByProductResponse {
+            period,
+            cost_missing_lines: None,
+            rows: vec![SalesByProductRow {
+                product_id: None,
+                sku: Some("LIC-001".into()),
+                producto: "Aguardiente Antioqueño".into(),
+                categoria: "Licores".into(),
+                cantidad: d("3.0000"),
+                venta_sin_impuesto: d("114000"),
+                costo: None,
+                margen: None,
+                pct_margen: None,
+                cost_missing_lines: None,
+            }],
+            can_costs: false,
+            can_margins: false,
+        };
+        let body = resp.to_csv();
+        assert!(body.starts_with('\u{FEFF}'));
+        assert!(body.contains("sku;producto;categoría;cantidad;venta_sin_impuesto\r\n"));
+        assert!(!body.contains("costo"));
+        assert!(!body.contains("margen"));
+        assert!(body.contains("LIC-001;Aguardiente Antioqueño;Licores;3;114000,00\r\n"));
     }
 }

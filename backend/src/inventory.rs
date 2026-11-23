@@ -78,8 +78,8 @@ pub struct InventoryAdjustment {
     pub qty_delta: Decimal,
     pub reason_code: String,
     pub notes: Option<String>,
-    pub unit_cost: Decimal,
-    pub value: Decimal,
+    pub unit_cost: Option<Decimal>,
+    pub value: Option<Decimal>,
     pub status: String,
     pub requested_by: Uuid,
     pub requester_name: Option<String>,
@@ -1036,6 +1036,12 @@ pub async fn get_adjustment_tx(
     .await?
     .ok_or(ApiError::Domain(DomainError::NotFound))?;
 
+    let mut row = row;
+    if !scope.has_permission("costs:read") {
+        row.unit_cost = None;
+        row.value = None;
+    }
+
     Ok(row)
 }
 
@@ -1092,6 +1098,13 @@ pub async fn list_adjustments(
     .await?;
 
     tx.commit().await?;
+    let mut rows = rows;
+    if !scope.has_permission("costs:read") {
+        for r in &mut rows {
+            r.unit_cost = None;
+            r.value = None;
+        }
+    }
     Ok(rows)
 }
 
@@ -1291,8 +1304,11 @@ pub async fn create_adjustment_tx(
 
     let avg_cost = stock_avg_cost.unwrap_or_else(|| cost_price.unwrap_or(Decimal::ZERO));
 
+    let can_costs = scope.has_permission("costs:read");
+    let req_unit_cost = if can_costs { req.unit_cost } else { None };
+
     let eff_cost = if req.qty_delta > Decimal::ZERO {
-        req.unit_cost.unwrap_or(avg_cost)
+        req_unit_cost.unwrap_or(avg_cost)
     } else {
         avg_cost
     };
@@ -2433,6 +2449,13 @@ pub async fn stock_levels(
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
+
+    let mut rows = rows;
+    if !scope.has_permission("costs:read") {
+        for r in &mut rows {
+            r.cost_price = None;
+        }
+    }
     Ok(rows)
 }
 
