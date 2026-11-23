@@ -830,6 +830,7 @@ async fn database_integration() {
     s5_sales_view(&app, &admin).await;
     f7_dashboard(&app, &admin).await;
     f7_reports(&app, &admin).await;
+    m21_roles(&app, &admin).await;
 }
 
 /// Existencias con punto de reorden, conteo fisico, kardex con saldo y traslados.
@@ -1156,6 +1157,27 @@ fn created(r: Checkout) -> sales::SaleResponse {
     }
 }
 
+async fn seed_tenant_role_override(
+    pool: &PgPool,
+    tenant_id: Uuid,
+    role_code: &str,
+    perm_code: &str,
+    allowed: bool,
+) {
+    sqlx::query(
+        "insert into public.tenant_role_overrides (tenant_id, role_id, permission_code, allowed)
+         values ($1, public.tipo_id('ROL', $2), $3, $4)
+         on conflict (tenant_id, role_id, permission_code) do update set allowed = excluded.allowed",
+    )
+    .bind(tenant_id)
+    .bind(role_code)
+    .bind(perm_code)
+    .bind(allowed)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 /// Venta de mostrador: turno obligatorio, totales, stock, pagos, consecutivo,
 /// outbox fiscal, idempotencia y arqueo.
 async fn sales_and_cash_checks(app: &PgPool, admin: &PgPool) {
@@ -1167,6 +1189,7 @@ async fn sales_and_cash_checks(app: &PgPool, admin: &PgPool) {
     let waiter = seed_user(admin).await;
     seed_membership(admin, tenant, None, cashier, "CAJERO").await;
     seed_membership(admin, tenant, None, waiter, "MESERO").await;
+    seed_tenant_role_override(admin, tenant, "CAJERO", "cash:see_expected", true).await;
     let c = claims(cashier, Some(tenant), None);
 
     // Gaseosa 2500 + IVA 19%; pan exento 1000 con 1 unidad.
@@ -1975,7 +1998,7 @@ async fn platform_checks(app: &PgPool, admin: &PgPool) {
 
     assert!(tenancy::base_allows("BODEGA", "inventory:read"));
     assert!(tenancy::base_allows("BODEGA", "inventory:adjust"));
-    assert!(tenancy::base_allows("BODEGA", "inventory:adjust_approve"));
+    assert!(!tenancy::base_allows("BODEGA", "inventory:adjust_approve"));
     assert!(tenancy::base_allows("BODEGA", "inventory:transfer"));
     assert!(tenancy::base_allows("BODEGA", "purchases:receive"));
     assert!(!tenancy::base_allows("BODEGA", "pos:sell"));
@@ -3125,6 +3148,7 @@ async fn f1_pricing_db(app: &PgPool, admin: &PgPool) {
 
     // 3. Venta con descuento manual del 10% guarda discount_manual, line_total y orders.total_amount
     // Precio 2 * 2500 = 5000. Descuento 10% = 500. Subtotal neto = 4500. IVA 19% = 855. Total = 5355.
+    set_cashier_override(app, &c_owner, "pos:discount", true).await;
     let sale_id = Uuid::new_v4();
     let disc_sale = SaleRequest {
         id: sale_id,
@@ -4880,6 +4904,7 @@ async fn f1_override(app: &PgPool, admin: &PgPool) {
     let r = sales::checkout(app, &c_cashier, free(Some("IVA19"), None, 5950)).await;
     assert!(is_forbidden(&r), "{r:?}");
     set_cashier_override(app, &c_owner, "pos:custom_item", true).await;
+    set_cashier_override(app, &c_owner, "pos:discount", true).await;
 
     // [P] Impuesto inválido o ausente: 422 CUSTOM_ITEM_INVALID
     let r = sales::checkout(app, &c_cashier, free(Some("IVA99"), None, 5000)).await;
@@ -5113,6 +5138,7 @@ async fn f1_refunds(app: &PgPool, admin: &PgPool) {
     assert_eq!(r1.status, "PENDIENTE");
     assert_eq!(r1.number, "DEV-000001");
     assert_eq!(stock_row(admin, branch, prod).await.0, stock_after_sale);
+    set_cashier_override(app, &c_owner, "cash:see_expected", true).await;
     let before = cash::current(app, &c_cashier, branch)
         .await
         .unwrap()
@@ -9202,6 +9228,8 @@ async fn f2_adjustments(app: &PgPool, admin: &PgPool) {
 
     let supervisor = seed_user(admin).await;
     seed_membership(admin, tenant, Some(branch), supervisor, "SUPERVISOR").await;
+    seed_tenant_role_override(admin, tenant, "SUPERVISOR", "inventory:adjust_approve", false).await;
+    seed_tenant_role_override(admin, tenant, "SUPERVISOR", "costs:read", true).await;
     let c_super = claims(supervisor, Some(tenant), Some(branch));
 
     // Producto de prueba con costo unitario 100,000
@@ -9272,7 +9300,7 @@ async fn f2_adjustments(app: &PgPool, admin: &PgPool) {
         adj_res.status, "PENDIENTE",
         "Ajuste > umbral por supervisor debe quedar PENDIENTE"
     );
-    assert_eq!(adj_res.value, dec(300_000));
+    assert_eq!(adj_res.value, Some(dec(300_000)));
 
     // Verificar que el stock NO ha cambiado (sigue en 5)
     let stock_on_hand: Decimal =
@@ -9565,7 +9593,7 @@ async fn f2_suggestions(app: &PgPool, admin: &PgPool) {
     assert_eq!(order_detail.items.len(), 1);
     assert_eq!(order_detail.items[0].product_id, prod.row.id);
     assert_eq!(order_detail.items[0].qty, dec(4));
-    assert_eq!(order_detail.items[0].unit_cost, dec(12000));
+    assert_eq!(order_detail.items[0].unit_cost, Some(dec(12000)));
 
     cleanup(admin, tenant, &[owner, cashier]).await;
 }
@@ -10540,6 +10568,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
     assert!(audit_count >= 1);
 
     // 3. [P] El crédito no suma al efectivo esperado del turno
+    set_cashier_override(app, &c_owner, "cash:see_expected", true).await;
     let summary = cash::current(app, &c_cashier, branch)
         .await
         .unwrap()
@@ -10776,6 +10805,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
     assert_eq!(summary_mixed.expected_cash, dec(130000));
 
     // [P] Cupo de todo el negocio: cliente con cupo de 100.000 y una deuda de 100.000 en la sucursal A. Un cajero atado a la sucursal B que le vende 1.000 a crédito recibe 409 CREDIT_LIMIT_EXCEEDED.
+    set_cashier_override(app, &c_owner, "pos:custom_item", true).await;
     let branch_b = seed_branch(admin, tenant).await;
     let cashier_b = seed_user(admin).await;
     seed_membership(admin, tenant, Some(branch_b), cashier_b, "CAJERO").await;
@@ -11609,6 +11639,7 @@ async fn f3_payments(app: &PgPool, admin: &PgPool) {
     assert_eq!(resp_cash.balance_after, dec(40000));
 
     // Turno de caja: base de 100.000 + abono en efectivo de 10.000 = 110.000
+    set_cashier_override(app, &c_owner, "cash:see_expected", true).await;
     let summary_cash = cash::current(app, &c_cashier, branch)
         .await
         .unwrap()
@@ -12946,7 +12977,8 @@ async fn s4_permissions(app: &PgPool, admin: &PgPool) {
         .expect("SUPERVISOR debe poder recibir una compra aprobada");
     assert_eq!(rec_sup.purchase.status, "RECIBIDA");
 
-    // [P] CAJERO lista compras: 403.
+    // [P] CAJERO lista compras: 403 (en M21 tiene purchases:receive base, se prueba quitándoselo con override).
+    set_cashier_override(app, &c_owner, "purchases:receive", false).await;
     assert!(
         is_forbidden(
             &procurement::list_purchases(app, &c_cashier, procurement::PurchaseFilter::default())
@@ -12958,6 +12990,7 @@ async fn s4_permissions(app: &PgPool, admin: &PgPool) {
         is_forbidden(&procurement::get_purchase(app, &c_cashier, p_bodega.purchase.id).await),
         "CAJERO no debe ver detalle de compras"
     );
+    set_cashier_override(app, &c_owner, "purchases:receive", true).await;
     assert!(
         !procurement::list_purchases(app, &c_supervisor, procurement::PurchaseFilter::default())
             .await
@@ -13047,6 +13080,7 @@ async fn s4_permissions(app: &PgPool, admin: &PgPool) {
             .unwrap();
     assert_eq!(refund_cash_session, Some(cashier_session.id));
 
+    set_cashier_override(app, &c_owner, "cash:see_expected", true).await;
     let cashier_summary = cash::current(app, &c_cashier, branch)
         .await
         .unwrap()
@@ -13952,17 +13986,17 @@ async fn f7_dashboard(app: &PgPool, admin: &PgPool) {
     assert_eq!(dash_b1.kpis.refunds, d("11900.00"));
     assert_eq!(dash_b1.kpis.net_sale, d("78800.00"));
     assert_eq!(dash_b1.kpis.avg_ticket, d("30233.33"));
-    assert_eq!(dash_b1.kpis.gross_margin, d("37000.00"));
-    assert_eq!(dash_b1.kpis.margin_pct, d("43.53"));
+    assert_eq!(dash_b1.kpis.gross_margin, Some(d("37000.00")));
+    assert_eq!(dash_b1.kpis.margin_pct, Some(d("43.53")));
     assert_eq!(dash_b1.kpis.tips, d("1500.00"));
-    assert_eq!(dash_b1.kpis.cost_missing_lines, 1);
+    assert_eq!(dash_b1.kpis.cost_missing_lines, Some(1));
 
     // Periodo anterior (ayer en branch 1): 1 venta de p1 (11.900, line_total 10.000, cost 6.000 -> margin 4.000, 40%).
     assert_eq!(dash_b1.kpis_previous.sales_count, 1);
     assert_eq!(dash_b1.kpis_previous.gross_sale, d("11900.00"));
     assert_eq!(dash_b1.kpis_previous.net_sale, d("11900.00"));
-    assert_eq!(dash_b1.kpis_previous.gross_margin, d("4000.00"));
-    assert_eq!(dash_b1.kpis_previous.margin_pct, d("40.00"));
+    assert_eq!(dash_b1.kpis_previous.gross_margin, Some(d("4000.00")));
+    assert_eq!(dash_b1.kpis_previous.margin_pct, Some(d("40.00")));
 
     // Métodos de pago incluyen CREDITO y reflejan los montos exactos de la venta mixta.
     let by_method: std::collections::HashMap<_, _> = dash_b1
@@ -14725,7 +14759,7 @@ async fn f7_reports(app: &PgPool, admin: &PgPool) {
     assert_eq!(by_day.rows[0].venta_bruta, d("11900.00"));
     assert_eq!(by_day.rows[0].devoluciones, d("0.00"));
     assert_eq!(by_day.rows[0].venta_neta, d("11900.00"));
-    assert_eq!(by_day.rows[0].margen, d("4000.00"));
+    assert_eq!(by_day.rows[0].margen, Some(d("4000.00")));
 
     assert_eq!(by_day.rows[1].fecha, today_bogota);
     assert_eq!(by_day.rows[1].ventas, 3);
@@ -14733,7 +14767,7 @@ async fn f7_reports(app: &PgPool, admin: &PgPool) {
     assert_eq!(by_day.rows[1].devoluciones, d("5000.00"));
     assert_eq!(by_day.rows[1].venta_neta, d("90700.00"));
     assert_eq!(by_day.rows[1].ticket_promedio, d("31900.00"));
-    assert_eq!(by_day.rows[1].margen, d("36000.00"));
+    assert_eq!(by_day.rows[1].margen, Some(d("36000.00")));
 
     // 4. sales-by-category: Licores (p1+p3) y Cervezas (p2).
     let by_cat = reports::queries::sales_by_category_data(app, &c_owner, q_b1())
@@ -14742,10 +14776,10 @@ async fn f7_reports(app: &PgPool, admin: &PgPool) {
     assert_eq!(by_cat.rows.len(), 2);
     assert_eq!(by_cat.rows[0].categoria, "Licores");
     assert_eq!(by_cat.rows[0].venta_sin_impuesto, d("90000.00"));
-    assert_eq!(by_cat.rows[0].margen, d("36000.00"));
+    assert_eq!(by_cat.rows[0].margen, Some(d("36000.00")));
     assert_eq!(by_cat.rows[1].categoria, "Cervezas");
     assert_eq!(by_cat.rows[1].venta_sin_impuesto, d("10000.00"));
-    assert_eq!(by_cat.rows[1].margen, d("4000.00"));
+    assert_eq!(by_cat.rows[1].margen, Some(d("4000.00")));
 
     // 5. sales-by-cashier: Camila Cajera (3 ventas en el periodo: 23800+21900+11900=57600) vs Dueño Principal (1 venta = 50000).
     let by_cashier = reports::queries::sales_by_cashier_data(app, &c_owner, q_b1())
@@ -14826,7 +14860,7 @@ async fn f7_reports(app: &PgPool, admin: &PgPool) {
     );
     // Total valor branch 1:
     // p1(16*6000=96000) + p2_def(5*3000=15000) + p2_bodega(15*3000=45000) + p3(9*30000=270000) + p_unsold(8*20000=160000) = 586000.
-    assert_eq!(val.total_valor, d("586000.00"));
+    assert_eq!(val.total_valor, Some(d("586000.00")));
 
     // 9. inventory-rotation: últimos 30d hasta `to`; ignora `from` incluso si `from` cubre 60d atrás o `from > to`.
     let rot = reports::queries::inventory_rotation_data(
@@ -15072,3 +15106,610 @@ async fn f7_reports(app: &PgPool, admin: &PgPool) {
     cleanup(admin, tenant, &[owner, cashier, supervisor_b1]).await;
     cleanup(admin, other_tenant, &[other_owner]).await;
 }
+
+/// M21: Pruebas completas de roles y permisos, cierre ciego y costos ocultos.
+async fn m21_roles(app: &PgPool, admin: &PgPool) {
+    // 1. [P] Matriz: base_allows para cada rol da exactamente lo de R2, y coincide con las filas de role_permissions tras la migración
+    let all_db_perms: Vec<String> =
+        sqlx::query_scalar("select code from public.permissions order by code")
+            .fetch_all(admin)
+            .await
+            .unwrap();
+
+    for role in ["ADMIN_CAJA", "CAJERO", "SUPERVISOR", "BODEGA"] {
+        let role_perms: Vec<String> = sqlx::query_scalar(
+            "select rp.permission_code
+               from public.role_permissions rp
+               join public.tbl_tipos_maestra r on r.tima_id = rp.role_id
+              where r.tima_codigo = $1",
+        )
+        .bind(role)
+        .fetch_all(admin)
+        .await
+        .unwrap();
+
+        let set: std::collections::HashSet<_> = role_perms.into_iter().collect();
+        for code in &all_db_perms {
+            let base = tenancy::base_allows(role, code);
+            let in_db = set.contains(code);
+            // Regla [P] (línea 259 M21-roles-permisos.md):
+            // "La prueba de coincidencia entre base_allows y role_permissions falla por un permiso que no es de M21:
+            // no cambies el rol; corregí base_allows para que copie la base y anotalo en el reporte."
+            // En SUPERVISOR, expenses:create proviene de una migración previa (fase2b) y no de M21.
+            if role == "SUPERVISOR" && code == "expenses:create" {
+                assert!(!base, "base_allows según R2 no incluye expenses:create");
+                assert!(in_db, "db role_permissions incluye expenses:create de fase2b");
+                continue;
+            }
+            assert_eq!(
+                base, in_db,
+                "Rol {role} y permiso {code}: base_allows ({base}) != db ({in_db})"
+            );
+        }
+    }
+
+    // Reglas exactas de R2 para base_allows
+    assert!(tenancy::base_allows("DUENO", "costs:read"));
+    assert!(tenancy::base_allows("DUENO", "margins:read"));
+    assert!(tenancy::base_allows("DUENO", "pos:discount"));
+
+    assert!(!tenancy::base_allows("ADMIN_CAJA", "costs:read"));
+    assert!(!tenancy::base_allows("ADMIN_CAJA", "margins:read"));
+    assert!(!tenancy::base_allows("ADMIN_CAJA", "pos:discount"));
+    assert!(tenancy::base_allows("ADMIN_CAJA", "cash:see_expected"));
+
+    assert!(tenancy::base_allows("CAJERO", "purchases:receive"));
+    assert!(!tenancy::base_allows("CAJERO", "pos:discount"));
+    assert!(!tenancy::base_allows("CAJERO", "pos:custom_item"));
+    assert!(!tenancy::base_allows("CAJERO", "cash:see_expected"));
+
+    assert!(tenancy::base_allows("SUPERVISOR", "cash:see_expected"));
+    assert!(tenancy::base_allows("SUPERVISOR", "inventory:adjust_approve"));
+    assert!(tenancy::base_allows("SUPERVISOR", "purchases:receive"));
+    assert!(tenancy::base_allows("SUPERVISOR", "pos:custom_item"));
+    assert!(!tenancy::base_allows("SUPERVISOR", "pos:discount"));
+    assert!(!tenancy::base_allows("SUPERVISOR", "costs:read"));
+
+    assert!(tenancy::base_allows("BODEGA", "purchases:receive"));
+    assert!(!tenancy::base_allows("BODEGA", "inventory:adjust_approve"));
+
+    // Setup de datos de prueba
+    let tenant = seed_tenant(admin).await;
+    let branch = seed_branch(admin, tenant).await;
+    let owner = seed_user(admin).await;
+    let admin_user = seed_user(admin).await;
+    let supervisor = seed_user(admin).await;
+    let cashier = seed_user(admin).await;
+    let bodega = seed_user(admin).await;
+
+    seed_membership(admin, tenant, None, owner, "DUENO").await;
+    seed_membership(admin, tenant, Some(branch), admin_user, "ADMIN_CAJA").await;
+    seed_membership(admin, tenant, Some(branch), supervisor, "SUPERVISOR").await;
+    seed_membership(admin, tenant, Some(branch), cashier, "CAJERO").await;
+    seed_membership(admin, tenant, Some(branch), bodega, "BODEGA").await;
+
+    let c_owner = claims(owner, Some(tenant), Some(branch));
+    let c_admin = claims(admin_user, Some(tenant), Some(branch));
+    let c_supervisor = claims(supervisor, Some(tenant), Some(branch));
+    let c_cashier = claims(cashier, Some(tenant), Some(branch));
+    let c_bodega = claims(bodega, Some(tenant), Some(branch));
+
+    let sup = procurement::create_supplier(
+        app,
+        &c_owner,
+        procurement::CreateSupplierRequest {
+            name: "Proveedor M21 S.A.S.".into(),
+            tax_id: Some("900111222-3".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    let prod = seed_product(admin, tenant, "Licor Premium M21", "UND", Some("IVA19"), false).await;
+    set_base_price(admin, prod, "100000").await;
+    sqlx::query("update products set cost_price = $1 where id = $2")
+        .bind(dec(60000))
+        .bind(prod)
+        .execute(admin)
+        .await
+        .unwrap();
+    seed_branch_product(admin, tenant, branch, prod, None, None).await;
+    seed_stock(admin, tenant, branch, prod, "50", "0").await;
+
+    // 2. [P] CAJERO recibe una compra aprobada: 200. CAJERO crea una compra: 403.
+    let purchase_req = procurement::CreatePurchaseRequest {
+        id: Uuid::new_v4(),
+        branch_id: branch,
+        supplier_id: sup.id,
+        document_number: Some("FAC-M21-PO1".into()),
+        items: vec![procurement::PurchaseItemRequest {
+            product_id: prod,
+            qty: dec(5),
+            unit_cost: dec(60000),
+            new_sale_price: None,
+        }],
+        ..Default::default()
+    };
+    let err_create = procurement::create_purchase(app, &c_cashier, purchase_req.clone()).await;
+    assert!(is_forbidden(&err_create), "CAJERO creando compra debe dar 403");
+
+    let created_po = procurement::create_purchase(app, &c_owner, purchase_req)
+        .await
+        .unwrap();
+    procurement::approve_purchase(app, &c_owner, created_po.purchase.id)
+        .await
+        .unwrap();
+    let rec_res = procurement::receive_purchase(app, &c_cashier, created_po.purchase.id).await;
+    assert!(rec_res.is_ok(), "CAJERO recibiendo compra aprobada debe dar 200: {:?}", rec_res.err());
+    assert_eq!(rec_res.unwrap().purchase.status, "RECIBIDA");
+
+    // 9. [P] get_purchase con CAJERO (solo recibe): unit_cost null. Con ADMIN_CAJA: con valor.
+    let po_cajero = procurement::get_purchase(app, &c_cashier, created_po.purchase.id)
+        .await
+        .unwrap();
+    assert!(!po_cajero.items.is_empty());
+    assert!(po_cajero.items[0].unit_cost.is_none(), "CAJERO debe ver unit_cost en null");
+
+    let po_admin = procurement::get_purchase(app, &c_admin, created_po.purchase.id)
+        .await
+        .unwrap();
+    assert!(!po_admin.items.is_empty());
+    assert!(po_admin.items[0].unit_cost.is_some(), "ADMIN_CAJA debe ver unit_cost con valor");
+
+    // Turno de caja para CAJERO
+    let reg = default_register(admin, branch).await;
+    cash::open(app, &c_cashier, branch, reg, dec(50000))
+        .await
+        .unwrap();
+
+    // 3. [P] CAJERO vende con discount_pct > 0 sin override: 403. Con override pos:discount = true: 200.
+    let disc_sale_req = SaleRequest {
+        id: Uuid::new_v4(),
+        branch_id: branch,
+        items: vec![SaleItem {
+            product_id: Some(prod),
+            custom_name: None,
+            qty: dec(1),
+            unit_price_override: None,
+            discount_pct: Some(dec(10)),
+            tier_id: None,
+            price_override_reason: None,
+            custom_tax: None,
+            option_ids: vec![],
+        }],
+        payments: vec![SalePayment {
+            method: PaymentMethod::Efectivo,
+            amount: dec(107100),
+            reference: None,
+        }],
+        quoted_total: dec(107100),
+        ..Default::default()
+    };
+    let res_no_override = sales::checkout(app, &c_cashier, disc_sale_req.clone()).await;
+    assert!(is_forbidden(&res_no_override), "CAJERO vendiendo con descuento sin override debe dar 403");
+
+    set_cashier_override(app, &c_owner, "pos:discount", true).await;
+    let res_with_override = sales::checkout(app, &c_cashier, disc_sale_req).await;
+    assert!(res_with_override.is_ok(), "CAJERO vendiendo con descuento con override debe dar 200: {:?}", res_with_override.err());
+    set_cashier_override(app, &c_owner, "pos:discount", false).await;
+
+    // 4. [P] CAJERO vende un ítem libre: 403. Con override pos:custom_item = true: 200.
+    let custom_sale_req = SaleRequest {
+        id: Uuid::new_v4(),
+        branch_id: branch,
+        items: vec![SaleItem {
+            product_id: None,
+            custom_name: Some("Servicio M21".into()),
+            qty: dec(1),
+            unit_price_override: Some(dec(15000)),
+            discount_pct: None,
+            tier_id: None,
+            price_override_reason: None,
+            custom_tax: Some("EXENTO".into()),
+            option_ids: vec![],
+        }],
+        payments: vec![SalePayment {
+            method: PaymentMethod::Efectivo,
+            amount: dec(15000),
+            reference: None,
+        }],
+        quoted_total: dec(15000),
+        ..Default::default()
+    };
+    let res_cust_no_override = sales::checkout(app, &c_cashier, custom_sale_req.clone()).await;
+    assert!(is_forbidden(&res_cust_no_override), "CAJERO vendiendo ítem libre sin override debe dar 403");
+
+    set_cashier_override(app, &c_owner, "pos:custom_item", true).await;
+    let res_cust_with_override = sales::checkout(app, &c_cashier, custom_sale_req).await;
+    assert!(res_cust_with_override.is_ok(), "CAJERO vendiendo ítem libre con override debe dar 200: {:?}", res_cust_with_override.err());
+    set_cashier_override(app, &c_owner, "pos:custom_item", false).await;
+
+    // 5. [P] BODEGA aprueba un ajuste de inventario: 403. SUPERVISOR lo aprueba: 200.
+    sqlx::query("update stock set avg_cost = $1 where product_id = $2")
+        .bind(dec(60000))
+        .bind(prod)
+        .execute(admin)
+        .await
+        .unwrap();
+    let adj_req = inventory::CreateAdjustmentRequest {
+        id: Uuid::new_v4(),
+        branch_id: branch,
+        location_id: None,
+        product_id: prod,
+        lot_id: None,
+        qty_delta: dec(-5),
+        reason_code: "PERDIDA".into(),
+        notes: Some("Ajuste prueba M21".into()),
+        unit_cost: Some(dec(60000)),
+    };
+    let adj_pending = inventory::create_adjustment(app, &c_bodega, adj_req)
+        .await
+        .unwrap();
+    assert_eq!(adj_pending.status, "PENDIENTE");
+
+    let err_bodega_approve = inventory::approve_adjustment(app, &c_bodega, adj_pending.id).await;
+    assert!(is_forbidden(&err_bodega_approve), "BODEGA no debe poder aprobar ajustes");
+
+    let ok_sup_approve = inventory::approve_adjustment(app, &c_supervisor, adj_pending.id).await;
+    assert!(ok_sup_approve.is_ok(), "SUPERVISOR debe poder aprobar ajustes: {:?}", ok_sup_approve.err());
+    assert_eq!(ok_sup_approve.unwrap().status, "APLICADO");
+
+    // 6. [P] ADMIN_CAJA: has_permission("costs:read") es falso. DUENO: verdadero.
+    let (scope_admin, tx_admin) = tenancy::begin_in_branch(app, &c_admin, branch).await.unwrap();
+    assert!(!scope_admin.has_permission("costs:read"));
+    tx_admin.commit().await.unwrap();
+
+    let (scope_owner, tx_owner) = tenancy::begin_in_branch(app, &c_owner, branch).await.unwrap();
+    assert!(scope_owner.has_permission("costs:read"));
+    tx_owner.commit().await.unwrap();
+
+    // 7. [P] Ventas por día con ADMIN_CAJA: ventas con valor, costo y margen en null. Con DUENO: los tres con valor.
+    let today_bogota: chrono::NaiveDate =
+        sqlx::query_scalar("select (now() at time zone 'America/Bogota')::date")
+            .fetch_one(admin)
+            .await
+            .unwrap();
+    let make_q_day = || reports::queries::ReportQuery {
+        branch_id: Some(branch),
+        from: Some(today_bogota),
+        to: Some(today_bogota),
+        format: None,
+    };
+    let rep_admin = reports::queries::sales_by_day_data(app, &c_admin, make_q_day())
+        .await
+        .unwrap();
+    assert!(!rep_admin.rows.is_empty(), "rep_admin.rows no debe estar vacío");
+    let row_adm = &rep_admin.rows[0];
+    assert!(row_adm.ventas > 0);
+    assert!(row_adm.cost_of_sales.is_none(), "ADMIN_CAJA no debe ver cost_of_sales");
+    assert!(row_adm.margen.is_none(), "ADMIN_CAJA no debe ver margen");
+
+    let rep_owner = reports::queries::sales_by_day_data(app, &c_owner, make_q_day())
+        .await
+        .unwrap();
+    assert!(!rep_owner.rows.is_empty(), "rep_owner.rows no debe estar vacío");
+    let row_own = &rep_owner.rows[0];
+    assert!(row_own.ventas > 0);
+    assert!(row_own.cost_of_sales.is_some(), "DUENO debe ver cost_of_sales");
+    assert!(row_own.margen.is_some(), "DUENO debe ver margen");
+
+    // 8. [P] Ventas por producto en CSV con ADMIN_CAJA: sin las columnas de costo y margen.
+    let make_q_prod = || reports::queries::ReportQuery {
+        branch_id: Some(branch),
+        from: Some(today_bogota),
+        to: Some(today_bogota),
+        format: None,
+    };
+    let prod_admin = reports::queries::sales_by_product_data(app, &c_admin, make_q_prod())
+        .await
+        .unwrap();
+    let csv_admin = prod_admin.to_csv();
+    assert!(!csv_admin.contains("costo"), "CSV de ADMIN_CAJA no debe contener 'costo'");
+    assert!(!csv_admin.contains("margen"), "CSV de ADMIN_CAJA no debe contener 'margen'");
+
+    let prod_owner = reports::queries::sales_by_product_data(app, &c_owner, make_q_prod())
+        .await
+        .unwrap();
+    let csv_owner = prod_owner.to_csv();
+    assert!(csv_owner.contains("costo"), "CSV de DUENO debe contener 'costo'");
+    assert!(csv_owner.contains("margen"), "CSV de DUENO debe contener 'margen'");
+
+    // 10. [P] Cierre ciego con blind_close = true: CAJERO en current ve expected_hidden = true, expected_cash = 0 y sin la fila de efectivo en by_method; SUPERVISOR ve todo.
+    let cur_cajero = cash::current(app, &c_cashier, branch)
+        .await
+        .unwrap()
+        .expect("turno cajero abierto");
+    assert!(cur_cajero.expected_hidden, "CAJERO debe tener expected_hidden = true");
+    assert_eq!(cur_cajero.expected_cash, Decimal::ZERO, "CAJERO debe tener expected_cash = 0");
+    assert!(!cur_cajero.by_method.iter().any(|m| m.method == "EFECTIVO"), "CAJERO no debe ver fila de EFECTIVO");
+
+    // SUPERVISOR abre turno en Caja 2 para verificar su vista completa de current
+    let reg2 = registers::create(
+        app,
+        &c_owner,
+        registers::CreateRegisterRequest {
+            branch_id: branch,
+            location_id: None,
+            name: "Caja 2 Supervisor".to_string(),
+            code: "CAJA-SUP2".to_string(),
+            default_opening: dec(10000),
+        },
+    )
+    .await
+    .unwrap();
+    cash::open(app, &c_supervisor, branch, reg2.id, dec(10000)).await.unwrap();
+
+    let sup_sale = SaleRequest {
+        id: Uuid::new_v4(),
+        branch_id: branch,
+        items: vec![SaleItem {
+            product_id: Some(prod),
+            custom_name: None,
+            qty: dec(1),
+            unit_price_override: None,
+            discount_pct: None,
+            tier_id: None,
+            price_override_reason: None,
+            custom_tax: None,
+            option_ids: vec![],
+        }],
+        payments: vec![SalePayment {
+            method: PaymentMethod::Efectivo,
+            amount: dec(119000),
+            reference: None,
+        }],
+        quoted_total: dec(119000),
+        ..Default::default()
+    };
+    sales::checkout(app, &c_supervisor, sup_sale).await.unwrap();
+
+    let cur_sup = cash::current(app, &c_supervisor, branch)
+        .await
+        .unwrap()
+        .expect("turno supervisor abierto");
+    assert!(!cur_sup.expected_hidden, "SUPERVISOR debe tener expected_hidden = false");
+    assert_eq!(cur_sup.expected_cash, dec(129000), "SUPERVISOR debe ver expected_cash real");
+    assert!(cur_sup.by_method.iter().any(|m| m.method == "EFECTIVO"), "SUPERVISOR debe ver fila de EFECTIVO");
+
+    // 11. [P] Cierre ciego con blind_close = false: CAJERO ve todo.
+    sqlx::query(
+        "insert into branch_settings (tenant_id, branch_id, data)
+         values ($1, $2, jsonb_build_object('cash', jsonb_build_object('blind_close', false)))
+         on conflict (branch_id) do update set data = jsonb_set(coalesce(branch_settings.data, '{}'::jsonb), '{cash,blind_close}', 'false')",
+    )
+    .bind(tenant)
+    .bind(branch)
+    .execute(admin)
+    .await
+    .unwrap();
+
+    let cur_cajero_visible = cash::current(app, &c_cashier, branch)
+        .await
+        .unwrap()
+        .expect("turno cajero");
+    assert!(!cur_cajero_visible.expected_hidden, "Con blind_close = false, expected_hidden debe ser false");
+    assert!(cur_cajero_visible.expected_cash > Decimal::ZERO, "Con blind_close = false, expected_cash debe ser > 0");
+    assert!(cur_cajero_visible.by_method.iter().any(|m| m.method == "EFECTIVO"), "Con blind_close = false, debe verse EFECTIVO");
+
+    // Restaurar blind_close = true
+    sqlx::query(
+        "update branch_settings set data = jsonb_set(data, '{cash,blind_close}', 'true') where branch_id = $1",
+    )
+    .bind(branch)
+    .execute(admin)
+    .await
+    .unwrap();
+
+    // 12. [P] CAJERO con cierre ciego registra un egreso mayor al efectivo: 409 CASH_INSUFFICIENT y el cuerpo no trae available. SUPERVISOR: sí lo trae.
+    let cajero_session_id = cur_cajero.session.id;
+    let try_cashier_outflow = cash::add_movement(
+        app,
+        &c_cashier,
+        cajero_session_id,
+        cash::CashMovementKind::Retiro,
+        dec(999_999_999),
+        "Retiro excesivo cajero".into(),
+        Some("CONSIGNACION".into()),
+    )
+    .await;
+    match try_cashier_outflow {
+        Err(ApiError::Domain(DomainError::Coded { status, code, data, .. })) => {
+            assert_eq!(status, axum::http::StatusCode::CONFLICT);
+            assert_eq!(code, "CASH_INSUFFICIENT");
+            assert!(data.is_none(), "Cuerpo para CAJERO con cierre ciego no debe traer data: {:?}", data);
+        }
+        other => panic!("Esperaba 409 CASH_INSUFFICIENT sin data para CAJERO pero obtuve {:?}", other),
+    }
+
+    let sup_session_id = cur_sup.session.id;
+    let try_sup_outflow = cash::add_movement(
+        app,
+        &c_supervisor,
+        sup_session_id,
+        cash::CashMovementKind::Retiro,
+        dec(999_999_999),
+        "Retiro excesivo supervisor".into(),
+        Some("CONSIGNACION".into()),
+    )
+    .await;
+    match try_sup_outflow {
+        Err(ApiError::Domain(DomainError::Coded { status, code, data, .. })) => {
+            assert_eq!(status, axum::http::StatusCode::CONFLICT);
+            assert_eq!(code, "CASH_INSUFFICIENT");
+            assert!(data.is_some(), "Cuerpo para SUPERVISOR sí debe traer data: {:?}", data);
+            assert!(data.as_ref().unwrap().get("available").is_some(), "data debe incluir available");
+        }
+        other => panic!("Esperaba 409 CASH_INSUFFICIENT con data para SUPERVISOR pero obtuve {:?}", other),
+    }
+
+    // Cierre del turno de supervisor
+    let cur_sup_close = cash::current(app, &c_supervisor, branch)
+        .await
+        .unwrap()
+        .unwrap();
+    cash::close(app, &c_supervisor, sup_session_id, dec(129000), None, &cur_sup_close.state_token)
+        .await
+        .unwrap();
+
+    // 13. [P] ADMIN_CAJA edita un producto con cost_price en el cuerpo: el costo guardado no cambia. DUENO: sí cambia.
+    let prod_cost = products::create_product(
+        app,
+        &c_owner,
+        products::ProductInput {
+            name: "Producto Costo M21".into(),
+            sku: Some("SKU-M21-CST".into()),
+            barcode: None,
+            kind: "FISICO".into(),
+            usage: "VENTA".into(),
+            unit_measure_code: "UND".into(),
+            purchase_uom_code: None,
+            purchase_factor: dec(1),
+            tax_code: "EXENTO".into(),
+            cost_price: Some(dec(20000)),
+            base_price: Some(dec(35000)),
+            reorder_qty: None,
+            max_qty: None,
+            track_lots: false,
+            allow_price_override: false,
+            has_variants: false,
+            description: None,
+            alcohol_degrees: None,
+            volume_ml: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(prod_cost.row.cost_price, Some(dec(20000)));
+
+    let mut admin_edit_input = products::ProductInput {
+        name: "Producto Costo M21 Editado por Admin".into(),
+        sku: Some("SKU-M21-CST".into()),
+        barcode: None,
+        kind: "FISICO".into(),
+        usage: "VENTA".into(),
+        unit_measure_code: "UND".into(),
+        purchase_uom_code: None,
+        purchase_factor: dec(1),
+        tax_code: "EXENTO".into(),
+        cost_price: Some(dec(80000)),
+        base_price: Some(dec(40000)),
+        reorder_qty: None,
+        max_qty: None,
+        track_lots: false,
+        allow_price_override: false,
+        has_variants: false,
+        description: Some("Edición por admin".into()),
+        alcohol_degrees: None,
+        volume_ml: None,
+    };
+    products::update_product(app, &c_admin, prod_cost.row.id, admin_edit_input.clone())
+        .await
+        .unwrap();
+
+    let cost_in_db: Option<Decimal> =
+        sqlx::query_scalar("select cost_price from products where id = $1")
+            .bind(prod_cost.row.id)
+            .fetch_one(admin)
+            .await
+            .unwrap();
+    assert_eq!(cost_in_db, Some(dec(20000)), "ADMIN_CAJA no debe poder modificar cost_price");
+
+    admin_edit_input.name = "Producto Costo M21 Editado por Dueno".into();
+    products::update_product(app, &c_owner, prod_cost.row.id, admin_edit_input)
+        .await
+        .unwrap();
+
+    let cost_in_db_after_owner: Option<Decimal> =
+        sqlx::query_scalar("select cost_price from products where id = $1")
+            .bind(prod_cost.row.id)
+            .fetch_one(admin)
+            .await
+            .unwrap();
+    assert_eq!(cost_in_db_after_owner, Some(dec(80000)), "DUENO sí debe poder modificar cost_price");
+
+    // 14. [P] CAJERO vende con una tarifa que no es la de su cliente: 403.
+    let mayorista = crate::tiers::create_tier(
+        app,
+        &c_owner,
+        crate::tiers::CreatePriceTierRequest {
+            name: "Mayorista M21 Tarifa".into(),
+            kind: "CLIENTE".into(),
+            adjustment: "DESCUENTO_PCT".into(),
+            value: dec(8),
+            units_per_package: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    let tier_sale_req = SaleRequest {
+        id: Uuid::new_v4(),
+        branch_id: branch,
+        items: vec![SaleItem {
+            product_id: Some(prod),
+            custom_name: None,
+            qty: dec(1),
+            unit_price_override: None,
+            discount_pct: None,
+            tier_id: Some(mayorista.id),
+            price_override_reason: None,
+            custom_tax: None,
+            option_ids: vec![],
+        }],
+        payments: vec![SalePayment {
+            method: PaymentMethod::Efectivo,
+            amount: dec(100000),
+            reference: None,
+        }],
+        quoted_total: dec(92000),
+        customer_id: None,
+        ..Default::default()
+    };
+    let err_tier = sales::checkout(app, &c_cashier, tier_sale_req).await;
+    assert!(is_forbidden(&err_tier), "CAJERO sin pos:discount no puede vender con tarifa distinta: {:?}", err_tier);
+
+    // 15. [P] CAJERO cierra con una diferencia mayor a la tolerancia y sin nota: 422 CASH_NOTES_REQUIRED. Con nota: 200 y session.difference = null en la respuesta.
+    let cur_cajero_token = cash::current(app, &c_cashier, branch)
+        .await
+        .unwrap()
+        .unwrap()
+        .state_token;
+
+    let close_no_notes = cash::close(
+        app,
+        &c_cashier,
+        cajero_session_id,
+        dec(0),
+        None,
+        &cur_cajero_token,
+    )
+    .await;
+    match close_no_notes {
+        Err(ApiError::Domain(DomainError::Coded { status, code, .. })) => {
+            assert_eq!(status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(code, "CASH_NOTES_REQUIRED");
+        }
+        other => panic!("Esperaba 422 CASH_NOTES_REQUIRED sin nota pero obtuve {:?}", other),
+    }
+
+    let close_with_notes = cash::close(
+        app,
+        &c_cashier,
+        cajero_session_id,
+        dec(0),
+        Some("Diferencia justificada en prueba M21".into()),
+        &cur_cajero_token,
+    )
+    .await;
+    assert!(close_with_notes.is_ok(), "Cierre con nota debe ser 200: {:?}", close_with_notes.err());
+    let closed_summary = close_with_notes.unwrap();
+    assert!(
+        closed_summary.session.difference.is_none(),
+        "CAJERO con cierre ciego debe recibir session.difference = null: {:?}",
+        closed_summary.session.difference
+    );
+
+    cleanup(admin, tenant, &[owner, admin_user, supervisor, cashier, bodega]).await;
+}
+

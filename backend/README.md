@@ -53,14 +53,59 @@ No hace falta tener Rust instalado, solo Docker. Sin `DATABASE_URL`, `cargo test
   - La sucursal sale de la membresía, nunca solo del JWT.
   - Una membresía con `branch_id` nulo cubre todo el negocio.
 - **Funciones de dominio.** Cada operación existe como `*_tx(tx, scope, ..)`, que se puede componer con otras, y como envoltura que abre su propia transacción.
-- **Roles.** `tenancy::role_allows` define la matriz de permisos:
+- **Roles.** `tenancy::base_allows` y la base de datos definen la matriz de permisos por rol:
 
   | Rol | Puede |
   |---|---|
-  | `DUENO`, `ADMIN_CAJA` | Todo |
-  | `CAJERO` | Leer, tomar órdenes, cobrar, caja |
-  | `MESERO` | Leer, tomar órdenes |
+  | `DUENO` | Todo |
+  | `ADMIN_CAJA` | Todo salvo costos (`costs:read`), márgenes (`margins:read`) y descuento manual (`pos:discount`) |
+  | `SUPERVISOR` | Ventas, ítem libre, caja (ve esperado), clientes, crédito (con override), devoluciones, ajustes y aprobación de inventario, recibir compras y reportes |
+  | `CAJERO` | Ventas, caja (cierre ciego), clientes, cobro de crédito y recibir compras (`purchases:receive`) |
+  | `BODEGA` | Leer existencias, proponer ajustes de inventario, traslados entre sucursales y recibir compras |
+  | `MESERO` | Leer, tomar órdenes y ver clientes |
   | `COCINA` | Leer, marcar órdenes como listas |
+  | `REPARTIDOR` | Leer existencias y ventas |
+
+### Tabla de permisos
+
+| Permiso | Módulo | Descripción |
+|---|---|---|
+| `pos:sell` | pos | Vender en mostrador y mesas |
+| `pos:price_override` | pos | Modificar precio unitario en venta |
+| `pos:discount` | pos | Aplicar descuento en venta |
+| `pos:custom_item` | pos | Agregar ítem personalizado |
+| `pos:refund` | pos | Anular o devolver ventas |
+| `pos:order` | pos | Tomar pedidos y comandas de mesa |
+| `pos:kitchen` | pos | Ver y preparar pedidos en pantalla de cocina |
+| `cash:open` | cash | Abrir turno de caja |
+| `cash:close` | cash | Cerrar turno y realizar arqueo de caja |
+| `cash:movement` | cash | Registrar ingresos y egresos de caja |
+| `cash:history` | cash | Ver historial y cortes de caja |
+| `cash:see_expected` | cash | Ver el efectivo esperado y la diferencia al cerrar caja |
+| `inventory:read` | inventory | Consultar catálogo y existencias |
+| `inventory:adjust` | inventory | Ajustar inventario y conteo físico |
+| `inventory:adjust_approve` | inventory | Aprobar ajustes de inventario |
+| `inventory:transfer` | inventory | Trasladar existencias entre sucursales |
+| `purchases:create` | purchases | Registrar compras a proveedores |
+| `purchases:approve` | purchases | Aprobar compras a proveedores |
+| `purchases:receive` | purchases | Recibir mercancía de compras |
+| `purchases:pay` | purchases | Pagar facturas de compras |
+| `payables:read` | payables | Consultar cuentas por pagar a proveedores |
+| `payables:pay` | payables | Registrar pagos y abonos a proveedores |
+| `expenses:read` | expenses | Consultar gastos y categorías de gasto |
+| `expenses:create` | expenses | Registrar y crear gastos |
+| `expenses:approve` | expenses | Aprobar o rechazar gastos |
+| `customers:read` | customers | Consultar directorio de clientes |
+| `customers:write` | customers | Crear y editar clientes |
+| `credit:sell` | credit | Vender a crédito / fiado |
+| `credit:collect` | credit | Cobrar abonos de crédito |
+| `credit:write_off` | credit | Castigar cartera incobrable |
+| `credit:override` | credit | Modificar cupo de crédito o días de mora |
+| `reports:read` | reports | Consultar reportes y estadísticas |
+| `costs:read` | reports | Ver costos de compra y costo de ventas |
+| `margins:read` | reports | Ver márgenes y utilidad |
+| `settings:write` | settings | Modificar configuración del negocio y sucursales |
+| `users:manage` | users | Administrar usuarios y roles |
 
 - **Precios sin IVA.** El impuesto se suma encima y se congela por línea (`order_items.tax_rate` y `tax_amount`).
 - **Endpoints por área (`src/routes/`).** Cada archivo tiene su `router()` y sus handlers; `routes/mod.rs` los une y guarda los extractores comunes (`Body`, `Query`, `Path`), la salud, el contexto y las sucursales. Para un endpoint nuevo, agrégalo en el archivo de su área.
