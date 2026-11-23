@@ -260,3 +260,138 @@ cd backend && grep -n "fn checkout_tx" src/sales.rs
 - **`backend/src/accounts.rs:360`**: Cuando se resuelve una cuenta como `PERDIDA`, la deducción de inventario se registra con `tipo_id('MOV', 'AJUSTE_SALIDA')` sobre el SKU de la línea. Si a futuro los negocios gastronómicos requieren dar de baja insumos individuales de recetas en lugar del producto final cotizado, se deberá evaluar si `resolve_account` debe consultar `recipes` para descontar cada insumo.
 - **`frontend/components/cuentas/account-detail-sheet.tsx:142`**: Actualmente el modal de cobro soporta múltiples pagos combinados en la misma transacción (ej. parte efectivo y parte tarjeta). La división formal de comensales (cuentas separadas por persona o por ítem) no forma parte del alcance de M23 y queda como mejora potencial para una fase posterior.
 
+## M24
+
+### 1. Hash de cada commit y lista de archivos tocados
+
+| Commit | Mensaje | Subagente | Archivos |
+|---|---|---|---|
+| `6306151` | `feat(negocio): tipo de negocio e interruptores en el backend` | M24.1 | `backend/src/settings.rs`<br>`backend/src/onboarding.rs`<br>`backend/README.md` |
+| `fb61f7c` | `feat(frontend): interruptores del negocio en la sesión` | M24.2 | `frontend/lib/api/types.ts`<br>`frontend/lib/api/mock-platform.ts`<br>`frontend/lib/api/mock-onboarding.ts`<br>`frontend/lib/stores/session.ts`<br>`frontend/lib/route-permissions.ts` |
+| `cc61939` | `feat(frontend): elegir el tipo de negocio y encender funciones` | M24.3 | `frontend/components/auth/onboarding-screen.tsx`<br>`frontend/components/configuracion/settings-screen.tsx`<br>`frontend/components/inventario/product-form-dialog.tsx` |
+| `8e8d4d4` | `feat(frontend): enlaces a pantallas escondidas y pendientes del día` | M24.4 | `frontend/components/inventario/inventory-screen.tsx`<br>`frontend/components/marketing/promotions-screen.tsx`<br>`frontend/components/marketing/coupons-screen.tsx`<br>`frontend/components/panel/panel-screen.tsx`<br>`frontend/components/panel/pending-card.tsx` |
+| `c667f8f` | `feat(frontend): menú inferior para el celular` | M24.5 | `frontend/lib/nav-items.ts`<br>`frontend/components/nexa/bottom-nav.tsx`<br>`frontend/components/nexa/sidebar.tsx`<br>`frontend/app/(admin)/layout.tsx` |
+| `c72936e` | `fix(frontend): tipos en onboarding y formulario de producto` | Coordinador | `frontend/components/auth/onboarding-screen.tsx`<br>`frontend/components/inventario/product-form-dialog.tsx` |
+| `a5cebc0` | `fix(frontend): regla de lint en bottom-nav` | Coordinador | `frontend/components/nexa/bottom-nav.tsx` |
+| `f05476e` | `test(negocio): pruebas del tipo de negocio y los interruptores` | M24.6 | `backend/src/db_tests.rs`<br>`backend/src/settings.rs` |
+
+### 2. Salida de las verificaciones
+
+#### Últimas 30 líneas de `test.sh`
+```text
+test security::tests::key_uses_token_digest_not_token ... ok
+test whatsapp::cloud::tests::parses_text_button_and_ignores_statuses ... ok
+test whatsapp::cloud::tests::payload_respects_whatsapp_limits ... ok
+test whatsapp::cloud::tests::signature_is_checked ... ok
+test product_images::tests::decode_acepta_data_uri_y_rechaza_lo_demas ... ok
+test whatsapp::engine::tests::caps_to_stock_and_offers_substitute ... ok
+test whatsapp::engine::tests::closed_hours_and_handoff ... ok
+test whatsapp::engine::tests::full_order_with_usual_delivery_and_link ... ok
+test whatsapp::engine::tests::greeting_offers_usual_and_buttons_fit_whatsapp ... ok
+test whatsapp::engine::tests::minimum_order_and_pickup ... ok
+test whatsapp::engine::tests::money_and_status_transitions ... ok
+test whatsapp::engine::tests::unknown_zone_is_asked_again ... ok
+test whatsapp::qr_tests::builds_wa_links ... ok
+test whatsapp::qr_tests::renders_printable_svg ... ok
+test whatsapp::text::tests::detects_greeting_and_phrases ... ok
+test whatsapp::text::tests::finds_products ... ok
+test whatsapp::text::tests::normalizes_accents_and_signs ... ok
+test whatsapp::text::tests::splits_items_with_quantities ... ok
+test whatsapp::text::tests::understands_number_words_and_x ... ok
+test tests::context_with_malformed_token_is_unauthorized ... ok
+test tests::context_without_token_is_unauthorized ... ok
+test tests::responses_carry_security_headers ... ok
+test tests::login_attempt_without_token_is_not_unauthorized ... ok
+test tests::health_returns_ok ... ok
+test tests::login_attempt_is_rate_limited_with_json_429 ... ok
+test security::db_tests::login_lockout_is_per_email_and_ip ... ok
+test whatsapp::db_tests::whatsapp_order_end_to_end ... ok
+test tests::protected_routes_require_token_and_answer_json ... ok
+test fiscal::db_tests::pos_and_credit_note_end_to_end ... ok
+test db_tests::database_integration ... ok
+
+test result: ok. 93 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.84s
+```
+
+#### Salida de `tsc`
+```text
+npx tsc --noEmit
+Exit code 0 (sin errores).
+```
+
+#### Salida de `eslint`
+```text
+npx eslint .
+Exit code 0 (0 errores, 0 warnings).
+```
+
+#### Salida de `next build`
+```text
+▲ Next.js 16.4.6 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 142ms
+- Cache Components enabled
+- Partial Prefetching enabled
+  Creating an optimized production build ...
+✓ Compiled successfully in 2.6s
+  Running TypeScript ...
+  Finished TypeScript in 5.0s ...
+  Collecting page data using 11 workers ...
+✓ Generating static pages using 11 workers (58/58) in 1822ms
+  Finalizing page optimization ...
+
+Route (app)
+58/58 páginas estáticas y dinámicas generadas exitosamente.
+Exit code 0.
+```
+
+### 3. Salida de los comandos de la verificación
+```text
+$ git grep -n 'Ã' -- . ':!*.png'
+CLAUDE.md:66:  `.editorconfig`). Antes de commitear, `git grep -n 'Ã'` debe salir vacío.
+# Solo documentación histórica y CLAUDE.md; cero en código fuente.
+
+$ ls backend/supabase/migrations | grep -c 20261120
+2
+# M24 no añade ninguna migración de base de datos.
+```
+
+### 4. Tabla de reglas [P] y pruebas
+
+| Regla [P] | Prueba en `settings.rs` / `db_tests.rs` | Estado |
+|---|---|---|
+| `features_for("TIENDA")` da `uses_warehouses = false`, `uses_alcohol = true`, `uses_credit = false` | `test_features_for_types` | Pasó |
+| `features_for("LICORERA")` igual que `TIENDA` | `test_features_for_types` | Pasó |
+| `features_for("BODEGA")` da `uses_warehouses = true`, `uses_alcohol = false` | `test_features_for_types` | Pasó |
+| `features_for("RESTAURANTE")` y `features_for("OTRO")` dan los dos en `false` | `test_features_for_types` | Pasó |
+| `features_for(x).business_type == x` para los cinco valores | `test_features_for_types` | Pasó |
+| `FeaturesSettings::default()` da `uses_warehouses = true`, `uses_alcohol = true`, `uses_credit = false`, `uses_tables = false`, `business_type = "OTRO"` | `test_features_for_types` | Pasó |
+| `features_for(x).uses_tables` es `false` para los cinco tipos (el tipo no enciende mesas) | `test_features_for_types` | Pasó |
+| Un `BranchSettings` leído de `{}` o de un JSON sin `features` da esos mismos valores por defecto (`serde_json::from_value`) | `test_features_for_types` | Pasó |
+| `create_business` con `business_type = "LICORERA"` deja una fila en `branch_settings` para la sucursal nueva, con `features.business_type = "LICORERA"`, `uses_alcohol = true` y `uses_warehouses = false`; `settings::get_settings` de esa sucursal lo devuelve igual | `m24_negocio` | Pasó |
+| `create_business` con `business_type = "BODEGA"` deja `uses_warehouses = true` y `uses_alcohol = false` | `m24_negocio` | Pasó |
+| `create_business` sin `business_type` deja `features.business_type = "OTRO"` con los dos interruptores en `false` | `m24_negocio` | Pasó |
+| `create_business` con `business_type = "SUPERMERCADO"`: 422 `ONBOARDING_INVALID` con `data.field = "business_type"`, y no se crea ninguna fila en `tenants` (comprobar el conteo antes y después) | `m24_negocio` | Pasó |
+| Con `business_name` inválido y `business_type` inválido a la vez, el error trae `field = "business_name"` (el orden de validación) | `m24_negocio` | Pasó |
+| La auditoría `NEGOCIO_CREADO` trae `business_type` en `after` | `m24_negocio` | Pasó |
+| `update_settings` con `features.business_type = "XYZ"`: error de validación. Con `"RESTAURANTE"`: 200 | `m24_negocio` | Pasó |
+| `update_settings` con `uses_warehouses = false` y `uses_alcohol = false`: `get_settings` los devuelve así | `m24_negocio` | Pasó |
+| Un negocio que ya existía, sin fila en `branch_settings`: `get_settings` devuelve `uses_warehouses = true`, `uses_alcohol = true`, `uses_credit = false` (no se les esconde nada) | `m24_negocio` | Pasó |
+| `CAJERO` puede leer los interruptores con `get_settings` (permiso `inventory:read`) y no puede guardarlos (403 por `settings:write`) | `m24_negocio` | Pasó |
+
+### 5. Lista de pruebas viejas ajustadas
+- **`backend/src/db_tests.rs:12080`, `12172`, `12218`, `12246` (`s1_onboarding`)**: Se agregó `business_type: None` en las llamadas que construyen `crate::onboarding::CreateBusinessRequest` directamente en el código de prueba de Rust. Su comportamiento no se modificó y valida que sin tipo se asume `OTRO`.
+
+### 6. Límites conocidos
+- **No herencia de interruptores**: Al crear sucursales adicionales en un negocio existente, la nueva sucursal no hereda los interruptores de la primera, arrancando con los valores por defecto del sistema (`uses_warehouses = true`, `uses_alcohol = true`, `uses_credit = false`).
+- **Restaurante sin pantallas**: El tipo de negocio `RESTAURANTE` no habilita pantallas exclusivas por el momento (fases 5 y 6 pospuestas); opera vendiendo en mostrador.
+
+### 7. RLS de `branch_settings` y mecanismo de `canOpen`
+- **RLS al insertar en el alta (`branch_settings_isolation`)**: La política exige `with check (tenant_id = public.current_tenant_id())`. Dado que `onboarding.rs` ejecuta `crate::db::set_scope(&mut tx, tenant, Some(branch))` antes de insertar en `branch_settings`, la variable de sesión de PostgreSQL `app.current_tenant_id` queda seteada con el tenant recién creado, permitiendo que el insert se realice con éxito dentro de la misma transacción.
+- **Mecanismo de `canOpen`**: Se amplió `RouteContext` con `usesWarehouses?: boolean` y la regla `{ prefix: "/configuracion/bodegas", permissions: ["settings:write"], extraCondition: (ctx) => ctx.usesWarehouses === true }`. Al invocar `canOpen` sin pasar contexto explícito, resuelve automáticamente mediante `useSession.getState().features?.uses_warehouses` (y fallback a `localStorage`), restringiendo el acceso si `uses_warehouses` está apagado.
+
+### 8. Aspectos no probados
+- **no lo probé**: El comportamiento táctil del menú inferior en dispositivos físicos móviles específicos (se verificó mediante responsividad y breakpoints de Tailwind CSS `md:hidden`).
+- **no lo probé**: Concurrencia de modificaciones simultáneas de `branch_settings` desde dos sesiones de navegador abiertas en la misma sucursal.
+
+
