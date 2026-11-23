@@ -499,3 +499,63 @@ pub async fn update_business(
         iva_responsible: req.iva_responsible,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_features_for_types() {
+        // [P] features_for("TIENDA") da uses_warehouses = false, uses_alcohol = true, uses_credit = false.
+        let tienda = features_for("TIENDA");
+        assert!(!tienda.uses_warehouses);
+        assert!(tienda.uses_alcohol);
+        assert!(!tienda.uses_credit);
+
+        // [P] features_for("LICORERA") igual que TIENDA.
+        let licorera = features_for("LICORERA");
+        assert_eq!(licorera.uses_warehouses, tienda.uses_warehouses);
+        assert_eq!(licorera.uses_alcohol, tienda.uses_alcohol);
+        assert_eq!(licorera.uses_credit, tienda.uses_credit);
+
+        // [P] features_for("BODEGA") da uses_warehouses = true, uses_alcohol = false.
+        let bodega = features_for("BODEGA");
+        assert!(bodega.uses_warehouses);
+        assert!(!bodega.uses_alcohol);
+        assert!(!bodega.uses_credit);
+
+        // [P] features_for("RESTAURANTE") y features_for("OTRO") dan los dos en false.
+        let restaurante = features_for("RESTAURANTE");
+        assert!(!restaurante.uses_warehouses);
+        assert!(!restaurante.uses_alcohol);
+        let otro = features_for("OTRO");
+        assert!(!otro.uses_warehouses);
+        assert!(!otro.uses_alcohol);
+
+        // [P] features_for(x).business_type == x para los cinco valores.
+        for bt in BUSINESS_TYPES {
+            assert_eq!(features_for(bt).business_type, bt);
+        }
+
+        // [P] FeaturesSettings::default() da uses_warehouses = true, uses_alcohol = true, uses_credit = false, uses_tables = false, business_type = "OTRO".
+        let def = FeaturesSettings::default();
+        assert!(def.uses_warehouses);
+        assert!(def.uses_alcohol);
+        assert!(!def.uses_credit);
+        assert!(!def.uses_tables);
+        assert_eq!(def.business_type, "OTRO");
+
+        // [P] features_for(x).uses_tables es false para los cinco tipos (el tipo no enciende mesas).
+        for bt in BUSINESS_TYPES {
+            assert!(!features_for(bt).uses_tables);
+        }
+
+        // [P] Un BranchSettings leído de {} o de un JSON sin features da esos mismos valores por defecto (serde_json::from_value).
+        let from_empty: BranchSettings = serde_json::from_value(serde_json::json!({})).unwrap();
+        assert_eq!(from_empty.features, FeaturesSettings::default());
+
+        let from_no_features: BranchSettings =
+            serde_json::from_value(serde_json::json!({ "pos": {} })).unwrap();
+        assert_eq!(from_no_features.features, FeaturesSettings::default());
+    }
+}

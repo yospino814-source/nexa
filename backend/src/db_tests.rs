@@ -832,6 +832,7 @@ async fn database_integration() {
     f7_reports(&app, &admin).await;
     m21_roles(&app, &admin).await;
     m23_cuentas(&app, &admin).await;
+    m24_negocio(&app, &admin).await;
 }
 
 /// Existencias con punto de reorden, conteo fisico, kardex con saldo y traslados.
@@ -12081,6 +12082,7 @@ async fn s1_onboarding(app: &PgPool, admin: &PgPool) {
             business_name: "Licorera Central".into(),
             branch_name: "Sede Centro".into(),
             full_name: "Pedro Perez".into(),
+            business_type: None,
         },
     )
     .await
@@ -12172,6 +12174,7 @@ async fn s1_onboarding(app: &PgPool, admin: &PgPool) {
             business_name: "Otro Negocio".into(),
             branch_name: "Principal".into(),
             full_name: "Pedro Perez".into(),
+            business_type: None,
         },
     )
     .await
@@ -12217,6 +12220,7 @@ async fn s1_onboarding(app: &PgPool, admin: &PgPool) {
             business_name: "Negocio Dos".into(),
             branch_name: "Principal".into(),
             full_name: "Otro Usuario".into(),
+            business_type: None,
         },
     )
     .await
@@ -12244,6 +12248,7 @@ async fn s1_onboarding(app: &PgPool, admin: &PgPool) {
             business_name: " a ".into(),
             branch_name: "Principal".into(),
             full_name: "Carlos Lopez".into(),
+            business_type: None,
         },
     )
     .await
@@ -15525,7 +15530,7 @@ async fn m21_roles(app: &PgPool, admin: &PgPool) {
         cash::CashMovementKind::Retiro,
         dec(999_999_999),
         "Retiro excesivo cajero".into(),
-        Some("CONSIGNACION".into()),
+        Some("CONSIGNACION"),
     )
     .await;
     match try_cashier_outflow {
@@ -15545,7 +15550,7 @@ async fn m21_roles(app: &PgPool, admin: &PgPool) {
         cash::CashMovementKind::Retiro,
         dec(999_999_999),
         "Retiro excesivo supervisor".into(),
-        Some("CONSIGNACION".into()),
+        Some("CONSIGNACION"),
     )
     .await;
     match try_sup_outflow {
@@ -16718,5 +16723,248 @@ async fn m23_cuentas(app: &PgPool, admin: &PgPool) {
 
     cleanup(admin, tenant, &[owner, admin_user, supervisor, cashier, mesero, bodega, user_b2]).await;
     cleanup(admin, other_tenant, &[other_owner]).await;
+}
+
+async fn m24_negocio(app: &PgPool, admin: &PgPool) {
+    // 1. [P] create_business con business_type = "LICORERA" deja una fila en branch_settings para la sucursal nueva, con features.business_type = "LICORERA", uses_alcohol = true y uses_warehouses = false; settings::get_settings de esa sucursal lo devuelve igual.
+    let u1 = seed_user(admin).await;
+    let resp1 = crate::onboarding::create_business(
+        app,
+        &claims(u1, None, None),
+        crate::onboarding::CreateBusinessRequest {
+            business_name: "Licorera M24".into(),
+            branch_name: "Centro".into(),
+            full_name: "Pedro Licor".into(),
+            business_type: Some("LICORERA".into()),
+        },
+    )
+    .await
+    .expect("crear negocio licorera");
+
+    let row1: serde_json::Value = sqlx::query_scalar("select data from branch_settings where branch_id = $1")
+        .bind(resp1.branch_id)
+        .fetch_one(admin)
+        .await
+        .unwrap();
+    let parsed1: settings::BranchSettings = serde_json::from_value(row1).unwrap();
+    assert_eq!(parsed1.features.business_type, "LICORERA");
+    assert!(parsed1.features.uses_alcohol);
+    assert!(!parsed1.features.uses_warehouses);
+
+    let c_owner1 = claims(u1, Some(resp1.tenant_id), Some(resp1.branch_id));
+    let s1 = settings::get_settings(app, &c_owner1, resp1.branch_id)
+        .await
+        .expect("get_settings licorera");
+    assert_eq!(s1.features.business_type, "LICORERA");
+    assert!(s1.features.uses_alcohol);
+    assert!(!s1.features.uses_warehouses);
+
+    // 2. [P] create_business con business_type = "BODEGA" deja uses_warehouses = true y uses_alcohol = false.
+    let u2 = seed_user(admin).await;
+    let resp2 = crate::onboarding::create_business(
+        app,
+        &claims(u2, None, None),
+        crate::onboarding::CreateBusinessRequest {
+            business_name: "Bodega M24".into(),
+            branch_name: "Principal".into(),
+            full_name: "Bodeguero".into(),
+            business_type: Some("BODEGA".into()),
+        },
+    )
+    .await
+    .expect("crear negocio bodega");
+
+    let c_owner2 = claims(u2, Some(resp2.tenant_id), Some(resp2.branch_id));
+    let s2 = settings::get_settings(app, &c_owner2, resp2.branch_id)
+        .await
+        .expect("get_settings bodega");
+    assert_eq!(s2.features.business_type, "BODEGA");
+    assert!(s2.features.uses_warehouses);
+    assert!(!s2.features.uses_alcohol);
+
+    // 3. [P] create_business sin business_type deja features.business_type = "OTRO" con los dos interruptores en false.
+    let u3 = seed_user(admin).await;
+    let resp3 = crate::onboarding::create_business(
+        app,
+        &claims(u3, None, None),
+        crate::onboarding::CreateBusinessRequest {
+            business_name: "Negocio Sin Tipo".into(),
+            branch_name: "Principal".into(),
+            full_name: "Otro Dueño".into(),
+            business_type: None,
+        },
+    )
+    .await
+    .expect("crear negocio sin tipo");
+
+    let c_owner3 = claims(u3, Some(resp3.tenant_id), Some(resp3.branch_id));
+    let s3 = settings::get_settings(app, &c_owner3, resp3.branch_id)
+        .await
+        .expect("get_settings sin tipo");
+    assert_eq!(s3.features.business_type, "OTRO");
+    assert!(!s3.features.uses_warehouses);
+    assert!(!s3.features.uses_alcohol);
+
+    // 4. [P] create_business con business_type = "SUPERMERCADO": 422 ONBOARDING_INVALID con data.field = "business_type", y no se crea ninguna fila en tenants (comprobar el conteo antes y después).
+    let count_before: i64 = sqlx::query_scalar("select count(*) from tenants")
+        .fetch_one(admin)
+        .await
+        .unwrap();
+    let u4 = seed_user(admin).await;
+    let err_super = crate::onboarding::create_business(
+        app,
+        &claims(u4, None, None),
+        crate::onboarding::CreateBusinessRequest {
+            business_name: "Supermercado XYZ".into(),
+            branch_name: "Principal".into(),
+            full_name: "Super Dueño".into(),
+            business_type: Some("SUPERMERCADO".into()),
+        },
+    )
+    .await
+    .unwrap_err();
+
+    match err_super {
+        crate::error::ApiError::Domain(crate::error::DomainError::Coded {
+            status,
+            code,
+            data,
+            ..
+        }) => {
+            assert_eq!(status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(code, "ONBOARDING_INVALID");
+            let field = data.and_then(|d| {
+                d.get("field")
+                    .and_then(|f| f.as_str())
+                    .map(|s| s.to_string())
+            });
+            assert_eq!(field.as_deref(), Some("business_type"));
+        }
+        other => panic!("esperaba 422 ONBOARDING_INVALID, obtuve: {:?}", other),
+    }
+
+    let count_after: i64 = sqlx::query_scalar("select count(*) from tenants")
+        .fetch_one(admin)
+        .await
+        .unwrap();
+    assert_eq!(count_before, count_after, "no debe crearse ninguna fila en tenants");
+
+    // 5. [P] Con business_name inválido y business_type inválido a la vez, el error trae field = "business_name" (el orden de validación).
+    let u5 = seed_user(admin).await;
+    let err_order = crate::onboarding::create_business(
+        app,
+        &claims(u5, None, None),
+        crate::onboarding::CreateBusinessRequest {
+            business_name: " x ".into(),
+            branch_name: "Principal".into(),
+            full_name: "Val Order".into(),
+            business_type: Some("SUPERMERCADO".into()),
+        },
+    )
+    .await
+    .unwrap_err();
+
+    match err_order {
+        crate::error::ApiError::Domain(crate::error::DomainError::Coded {
+            status,
+            code,
+            data,
+            ..
+        }) => {
+            assert_eq!(status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(code, "ONBOARDING_INVALID");
+            let field = data.and_then(|d| {
+                d.get("field")
+                    .and_then(|f| f.as_str())
+                    .map(|s| s.to_string())
+            });
+            assert_eq!(field.as_deref(), Some("business_name"));
+        }
+        other => panic!("esperaba field business_name, obtuve: {:?}", other),
+    }
+
+    // 6. [P] La auditoría NEGOCIO_CREADO trae business_type en after.
+    let audit_after: serde_json::Value = sqlx::query_scalar(
+        "select after from audit_log where tenant_id = $1 and action = 'NEGOCIO_CREADO'",
+    )
+    .bind(resp1.tenant_id)
+    .fetch_one(admin)
+    .await
+    .unwrap();
+    assert_eq!(
+        audit_after.get("business_type").and_then(|v| v.as_str()),
+        Some("LICORERA")
+    );
+
+    // 7. [P] update_settings con features.business_type = "XYZ": error de validación. Con "RESTAURANTE": 200.
+    let mut req_xyz = settings::UpdateSettingsRequest {
+        branch_id: resp1.branch_id,
+        settings: s1.clone(),
+    };
+    req_xyz.settings.features.business_type = "XYZ".into();
+    let err_xyz = settings::update_settings(app, &c_owner1, req_xyz).await;
+    assert!(err_xyz.is_err(), "business_type = XYZ debe dar error de validacion");
+
+    let mut req_rest = settings::UpdateSettingsRequest {
+        branch_id: resp1.branch_id,
+        settings: s1.clone(),
+    };
+    req_rest.settings.features.business_type = "RESTAURANTE".into();
+    let ok_rest = settings::update_settings(app, &c_owner1, req_rest).await;
+    assert!(ok_rest.is_ok(), "business_type = RESTAURANTE debe dar 200: {:?}", ok_rest.err());
+    assert_eq!(ok_rest.unwrap().features.business_type, "RESTAURANTE");
+
+    // 8. [P] update_settings con uses_warehouses = false y uses_alcohol = false: get_settings los devuelve así.
+    let mut req_switches = settings::UpdateSettingsRequest {
+        branch_id: resp1.branch_id,
+        settings: s1.clone(),
+    };
+    req_switches.settings.features.uses_warehouses = false;
+    req_switches.settings.features.uses_alcohol = false;
+    settings::update_settings(app, &c_owner1, req_switches).await.unwrap();
+
+    let s1_updated = settings::get_settings(app, &c_owner1, resp1.branch_id).await.unwrap();
+    assert!(!s1_updated.features.uses_warehouses);
+    assert!(!s1_updated.features.uses_alcohol);
+
+    // 9. [P] Un negocio que ya existía, sin fila en branch_settings: get_settings devuelve uses_warehouses = true, uses_alcohol = true, uses_credit = false (no se les esconde nada).
+    let leg_tenant = seed_tenant(admin).await;
+    let leg_branch = seed_branch(admin, leg_tenant).await;
+    let leg_owner = seed_user(admin).await;
+    seed_membership(admin, leg_tenant, None, leg_owner, "DUENO").await;
+    let c_leg = claims(leg_owner, Some(leg_tenant), Some(leg_branch));
+
+    let count_settings: i64 = sqlx::query_scalar("select count(*) from branch_settings where branch_id = $1")
+        .bind(leg_branch)
+        .fetch_one(admin)
+        .await
+        .unwrap();
+    assert_eq!(count_settings, 0, "negocio legado no debe tener fila en branch_settings");
+
+    let s_leg = settings::get_settings(app, &c_leg, leg_branch).await.unwrap();
+    assert!(s_leg.features.uses_warehouses);
+    assert!(s_leg.features.uses_alcohol);
+    assert!(!s_leg.features.uses_credit);
+    assert_eq!(s_leg.features.business_type, "OTRO");
+
+    // 10. [P] CAJERO puede leer los interruptores con get_settings (permiso inventory:read) y no puede guardarlos (403 por settings:write).
+    let cashier1 = seed_user(admin).await;
+    seed_membership(admin, resp1.tenant_id, Some(resp1.branch_id), cashier1, "CAJERO").await;
+    let c_cashier1 = claims(cashier1, Some(resp1.tenant_id), Some(resp1.branch_id));
+
+    let s_cashier = settings::get_settings(app, &c_cashier1, resp1.branch_id).await;
+    assert!(s_cashier.is_ok(), "CAJERO debe poder leer settings vía inventory:read: {:?}", s_cashier.err());
+
+    let req_cashier_write = settings::UpdateSettingsRequest {
+        branch_id: resp1.branch_id,
+        settings: s_cashier.unwrap(),
+    };
+    let err_cashier_write = settings::update_settings(app, &c_cashier1, req_cashier_write).await;
+    assert!(is_forbidden(&err_cashier_write), "CAJERO no debe poder guardar settings (403 settings:write)");
+
+    cleanup(admin, resp1.tenant_id, &[u1, cashier1]).await;
+    cleanup(admin, resp2.tenant_id, &[u2]).await;
+    cleanup(admin, resp3.tenant_id, &[u3]).await;
+    cleanup(admin, leg_tenant, &[leg_owner]).await;
 }
 
