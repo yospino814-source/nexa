@@ -31,7 +31,7 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
 
   if (status === "ready") {
     const role = branches.find((b) => b.id === branchId)?.role;
-    if (role === "MESERO" || role === "COCINA" || role === "REPARTIDOR") {
+    if (role === "COCINA" || role === "REPARTIDOR") {
       return (
         <AuthShell title="Tu rol todavía no tiene pantallas">
           <div className="space-y-5 text-center">

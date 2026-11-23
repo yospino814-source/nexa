@@ -17,6 +17,7 @@ const ROUTE_PERMISSIONS: RoutePermissionRule[] = [
   { prefix: "/panel", permissions: ["reports:read"] },
   { prefix: "/ventas", permissions: ["reports:read"] },
   { prefix: "/pos", permissions: ["pos:sell"] },
+  { prefix: "/cuentas", permissions: ["pos:order"] },
   { prefix: "/pedidos", permissions: ["pos:sell"] },
   { prefix: "/conteo", permissions: ["inventory:adjust"] },
   { prefix: "/caja", permissions: ["cash:movement"] },

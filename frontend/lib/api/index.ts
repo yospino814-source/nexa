@@ -22,6 +22,19 @@ import {
 } from "./mock-reports";
 import { mockSchedulePreview } from "./mock-credit";
 import {
+  mockListTables,
+  mockCreateTable,
+  mockListAccounts,
+  mockGetAccount,
+  mockOpenAccount,
+  mockAddAccountLine,
+  mockRemoveAccountLine,
+  mockPayAccount,
+  mockReportUnpaid,
+  mockResolveAccount,
+  mockCancelAccount,
+} from "./mock-accounts";
+import {
   mockCount,
   mockKardex,
   mockRecordMovement,
@@ -274,6 +287,12 @@ import type {
   FiscalStatus,
   FiscalTestResult,
   OrderFiscalDocument,
+  AccountDetail,
+  AccountLine,
+  AccountStatus,
+  AccountSummary,
+  SalePaymentInput,
+  TableInfo,
 } from "./types";
 
 export * from "./types";
@@ -3747,9 +3766,164 @@ export const api = {
       return request(`/v1/receivables/${id}/whatsapp-link`);
     },
   },
+
+  tables: {
+    /** GET /v1/tables?branch_id= */
+    async list(branchId: string): Promise<TableInfo[]> {
+      if (USE_MOCKS) {
+        await delay();
+        return mockListTables(branchId);
+      }
+      return request(`/v1/tables?branch_id=${encodeURIComponent(branchId)}`);
+    },
+
+    /** POST /v1/tables */
+    async create(branchId: string, code: string): Promise<TableInfo> {
+      if (USE_MOCKS) {
+        await delay();
+        return mockCreateTable(branchId, code);
+      }
+      return request("/v1/tables", {
+        method: "POST",
+        body: JSON.stringify({ branch_id: branchId, code }),
+      });
+    },
+  },
+
+  accounts: {
+    /** GET /v1/accounts?branch_id=&status= */
+    async list(branchId: string, status?: AccountStatus): Promise<AccountSummary[]> {
+      if (USE_MOCKS) {
+        await delay();
+        return mockListAccounts(branchId, status);
+      }
+      const qs = new URLSearchParams({ branch_id: branchId });
+      if (status) qs.set("status", status);
+      return request(`/v1/accounts?${qs.toString()}`);
+    },
+
+    /** GET /v1/accounts/{id} */
+    async get(id: string): Promise<AccountDetail> {
+      if (USE_MOCKS) {
+        await delay();
+        return mockGetAccount(id);
+      }
+      return request(`/v1/accounts/${encodeURIComponent(id)}`);
+    },
+
+    /** POST /v1/accounts */
+    async open(body: {
+      id: string;
+      branch_id: string;
+      table_id?: string | null;
+      account_name?: string | null;
+      customer_id?: string | null;
+    }): Promise<AccountDetail> {
+      if (USE_MOCKS) {
+        await delay();
+        return mockOpenAccount(body);
+      }
+      return request("/v1/accounts", {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+    },
+
+    /** POST /v1/accounts/{id}/lines */
+    async addLine(
+      accountId: string,
+      body: { id: string; product_id: string; qty: string; notes?: string | null },
+    ): Promise<AccountDetail> {
+      if (USE_MOCKS) {
+        await delay();
+        return mockAddAccountLine(accountId, body);
+      }
+      return request(`/v1/accounts/${encodeURIComponent(accountId)}/lines`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+    },
+
+    /** DELETE /v1/accounts/{id}/lines/{line_id} */
+    async removeLine(accountId: string, lineId: string): Promise<AccountDetail> {
+      if (USE_MOCKS) {
+        await delay();
+        return mockRemoveAccountLine(accountId, lineId);
+      }
+      return request(`/v1/accounts/${encodeURIComponent(accountId)}/lines/${encodeURIComponent(lineId)}`, {
+        method: "DELETE",
+      });
+    },
+
+    /** POST /v1/accounts/{id}/pay */
+    async pay(
+      accountId: string,
+      body: { payments: SalePaymentInput[]; tip_amount?: string | null; coupon_code?: string | null },
+    ): Promise<CheckoutResponse> {
+      if (USE_MOCKS) {
+        await delay();
+        return mockPayAccount(accountId, body);
+      }
+      return request(`/v1/accounts/${encodeURIComponent(accountId)}/pay`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+    },
+
+    /** POST /v1/accounts/{id}/report-unpaid */
+    async reportUnpaid(accountId: string, reason: string): Promise<AccountDetail> {
+      if (USE_MOCKS) {
+        await delay();
+        return mockReportUnpaid(accountId, reason);
+      }
+      return request(`/v1/accounts/${encodeURIComponent(accountId)}/report-unpaid`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      });
+    },
+
+    /** POST /v1/accounts/{id}/resolve */
+    async resolve(
+      accountId: string,
+      body: { decision: "REABRIR" | "CORTESIA" | "PERDIDA"; note: string },
+    ): Promise<AccountDetail> {
+      if (USE_MOCKS) {
+        await delay();
+        return mockResolveAccount(accountId, body);
+      }
+      return request(`/v1/accounts/${encodeURIComponent(accountId)}/resolve`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+    },
+
+    /** POST /v1/accounts/{id}/cancel */
+    async cancel(accountId: string): Promise<AccountDetail> {
+      if (USE_MOCKS) {
+        await delay();
+        return mockCancelAccount(accountId);
+      }
+      return request(`/v1/accounts/${encodeURIComponent(accountId)}/cancel`, {
+        method: "POST",
+      });
+    },
+  },
 };
 
 export const ERROR_MESSAGES: Record<string, string> = {
+  ACCOUNT_NEEDS_TARGET: "Poné el número de mesa o un nombre para la cuenta.",
+  TABLES_DISABLED: "Esta sucursal no usa mesas.",
+  ACCOUNT_NAME_INVALID: "El nombre tiene hasta 60 letras.",
+  ACCOUNT_ID_REUSED: "Ese id ya se usó con otros datos.",
+  TABLE_BUSY: "Esa mesa ya tiene una cuenta abierta.",
+  ACCOUNT_NOT_OPEN: "Esta cuenta ya no está abierta.",
+  ACCOUNT_EMPTY: "La cuenta no tiene productos.",
+  ACCOUNT_NEEDS_CASH_SESSION: "Para cobrar tiene que haber una caja abierta. Pedile al cajero que abra su turno.",
+  ACCOUNT_REASON_REQUIRED: "Escribí qué pasó (mínimo 3 letras).",
+  ACCOUNT_NOT_REPORTED: "Esta cuenta no está reportada como no pagada.",
+  ACCOUNT_DECISION_INVALID: "Decisión inválida.",
+  ACCOUNT_NOTE_REQUIRED: "Escribí el motivo de tu decisión.",
+  ACCOUNT_SELF_RESOLVE: "Quien reportó la cuenta no puede decidir sobre ella.",
   ROLE_NOT_AVAILABLE: "Ese rol todavía no está disponible.",
   USER_ALREADY_MEMBER: "Esa persona ya trabaja en tu negocio.",
   INVITATION_NOT_FOUND: "No encontramos esa invitación para tu correo.",

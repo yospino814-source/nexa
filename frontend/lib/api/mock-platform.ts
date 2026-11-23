@@ -92,6 +92,15 @@ const mockUsersData: TenantUser[] = [
     active: true,
     created_at: "2026-02-15T08:30:00Z",
   },
+  {
+    id: "u8888888-8888-4888-8888-888888888888",
+    email: "camilo@licorerala15.co",
+    full_name: "Camilo Torres",
+    role: "MESERO",
+    branches: [{ id: BRANCH_CENTRO, name: "Sede Centro" }],
+    active: true,
+    created_at: "2026-03-01T12:00:00Z",
+  },
 ];
 
 const mockInvitationsData: Invitation[] = [
@@ -113,6 +122,8 @@ export const PERMISSION_CATALOG: Permission[] = [
   { code: "pos:kitchen", module: "pos", description: "Ver y preparar pedidos en pantalla de cocina" },
   { code: "pos:price_override", module: "pos", description: "Modificar precio en venta" },
   { code: "pos:discount", module: "pos", description: "Aplicar descuento en venta" },
+  { code: "pos:collect_open", module: "pos", description: "Cobrar cuentas abiertas de mesas o de clientes" },
+  { code: "pos:resolve_unpaid", module: "pos", description: "Decidir qué hacer con una cuenta que el cliente no pagó" },
   { code: "pos:custom_item", module: "pos", description: "Agregar producto libre o no catalogado" },
   { code: "pos:refund", module: "pos", description: "Autorizar devoluciones o notas crédito" },
   { code: "cash:open", module: "cash", description: "Abrir turno de caja" },
@@ -153,6 +164,7 @@ const CAJERO_BASE = [
   "credit:collect",
   "credit:sell",
   "purchases:receive",
+  "pos:collect_open",
 ];
 
 export const BASE_ROLE_PERMISSIONS: Record<Role, string[]> = {
@@ -161,12 +173,13 @@ export const BASE_ROLE_PERMISSIONS: Record<Role, string[]> = {
     (c) => c !== "settings:write" && c !== "users:manage" && c !== "costs:read" && c !== "margins:read" && c !== "pos:discount"
   ),
   CAJERO: [...CAJERO_BASE],
-  MESERO: ["inventory:read", "pos:order", "customers:read"],
+  MESERO: ["inventory:read", "pos:order", "pos:collect_open", "customers:read"],
   COCINA: ["inventory:read", "pos:kitchen"],
   SUPERVISOR: [
     "inventory:read",
     "pos:order",
     "pos:sell",
+    "pos:collect_open",
     "pos:custom_item",
     "cash:movement",
     "cash:open",
@@ -233,6 +246,7 @@ const mockBranchSettings: Record<string, BranchSettings> = {
     },
     features: {
       uses_credit: false,
+      uses_tables: true,
     },
   },
 };

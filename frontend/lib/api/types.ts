@@ -237,6 +237,12 @@ export type QuoteResponse = {
   coupon_error?: CouponError | null;
 };
 
+export type SalePaymentInput = {
+  method: PaymentMethod;
+  amount: Decimal;
+  reference?: string | null;
+};
+
 export type CheckoutRequest = {
   id: Uuid;
   branch_id: Uuid;
@@ -245,7 +251,7 @@ export type CheckoutRequest = {
    * En EFECTIVO `amount` es lo que entrega el cliente (el vuelto lo calcula
    * el servidor). En los demas metodos, el monto cobrado. Maximo un EFECTIVO.
    */
-  payments: { method: PaymentMethod; amount: Decimal; reference?: string | null }[];
+  payments: SalePaymentInput[];
   quoted_total: Decimal;
   tip_amount?: Decimal | null;
   /** F1.10: mesero que recibe la propina. */
@@ -283,6 +289,47 @@ export type CheckoutResponse = {
   /** Documento equivalente electronico DIAN; PENDIENTE hasta que se transmita. */
   fiscal_status: FiscalStatus;
 };
+
+// ------------------------------------------------------------------- cuentas abiertas (M23)
+
+export type AccountStatus = "ABIERTA" | "NO_PAGO" | "COBRADA" | "CORTESIA" | "PERDIDA" | "ANULADA";
+
+export type TableInfo = {
+  id: string;
+  code: string;
+  status: "LIBRE" | "OCUPADA";
+  account_id: string | null;
+};
+
+export type AccountLine = {
+  id: string;
+  product_id: string;
+  product_name: string;
+  qty: string;
+  notes: string | null;
+  added_by: string;
+  added_by_name: string;
+  added_at: string;
+};
+
+export type AccountSummary = {
+  id: string;
+  branch_id: string;
+  table_id: string | null;
+  table_code: string | null;
+  account_name: string | null;
+  status: AccountStatus;
+  opened_by: string;
+  opened_by_name: string;
+  opened_at: string;
+  collected_by_name: string | null;
+  reported_by_name: string | null;
+  unpaid_reason: string | null;
+  total: string;
+  lines: AccountLine[];
+};
+
+export type AccountDetail = AccountSummary;
 
 // ------------------------------------------------------------------- caja
 
@@ -1032,6 +1079,7 @@ export type PrintSettings = {
 
 export type FeaturesSettings = {
   uses_credit: boolean;
+  uses_tables?: boolean;
 };
 
 export type BranchSettings = {
@@ -1042,6 +1090,7 @@ export type BranchSettings = {
   print: PrintSettings;
   features?: FeaturesSettings;
   uses_credit?: boolean;
+  uses_tables?: boolean;
 };
 
 export type AuditEntry = {
