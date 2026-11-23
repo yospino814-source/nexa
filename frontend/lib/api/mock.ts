@@ -8,7 +8,8 @@ import type {
   Role,
   Uuid,
 } from "./types";
-import { mockHasPermission } from "./mock-platform";
+import { mockHasPermission, MOCK_BRANCH_ID } from "./mock-platform";
+export { MOCK_BRANCH_ID };
 
 let currentMockRole: Role = "DUENO";
 
@@ -19,8 +20,6 @@ export function setMockRole(role: Role) {
 export function getMockRole(): Role {
   return currentMockRole;
 }
-
-export const MOCK_BRANCH_ID: Uuid = "00000000-0000-4000-8000-000000000001";
 
 export const mockSession = {
   user: { name: "Carlos M.", initials: "CM", role: "Cajero" },

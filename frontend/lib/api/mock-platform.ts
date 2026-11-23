@@ -19,9 +19,9 @@ import type {
   Uuid,
 } from "./types";
 import { ApiError } from "./client";
-import { MOCK_BRANCH_ID } from "./mock";
 import { nitDv } from "../nit";
 
+export const MOCK_BRANCH_ID: Uuid = "00000000-0000-4000-8000-000000000001";
 const BRANCH_CENTRO = MOCK_BRANCH_ID;
 const BRANCH_CALLE15 = "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12";
 
