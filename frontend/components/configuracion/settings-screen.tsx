@@ -14,7 +14,9 @@ import {
   RefreshCw,
   Save,
   Store,
+  Tags,
   Users,
+  Warehouse,
   X,
   QrCode,
   ReceiptText,
@@ -34,6 +36,9 @@ type SettingsWithFeatures = BranchSettings & {
   features?: {
     uses_credit?: boolean;
     uses_tables?: boolean;
+    business_type?: string;
+    uses_warehouses?: boolean;
+    uses_alcohol?: boolean;
     [key: string]: unknown;
   };
 };
@@ -42,6 +47,7 @@ export function SettingsScreen() {
   const currentBranch = useCurrentBranch();
   const branches = useSession((s) => s.branches);
   const can = useSession((s) => s.can);
+  const feature = useSession((s) => s.feature);
   const boot = useSession((s) => s.boot);
   const isOwner = branches.some((b) => b.role === "DUENO");
 
@@ -135,6 +141,9 @@ export function SettingsScreen() {
     setSaving(true);
     try {
       await api.settings.update(selectedBranchId, formSettings);
+      if (selectedBranchId === currentBranch.id) {
+        await useSession.getState().loadFeatures();
+      }
       if (typeof window !== "undefined") {
         try {
           localStorage.setItem(
@@ -185,6 +194,24 @@ export function SettingsScreen() {
             >
               <Calculator className="size-4" />
               Cajas registradoras
+            </Link>
+          )}
+          {can("settings:write") && (
+            <Link
+              href="/configuracion/tarifas"
+              className="flex h-10 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50"
+            >
+              <Tags className="size-4" />
+              Tarifas y presentaciones
+            </Link>
+          )}
+          {can("settings:write") && feature("uses_warehouses") && (
+            <Link
+              href="/configuracion/bodegas"
+              className="flex h-10 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50"
+            >
+              <Warehouse className="size-4" />
+              Bodegas
             </Link>
           )}
           <Link
@@ -330,6 +357,56 @@ export function SettingsScreen() {
                       features: {
                         ...((formSettings as SettingsWithFeatures)?.features ?? {}),
                         uses_tables: e.target.checked,
+                      },
+                    } as SettingsWithFeatures)
+                  }
+                  className="mt-1 size-5 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                />
+              </label>
+            </div>
+
+            <div className="rounded-2xl border border-slate-100 bg-slate-50 p-5">
+              <label className="flex items-start justify-between gap-4 cursor-pointer">
+                <div>
+                  <span className="font-bold text-slate-900 text-sm block">Usar varias bodegas</span>
+                  <span className="text-xs text-slate-500 block mt-0.5">
+                    Muestra las bodegas y sus traslados. Apagado: tu negocio tiene un solo lugar de stock.
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={(formSettings as SettingsWithFeatures)?.features?.uses_warehouses ?? true}
+                  onChange={(e) =>
+                    setFormSettings({
+                      ...formSettings,
+                      features: {
+                        ...((formSettings as SettingsWithFeatures)?.features ?? {}),
+                        uses_warehouses: e.target.checked,
+                      },
+                    } as SettingsWithFeatures)
+                  }
+                  className="mt-1 size-5 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                />
+              </label>
+            </div>
+
+            <div className="rounded-2xl border border-slate-100 bg-slate-50 p-5">
+              <label className="flex items-start justify-between gap-4 cursor-pointer">
+                <div>
+                  <span className="font-bold text-slate-900 text-sm block">Vender licores</span>
+                  <span className="text-xs text-slate-500 block mt-0.5">
+                    Muestra los grados de alcohol y el volumen en los productos.
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={(formSettings as SettingsWithFeatures)?.features?.uses_alcohol ?? true}
+                  onChange={(e) =>
+                    setFormSettings({
+                      ...formSettings,
+                      features: {
+                        ...((formSettings as SettingsWithFeatures)?.features ?? {}),
+                        uses_alcohol: e.target.checked,
                       },
                     } as SettingsWithFeatures)
                   }

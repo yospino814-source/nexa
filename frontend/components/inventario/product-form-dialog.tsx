@@ -13,6 +13,7 @@ import {
 } from "@/lib/api";
 import { preparePhoto, productImageUrl } from "@/lib/product-image";
 import { ProductArt } from "@/components/pos/product-art";
+import { useSession } from "@/lib/stores/session";
 
 interface ProductFormDialogProps {
   open: boolean;
@@ -45,6 +46,7 @@ function ProductFormContent({
   onCancel: () => void;
 }) {
   const isNew = !product;
+  const feature = useSession((s) => s.feature);
 
   const [name, setName] = useState(() => product?.name || "");
   const [category, setCategory] = useState(
@@ -397,40 +399,42 @@ function ProductFormContent({
           </div>
 
           {/* Datos del licor (opcionales) */}
-          <div className="col-span-1 sm:col-span-2 grid grid-cols-2 gap-4 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3.5">
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                Grados de alcohol (°)
-              </label>
-              <input
-                type="number"
-                step="0.1"
-                min="0.1"
-                max="100"
-                value={alcoholDegrees}
-                onChange={(e) => setAlcoholDegrees(e.target.value)}
-                placeholder="Ej. 29"
-                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-800 transition-all placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none"
-              />
+          {(feature("uses_alcohol") || Boolean(product?.alcohol_degrees) || Boolean(alcoholDegrees)) && (
+            <div className="col-span-1 sm:col-span-2 grid grid-cols-2 gap-4 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3.5">
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  Grados de alcohol (°)
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0.1"
+                  max="100"
+                  value={alcoholDegrees}
+                  onChange={(e) => setAlcoholDegrees(e.target.value)}
+                  placeholder="Ej. 29"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-800 transition-all placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  Contenido (ml)
+                </label>
+                <input
+                  type="number"
+                  step="1"
+                  min="1"
+                  value={volumeMl}
+                  onChange={(e) => setVolumeMl(e.target.value)}
+                  placeholder="Ej. 750"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-800 transition-all placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none"
+                />
+              </div>
+              <p className="col-span-2 text-[11px] text-slate-500">
+                Solo para licores. Dejalo vacío si el producto no tiene alcohol.
+              </p>
             </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                Contenido (ml)
-              </label>
-              <input
-                type="number"
-                step="1"
-                min="1"
-                value={volumeMl}
-                onChange={(e) => setVolumeMl(e.target.value)}
-                placeholder="Ej. 750"
-                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-800 transition-all placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none"
-              />
-            </div>
-            <p className="col-span-2 text-[11px] text-slate-500">
-              Solo para licores. Dejalo vacío si el producto no tiene alcohol.
-            </p>
-          </div>
+          )}
 
           {/* Stock inicial: solo al crear */}
           {isNew && (

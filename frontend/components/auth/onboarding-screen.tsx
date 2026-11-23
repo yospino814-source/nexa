@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  Boxes,
   Building,
   CheckCircle2,
   ChevronRight,
@@ -12,12 +13,17 @@ import {
   FileText,
   Loader2,
   Package,
+  Store,
   Users,
+  UtensilsCrossed,
+  Warehouse,
+  Wine,
 } from "lucide-react";
 
-import { api, ApiError, friendlyError } from "@/lib/api";
+import { api, ApiError, friendlyError, type BusinessType } from "@/lib/api";
 import { useSession } from "@/lib/stores/session";
 import { AUTH_ENABLED } from "@/lib/supabase/config";
+import { cn } from "@/lib/utils";
 
 import {
   AuthShell,
@@ -26,16 +32,31 @@ import {
   primaryButtonClass,
 } from "./auth-shell";
 
+const BUSINESS_OPTIONS: {
+  value: BusinessType;
+  icon: typeof Store;
+  title: string;
+  description: string;
+}[] = [
+  { value: "TIENDA", icon: Store, title: "Tienda", description: "Productos de uso diario" },
+  { value: "LICORERA", icon: Wine, title: "Licorera", description: "Licores, cervezas y cigarrillos" },
+  { value: "BODEGA", icon: Warehouse, title: "Bodega", description: "Stock en varios lugares" },
+  { value: "RESTAURANTE", icon: UtensilsCrossed, title: "Restaurante", description: "Comida y bebidas" },
+  { value: "OTRO", icon: Boxes, title: "Otro", description: "Otro tipo de negocio" },
+];
+
 export function OnboardingScreen() {
   const router = useRouter();
   const { status, error, name: sessionName, boot, invitations } = useSession();
 
   const [businessName, setBusinessName] = useState("");
+  const [businessType, setBusinessType] = useState<BusinessType>("TIENDA");
   const [branchName, setBranchName] = useState("Principal");
   const [customName, setCustomName] = useState<string | null>(null);
   const fullName = customName ?? sessionName ?? "";
 
   const [businessNameError, setBusinessNameError] = useState<string | null>(null);
+  const [businessTypeError, setBusinessTypeError] = useState<string | null>(null);
   const [branchNameError, setBranchNameError] = useState<string | null>(null);
   const [fullNameError, setFullNameError] = useState<string | null>(null);
   const [generalError, setGeneralError] = useState<string | null>(null);
@@ -60,6 +81,7 @@ export function OnboardingScreen() {
     e.preventDefault();
 
     setBusinessNameError(null);
+    setBusinessTypeError(null);
     setBranchNameError(null);
     setFullNameError(null);
     setGeneralError(null);
@@ -70,6 +92,7 @@ export function OnboardingScreen() {
         business_name: businessName,
         branch_name: branchName,
         full_name: fullName,
+        business_type: businessType,
       });
 
       await boot();
@@ -86,6 +109,8 @@ export function OnboardingScreen() {
           const msg = friendlyError(err);
           if (field === "business_name") {
             setBusinessNameError(msg);
+          } else if (field === "business_type") {
+            setBusinessTypeError(msg);
           } else if (field === "branch_name") {
             setBranchNameError(msg);
           } else if (field === "full_name") {
@@ -249,6 +274,50 @@ export function OnboardingScreen() {
           </p>
           {businessNameError && (
             <p className="text-xs font-medium text-red-600">{businessNameError}</p>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          <FieldLabel>¿Qué tipo de negocio es?</FieldLabel>
+          <div
+            role="radiogroup"
+            aria-label="Tipo de negocio"
+            className="grid grid-cols-2 gap-2.5 sm:grid-cols-3"
+          >
+            {BUSINESS_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              const isSelected = businessType === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  onClick={() => setBusinessType(opt.value)}
+                  className={cn(
+                    "flex flex-col items-start rounded-2xl border p-3 text-left transition-all",
+                    isSelected
+                      ? "border-brand bg-brand-soft"
+                      : "border-slate-200 bg-white hover:border-slate-300",
+                  )}
+                >
+                  <Icon className={cn("size-5 mb-2", isSelected ? "text-brand" : "text-slate-500")} />
+                  <span className="text-sm font-semibold text-slate-900">{opt.title}</span>
+                  <span className="mt-0.5 text-xs text-slate-500">{opt.description}</span>
+                </button>
+              );
+            })}
+          </div>
+          {businessType === "RESTAURANTE" && (
+            <p className="text-xs text-slate-500">
+              Las mesas y la cocina llegan más adelante. Por ahora vendés en mostrador.
+            </p>
+          )}
+          <p className="text-xs text-slate-500">
+            Podés cambiar esto cuando quieras en Ajustes.
+          </p>
+          {businessTypeError && (
+            <p className="text-xs font-medium text-red-600">{businessTypeError}</p>
           )}
         </div>
 
