@@ -321,6 +321,7 @@ async fn load_account_tx(
             customer_id: None,
             customer_alias: None,
             coupon_code: None,
+            ..Default::default()
         };
         let quote = crate::sales::quote_tx(tx, scope, row.branch_id, qreq).await?;
         quote.total.to_string()
@@ -897,6 +898,7 @@ pub async fn pay_account(
         customer_id: acc.customer_id,
         customer_alias: None,
         coupon_code: req.coupon_code.clone(),
+        ..Default::default()
     };
     let quote = crate::sales::quote_tx(&mut tx, &scope, branch, qreq).await?;
 
@@ -913,6 +915,7 @@ pub async fn pay_account(
         coupon_code: req.coupon_code,
         credit_plan: None,
         credit_override_reason: None,
+        ..Default::default()
     };
 
     crate::sales::validate(&sale_req)?;
@@ -1212,6 +1215,7 @@ pub async fn resolve_account(
             customer_id: None,
             customer_alias: None,
             coupon_code: None,
+            ..Default::default()
         };
         let quote = crate::sales::quote_tx(&mut tx, &scope, branch, qreq).await?;
         let loss_amount = quote.total;

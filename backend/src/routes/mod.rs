@@ -31,6 +31,7 @@ mod compras;
 mod cuentas;
 mod inventario;
 mod ordenes;
+mod pin;
 mod reportes;
 mod ventas;
 
@@ -91,6 +92,7 @@ pub fn router() -> Router<AppState> {
         .merge(crate::product_images::router())
         .merge(crate::fiscal::router())
         .merge(cuentas::router())
+        .merge(pin::router())
 }
 
 #[derive(Deserialize)]

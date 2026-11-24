@@ -119,6 +119,7 @@ No hace falta tener Rust instalado, solo Docker. Sin `DATABASE_URL`, `cargo test
   | `inventario.rs` | Existencias, kardex, traslados, bodegas |
   | `compras.rs` | Proveedores, compras, cuentas por pagar, gastos |
   | `administracion.rs` | Permisos, ajustes, auditoría, usuarios, intentos de login |
+  | `pin.rs` | PIN del dueño y autorizaciones de descuentos (M22) |
   | `reportes.rs` | Reportes y tablero |
 
   Los pedidos por WhatsApp viven aparte, en `src/whatsapp/`, con su propio `router()`.
@@ -228,6 +229,8 @@ Todos, salvo `health`, exigen `Authorization: Bearer <JWT de Supabase>`. Los err
 | GET | `/v1/settings?branch_id=` | Ajustes operativos de sucursal (POS, caja, inventario, propinas, impresión) |
 | PUT | `/v1/settings?branch_id=` | Modificar ajustes operativos de sucursal (incluye `features.business_type`, `features.uses_warehouses`, `features.uses_alcohol`) |
 | GET | `/v1/audit?from=&to=&user_id=&action=&limit=` | Registro de auditoría inmutable |
+| PUT | `/v1/me/pin` | Crear o cambiar el PIN numérico (4-6 dígitos) del `DUENO` `{ pin, current_pin? }` |
+| GET | `/v1/pin-authorizations?branch_id=&from=&to=` | Historial de descuentos autorizados con PIN del dueño (`reports:read`) |
 | GET | `/v1/reports/dashboard?branch_id=&from=&to=` | Métricas, ventas por hora/día, top 10, métodos de pago, stock bajo y cartera vencida del panel (`reports:read`; `branch_id` opcional) |
 | GET | `/v1/reports/sales-by-day?branch_id=&from=&to=&format=` | Ventas por día: cantidad, venta bruta, devoluciones, venta neta, ticket promedio y margen (`reports:read`; `format=json\|csv`) |
 | GET | `/v1/reports/sales-by-product?branch_id=&from=&to=&format=` | Ventas por producto: SKU, categoría, cantidad, venta sin impuesto, costo, margen y % margen (`reports:read`; `format=json\|csv`) |

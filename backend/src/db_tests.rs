@@ -3549,7 +3549,7 @@ async fn f1_promotions(app: &PgPool, admin: &PgPool) {
             min_subtotal: None,
             max_discount: None,
             starts_at: now - chrono::Duration::hours(2),
-            ends_at: None,
+            ends_at: Some(now + chrono::Duration::days(30)),
             priority: Some(10),
             usage_limit: None,
             per_customer_limit: None,
@@ -3580,7 +3580,7 @@ async fn f1_promotions(app: &PgPool, admin: &PgPool) {
             min_subtotal: None,
             max_discount: None,
             starts_at: now + chrono::Duration::days(2),
-            ends_at: None,
+            ends_at: Some(now + chrono::Duration::days(30)),
             priority: Some(10),
             usage_limit: None,
             per_customer_limit: None,
@@ -3608,7 +3608,7 @@ async fn f1_promotions(app: &PgPool, admin: &PgPool) {
             min_subtotal: None,
             max_discount: None,
             starts_at: now - chrono::Duration::days(5),
-            ends_at: Some(now - chrono::Duration::days(1)),
+            ends_at: Some(now + chrono::Duration::days(5)),
             priority: Some(10),
             usage_limit: None,
             per_customer_limit: None,
@@ -3620,6 +3620,12 @@ async fn f1_promotions(app: &PgPool, admin: &PgPool) {
     .await
     .unwrap();
     crate::promotions::activate(app, &c_owner, p_vencida.id)
+        .await
+        .unwrap();
+    sqlx::query("update promotions set ends_at = $1 where id = $2")
+        .bind(now - chrono::Duration::days(1))
+        .bind(p_vencida.id)
+        .execute(admin)
         .await
         .unwrap();
 
@@ -3666,7 +3672,7 @@ async fn f1_promotions(app: &PgPool, admin: &PgPool) {
             min_subtotal: None,
             max_discount: None,
             starts_at: now - chrono::Duration::hours(1),
-            ends_at: None,
+            ends_at: Some(now + chrono::Duration::days(30)),
             priority: Some(1),
             usage_limit: Some(1),
             per_customer_limit: None,
@@ -3783,7 +3789,7 @@ async fn f1_promotions(app: &PgPool, admin: &PgPool) {
             min_subtotal: None,
             max_discount: None,
             starts_at: now - chrono::Duration::hours(1),
-            ends_at: None,
+            ends_at: Some(now + chrono::Duration::days(30)),
             priority: Some(5),
             usage_limit: None,
             per_customer_limit: Some(1),
@@ -4030,6 +4036,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
             customer_id: None,
             customer_alias: None,
             coupon_code: Some("NOEXISTE123".into()),
+            ..Default::default()
         },
     )
     .await
@@ -4086,6 +4093,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
             customer_id: None,
             customer_alias: None,
             coupon_code: Some("INACTIVO10".into()),
+            ..Default::default()
         },
     )
     .await
@@ -4140,6 +4148,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
             customer_id: None,
             customer_alias: None,
             coupon_code: Some("FUTURO10".into()),
+            ..Default::default()
         },
     )
     .await
@@ -4194,6 +4203,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
             customer_id: None,
             customer_alias: None,
             coupon_code: Some("VENCIDO10".into()),
+            ..Default::default()
         },
     )
     .await
@@ -4368,6 +4378,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
             customer_id: None,
             customer_alias: None,
             coupon_code: Some("CLIENTE10".into()),
+            ..Default::default()
         },
     )
     .await
@@ -4534,6 +4545,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
             customer_id: None,
             customer_alias: None,
             coupon_code: Some("MINIMO50K".into()),
+            ..Default::default()
         },
     )
     .await
@@ -4589,6 +4601,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
             customer_id: None,
             customer_alias: None,
             coupon_code: Some("SOLOPAPAS".into()),
+            ..Default::default()
         },
     )
     .await
@@ -4612,7 +4625,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
             min_subtotal: None,
             max_discount: None,
             starts_at: now - chrono::Duration::hours(1),
-            ends_at: None,
+            ends_at: Some(now + chrono::Duration::days(30)),
             priority: Some(10),
             usage_limit: None,
             per_customer_limit: None,
@@ -4672,6 +4685,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
             customer_id: None,
             customer_alias: None,
             coupon_code: Some("COMBOPROMO".into()),
+            ..Default::default()
         },
     )
     .await
@@ -10288,6 +10302,7 @@ async fn f3_customers(app: &PgPool, admin: &PgPool) {
             coupon_code: None,
             credit_plan: None,
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await
@@ -10363,6 +10378,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
             coupon_code: None,
             credit_plan: None,
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await;
@@ -10441,6 +10457,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
             coupon_code: None,
             credit_plan: None,
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await;
@@ -10493,6 +10510,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
             coupon_code: None,
             credit_plan: None,
             credit_override_reason: Some("Autorizado por supervisor".into()),
+            ..Default::default()
         },
     )
     .await;
@@ -10544,6 +10562,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
             coupon_code: None,
             credit_plan: None,
             credit_override_reason: Some("Autorizado por gerencia general".into()),
+            ..Default::default()
         },
     )
     .await
@@ -10659,6 +10678,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
             coupon_code: None,
             credit_plan: None,
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await;
@@ -10754,6 +10774,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
                 interest_type: crate::credit::InterestType::Simple,
             }),
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await
@@ -10893,6 +10914,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
             coupon_code: None,
             credit_plan: None,
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await;
@@ -10946,6 +10968,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
                 interest_type: crate::credit::InterestType::Simple,
             }),
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await;
@@ -11000,6 +11023,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
                 interest_type: crate::credit::InterestType::Simple,
             }),
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await;
@@ -11053,6 +11077,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
                 interest_type: crate::credit::InterestType::Simple,
             }),
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await;
@@ -11128,6 +11153,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
             coupon_code: None,
             credit_plan: None,
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await
@@ -11216,6 +11242,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
                 interest_type: crate::credit::InterestType::Simple,
             }),
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await
@@ -11319,6 +11346,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
             coupon_code: None,
             credit_plan: None,
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await
@@ -11415,6 +11443,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
             coupon_code: None,
             credit_plan: None,
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await
@@ -11532,6 +11561,7 @@ async fn f3_payments(app: &PgPool, admin: &PgPool) {
                 interest_type: crate::credit::InterestType::Simple,
             }),
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await
@@ -11937,6 +11967,7 @@ async fn f3_aging(app: &PgPool, admin: &PgPool) {
             coupon_code: None,
             credit_plan: None,
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await
@@ -13392,6 +13423,7 @@ async fn s5_sales_view(app: &PgPool, admin: &PgPool) {
                 interest_type: crate::credit::InterestType::Simple,
             }),
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await
@@ -13762,6 +13794,7 @@ async fn f7_dashboard(app: &PgPool, admin: &PgPool) {
                 coupon_code: None,
                 credit_plan: None,
                 credit_override_reason: None,
+                ..Default::default()
             },
         )
         .await
@@ -13801,6 +13834,7 @@ async fn f7_dashboard(app: &PgPool, admin: &PgPool) {
             coupon_code: None,
             credit_plan: None,
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await
@@ -13926,6 +13960,7 @@ async fn f7_dashboard(app: &PgPool, admin: &PgPool) {
                 interest_type: crate::credit::InterestType::Simple,
             }),
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await
@@ -13979,6 +14014,7 @@ async fn f7_dashboard(app: &PgPool, admin: &PgPool) {
             coupon_code: None,
             credit_plan: None,
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await
@@ -14416,6 +14452,7 @@ async fn f7_reports(app: &PgPool, admin: &PgPool) {
             coupon_code: None,
             credit_plan: None,
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await
@@ -14462,6 +14499,7 @@ async fn f7_reports(app: &PgPool, admin: &PgPool) {
                 coupon_code: None,
                 credit_plan: None,
                 credit_override_reason: None,
+                ..Default::default()
             },
         )
         .await
@@ -14567,6 +14605,7 @@ async fn f7_reports(app: &PgPool, admin: &PgPool) {
                 interest_type: crate::credit::InterestType::Simple,
             }),
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await
@@ -14653,6 +14692,7 @@ async fn f7_reports(app: &PgPool, admin: &PgPool) {
             coupon_code: None,
             credit_plan: None,
             credit_override_reason: None,
+            ..Default::default()
         },
     )
     .await

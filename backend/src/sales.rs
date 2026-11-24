@@ -104,6 +104,8 @@ pub struct SaleRequest {
     pub credit_plan: Option<crate::credit::CreditPlan>,
     #[serde(default)]
     pub credit_override_reason: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub discount_owner_pin: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -120,6 +122,9 @@ pub struct QuoteRequest {
     pub customer_alias: Option<String>,
     #[serde(default)]
     pub coupon_code: Option<String>,
+    #[allow(dead_code)]
+    #[serde(default, skip_serializing)]
+    pub discount_owner_pin: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -293,7 +298,25 @@ pub async fn checkout(
     validate(&req)?;
     let (scope, mut tx) = tenancy::begin_in_branch(pool, claims, req.branch_id).await?;
     scope.require(Action::Charge)?;
-    let result = checkout_tx(&mut tx, &scope, &req).await?;
+
+    let discount_authorized_by = if !scope.has_permission("pos:discount") {
+        if let Some(pin) = req
+            .discount_owner_pin
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            Some(crate::pin::verify_owner_pin(pool, &scope, scope.user, pin).await?)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    let result =
+        checkout_with_session_and_pin_tx(&mut tx, &scope, &req, None, discount_authorized_by)
+            .await?;
     tx.commit().await?;
     Ok(result)
 }
@@ -450,6 +473,7 @@ async fn prepare_pricing_lines(
     settings: &crate::settings::BranchSettings,
     customer_id: Option<Uuid>,
     items: &[SaleItem],
+    discount_authorized: bool,
 ) -> Result<(Vec<PriceLine>, Vec<PrepItemInfo>), ApiError> {
     let mut price_lines = Vec::with_capacity(items.len());
     let mut prep_infos = Vec::with_capacity(items.len());
@@ -469,8 +493,8 @@ async fn prepare_pricing_lines(
                     Some(serde_json::json!({ "max": settings.pos.max_discount_pct })),
                 ));
             }
-            if disc > Decimal::ZERO {
-                scope.require_permission("pos:discount")?;
+            if disc > Decimal::ZERO && !discount_authorized {
+                return Err(ApiError::Domain(DomainError::Forbidden));
             }
         }
 
@@ -809,7 +833,7 @@ async fn prepare_pricing_lines(
                         };
 
                         let matches_customer = customer_tier_id.flatten() == Some(tid);
-                        let has_discount_perm = scope.has_permission("pos:discount");
+                        let has_discount_perm = discount_authorized;
 
                         if !matches_customer && !has_discount_perm {
                             return Err(ApiError::Domain(DomainError::Forbidden));
@@ -964,6 +988,7 @@ async fn prepare_pricing_lines(
     Ok((price_lines, prep_infos))
 }
 
+#[allow(dead_code)]
 pub async fn checkout_tx(
     tx: &mut Tx<'_>,
     scope: &Scope,
@@ -977,6 +1002,16 @@ pub async fn checkout_with_session_tx(
     scope: &Scope,
     req: &SaleRequest,
     session_override: Option<Uuid>,
+) -> Result<Checkout, ApiError> {
+    checkout_with_session_and_pin_tx(tx, scope, req, session_override, None).await
+}
+
+async fn checkout_with_session_and_pin_tx(
+    tx: &mut Tx<'_>,
+    scope: &Scope,
+    req: &SaleRequest,
+    session_override: Option<Uuid>,
+    discount_authorized_by: Option<Uuid>,
 ) -> Result<Checkout, ApiError> {
     let body = serde_json::to_value(req).map_err(anyhow::Error::from)?;
     let branch = req.branch_id;
@@ -1056,8 +1091,18 @@ pub async fn checkout_with_session_tx(
     };
 
     // 5. Cargar contexto de precios y validar
-    let (price_lines, prep_infos) =
-        prepare_pricing_lines(tx, scope, branch, &settings, req.customer_id, &req.items).await?;
+    let discount_authorized =
+        scope.has_permission("pos:discount") || discount_authorized_by.is_some();
+    let (price_lines, prep_infos) = prepare_pricing_lines(
+        tx,
+        scope,
+        branch,
+        &settings,
+        req.customer_id,
+        &req.items,
+        discount_authorized,
+    )
+    .await?;
 
     let promos = crate::promotions::load_active_rules_tx(
         tx,
@@ -1603,6 +1648,34 @@ pub async fn checkout_with_session_tx(
         .await?;
     }
 
+    if let Some(owner_id) = discount_authorized_by {
+        let total_manual_disc: Decimal = priced_cart.lines.iter().map(|l| l.discount.manual).sum();
+        let mut detail_lines: Vec<serde_json::Value> = Vec::new();
+        for pl in &price_lines {
+            if let Some(pct) = pl.manual_pct
+                && pct > Decimal::ZERO
+            {
+                detail_lines.push(serde_json::json!({
+                    "product_id": pl.product_id,
+                    "discount_pct": pct,
+                }));
+            }
+        }
+        if total_manual_disc > Decimal::ZERO || !detail_lines.is_empty() || price_lines.iter().any(|l| l.tier_id.is_some()) {
+            crate::pin::record_authorization_tx(
+                tx,
+                scope,
+                branch,
+                Some(req.id),
+                scope.user,
+                owner_id,
+                total_manual_disc,
+                serde_json::json!({ "lines": detail_lines }),
+            )
+            .await?;
+        }
+    }
+
     Ok(Checkout::Created(load_response(tx, req.id).await?))
 }
 
@@ -1646,8 +1719,16 @@ pub async fn quote_tx(
     )
     .await?;
 
-    let (price_lines, prep_infos) =
-        prepare_pricing_lines(tx, scope, branch_id, &settings, req.customer_id, &req.items).await?;
+    let (price_lines, prep_infos) = prepare_pricing_lines(
+        tx,
+        scope,
+        branch_id,
+        &settings,
+        req.customer_id,
+        &req.items,
+        true,
+    )
+    .await?;
 
     let promos = crate::promotions::load_active_rules_tx(
         tx,

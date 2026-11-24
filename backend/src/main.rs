@@ -21,6 +21,7 @@ mod orders;
 pub mod outbox;
 pub mod payables;
 pub mod permissions;
+pub mod pin;
 pub mod pricing;
 mod procurement;
 pub mod product_images;
