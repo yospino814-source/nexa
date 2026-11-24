@@ -367,6 +367,10 @@ pub async fn ensure_branch_in_tenant(
 #[derive(Debug, Deserialize)]
 pub struct CreateBranchRequest {
     pub name: String,
+    /// Si viene `Some(branch_id)`, copia los `features` (interruptores) de esa sucursal.
+    /// Si es `None`, la nueva sucursal inicia con los valores por defecto del sistema.
+    #[serde(default)]
+    pub copy_features_from: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow, Clone)]
@@ -402,6 +406,25 @@ pub async fn create_branch(
         ));
     }
 
+    if let Some(source_id) = req.copy_features_from {
+        let source_belongs: bool = sqlx::query_scalar(
+            "select exists(select 1 from branches where tenant_id = $1 and id = $2)",
+        )
+        .bind(scope.tenant)
+        .bind(source_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        if !source_belongs {
+            return Err(crate::error::coded(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "BRANCH_SOURCE_INVALID",
+                "La sucursal de origen no pertenece a este negocio.",
+                None,
+            ));
+        }
+    }
+
     let exists: bool = sqlx::query_scalar(
         "select exists(select 1 from branches where tenant_id = $1 and lower(name) = lower($2))",
     )
@@ -426,6 +449,36 @@ pub async fn create_branch(
     .bind(name)
     .fetch_one(&mut *tx)
     .await?;
+
+    if let Some(source_id) = req.copy_features_from {
+        let source_raw: Option<serde_json::Value> = sqlx::query_scalar(
+            "select data from branch_settings where branch_id = $1 and tenant_id = $2",
+        )
+        .bind(source_id)
+        .bind(scope.tenant)
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        let source_settings: crate::settings::BranchSettings = source_raw
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default();
+
+        let initial = crate::settings::BranchSettings {
+            features: source_settings.features,
+            ..Default::default()
+        };
+        let initial_json = serde_json::to_value(&initial).map_err(anyhow::Error::from)?;
+        sqlx::query(
+            "insert into branch_settings (branch_id, tenant_id, data, updated_by, updated_at)
+             values ($1, $2, $3, $4, now())",
+        )
+        .bind(branch.id)
+        .bind(scope.tenant)
+        .bind(&initial_json)
+        .bind(scope.user)
+        .execute(&mut *tx)
+        .await?;
+    }
 
     crate::audit::record_tx(
         &mut tx,

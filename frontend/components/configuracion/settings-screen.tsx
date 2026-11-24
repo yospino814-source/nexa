@@ -91,6 +91,7 @@ export function SettingsScreen() {
 
   const [newBranchModalOpen, setNewBranchModalOpen] = useState(false);
   const [newBranchName, setNewBranchName] = useState("");
+  const [copyBranchFeatures, setCopyBranchFeatures] = useState(true);
   const [savingNewBranch, setSavingNewBranch] = useState(false);
 
   // Branch settings
@@ -1047,9 +1048,14 @@ export function SettingsScreen() {
                 e.preventDefault();
                 setSavingNewBranch(true);
                 try {
-                  await api.branches.create({ name: newBranchName });
+                  await api.branches.create({
+                    name: newBranchName,
+                    copy_features_from: copyBranchFeatures ? currentBranch.id : null,
+                  });
                   await boot();
                   setNewBranchModalOpen(false);
+                  setNewBranchName("");
+                  setCopyBranchFeatures(true);
                   notify("Sucursal creada exitosamente");
                 } catch (err) {
                   notify(friendlyError(err));
@@ -1069,6 +1075,40 @@ export function SettingsScreen() {
                   placeholder="Nombre de la sucursal"
                   className="mt-1 h-10 w-full rounded-2xl border border-slate-200 bg-white px-3.5 text-sm outline-none focus:border-slate-900"
                 />
+              </div>
+
+              <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+                <p className="text-xs font-semibold text-slate-700">Funciones iniciales de la sucursal</p>
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs text-slate-700">
+                  <input
+                    type="radio"
+                    name="new-branch-features"
+                    checked={copyBranchFeatures}
+                    onChange={() => setCopyBranchFeatures(true)}
+                    className="mt-0.5 accent-slate-900"
+                  />
+                  <span>
+                    <span className="font-semibold text-slate-900">Copiar de {currentBranch.name}</span>
+                    <span className="block text-[11px] text-slate-500">
+                      Mantiene los mismos interruptores activos (bodegas, licores, fiado, mesas).
+                    </span>
+                  </span>
+                </label>
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs text-slate-700">
+                  <input
+                    type="radio"
+                    name="new-branch-features"
+                    checked={!copyBranchFeatures}
+                    onChange={() => setCopyBranchFeatures(false)}
+                    className="mt-0.5 accent-slate-900"
+                  />
+                  <span>
+                    <span className="font-semibold text-slate-900">Usar valores por defecto</span>
+                    <span className="block text-[11px] text-slate-500">
+                      Arranca con la configuración estándar del sistema (bodegas y licores activos; fiado y mesas apagados).
+                    </span>
+                  </span>
+                </label>
               </div>
 
               <div className="flex justify-end gap-2 pt-2">

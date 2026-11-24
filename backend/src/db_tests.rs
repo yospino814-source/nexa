@@ -12759,7 +12759,10 @@ async fn s3_business(app: &PgPool, admin: &PgPool) {
     let err_branch_admin_caja = tenancy::create_branch(
         app,
         &admin_caja_c,
-        tenancy::CreateBranchRequest { name: "Sur".into() },
+        tenancy::CreateBranchRequest {
+            name: "Sur".into(),
+            copy_features_from: None,
+        },
     )
     .await
     .unwrap_err();
@@ -12777,6 +12780,7 @@ async fn s3_business(app: &PgPool, admin: &PgPool) {
         &owner_c,
         tenancy::CreateBranchRequest {
             name: "Norte".into(),
+            copy_features_from: None,
         },
     )
     .await
@@ -12806,6 +12810,7 @@ async fn s3_business(app: &PgPool, admin: &PgPool) {
         &owner_c,
         tenancy::CreateBranchRequest {
             name: "norte".into(),
+            copy_features_from: None,
         },
     )
     .await
@@ -16961,6 +16966,37 @@ async fn m24_negocio(app: &PgPool, admin: &PgPool) {
     };
     let err_cashier_write = settings::update_settings(app, &c_cashier1, req_cashier_write).await;
     assert!(is_forbidden(&err_cashier_write), "CAJERO no debe poder guardar settings (403 settings:write)");
+
+    // 11. Crear sucursal copiando features de la sucursal actual vs por defecto.
+    let copied_branch = tenancy::create_branch(
+        app,
+        &c_owner1,
+        tenancy::CreateBranchRequest {
+            name: "Sede Copiada".into(),
+            copy_features_from: Some(resp1.branch_id),
+        },
+    )
+    .await
+    .expect("crear sucursal copiando features");
+    let s_copied = settings::get_settings(app, &c_owner1, copied_branch.id).await.unwrap();
+    assert!(!s_copied.features.uses_warehouses, "debe copiar uses_warehouses = false");
+    assert!(!s_copied.features.uses_alcohol, "debe copiar uses_alcohol = false");
+    assert_eq!(s_copied.features.business_type, "LICORERA");
+
+    let default_branch = tenancy::create_branch(
+        app,
+        &c_owner1,
+        tenancy::CreateBranchRequest {
+            name: "Sede Default".into(),
+            copy_features_from: None,
+        },
+    )
+    .await
+    .expect("crear sucursal con valores por defecto");
+    let s_default = settings::get_settings(app, &c_owner1, default_branch.id).await.unwrap();
+    assert!(s_default.features.uses_warehouses, "por defecto uses_warehouses = true");
+    assert!(s_default.features.uses_alcohol, "por defecto uses_alcohol = true");
+    assert_eq!(s_default.features.business_type, "OTRO");
 
     cleanup(admin, resp1.tenant_id, &[u1, cashier1]).await;
     cleanup(admin, resp2.tenant_id, &[u2]).await;

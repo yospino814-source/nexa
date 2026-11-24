@@ -140,7 +140,7 @@ Todos, salvo `health`, exigen `Authorization: Bearer <JWT de Supabase>`. Los err
 | GET | `/v1/health`, `/v1/health/db` | Salud del servicio y de la BD |
 | GET | `/v1/context` | uid, tenant, sucursal y rol resueltos |
 | GET | `/v1/branches` | Sucursales del usuario con su rol en cada una |
-| POST | `/v1/branches` | Crear sucursal nueva con bodega Principal y Caja 1 (solo `DUENO`) |
+| POST | `/v1/branches` | Crear sucursal nueva con bodega Principal y Caja 1; opcional `copy_features_from` para copiar interruptores (solo `DUENO`) |
 | PUT | `/v1/branches/{id}` | Actualizar nombre de sucursal (`settings:write`) |
 | GET | `/v1/catalog?branch_id=` | Catálogo con precio, impuesto y disponible |
 | GET | `/v1/products/{id}/recipe` | Insumos de un producto compuesto |

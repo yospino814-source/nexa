@@ -604,6 +604,23 @@ export async function mockCreateBranch(input: CreateBranchInput): Promise<Branch
     userCount: 1,
   });
 
+  if (input.copy_features_from) {
+    const source = mockGetSettings(input.copy_features_from);
+    const cloned = structuredClone(mockBranchSettings[BRANCH_CENTRO]);
+    cloned.features = structuredClone(source.features);
+    mockBranchSettings[id] = cloned;
+  } else {
+    const defaults = structuredClone(mockBranchSettings[BRANCH_CENTRO]);
+    defaults.features = {
+      uses_credit: false,
+      uses_tables: false,
+      business_type: "OTRO",
+      uses_warehouses: true,
+      uses_alcohol: true,
+    };
+    mockBranchSettings[id] = defaults;
+  }
+
   return { id, name };
 }
 

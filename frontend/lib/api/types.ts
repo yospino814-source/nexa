@@ -643,6 +643,7 @@ export type ProductInput = {
   name: string;
   sku?: string | null;
   barcode?: string | null;
+  category?: string | null;
   kind?: ProductKind;
   usage?: ProductUsage;
   unit_measure_code: string;
@@ -713,6 +714,8 @@ export type StockLevel = {
   updated_at: string | null;
   archived?: boolean;
   track_lots?: boolean;
+  alcohol_degrees?: Decimal | number | null;
+  volume_ml?: number | null;
 };
 
 /** GET /v1/inventory/alerts?branch_id= — src/inventory.rs::StockAlert */
@@ -1899,6 +1902,7 @@ export type UpdateBusinessInput = {
 
 export type CreateBranchInput = {
   name: string;
+  copy_features_from?: Uuid | null;
 };
 
 export type UpdateBranchInput = {
