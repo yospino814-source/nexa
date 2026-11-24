@@ -56,6 +56,8 @@ pub struct PromotionDto {
     pub usage_count: i32,
     pub per_customer_limit: Option<i32>,
     pub skip_tier_lines: bool,
+    pub approved_by: Option<Uuid>,
+    pub approved_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub product_ids: Vec<Uuid>,
     pub category_ids: Vec<Uuid>,
@@ -212,7 +214,7 @@ pub async fn list(
     let rows = sqlx::query(
         "select id, branch_id, name, kind, value, scope, min_qty, min_subtotal, max_discount,
                 starts_at, ends_at, status, priority, usage_limit, usage_count,
-                per_customer_limit, skip_tier_lines, created_at
+                per_customer_limit, skip_tier_lines, approved_by, approved_at, created_at
          from promotions
          where tenant_id = $1
          order by created_at desc",
@@ -273,6 +275,8 @@ pub async fn list(
             usage_count: row.get("usage_count"),
             per_customer_limit: row.get("per_customer_limit"),
             skip_tier_lines: row.get("skip_tier_lines"),
+            approved_by: row.get("approved_by"),
+            approved_at: row.get("approved_at"),
             created_at: row.get("created_at"),
             product_ids,
             category_ids,
@@ -289,7 +293,7 @@ pub async fn create(
     input: CreatePromotionInput,
 ) -> Result<PromotionDto, ApiError> {
     let (scope, mut tx) = tenancy::begin(pool, claims).await?;
-    scope.require_permission("settings:write")?;
+    scope.require_permission("promotions:propose")?;
     validate_promotion_input(&input)?;
 
     let tenant = scope.tenant;
@@ -372,6 +376,8 @@ pub async fn create(
         usage_count: 0,
         per_customer_limit: input.per_customer_limit,
         skip_tier_lines,
+        approved_by: None,
+        approved_at: None,
         created_at: now,
         product_ids: p_ids,
         category_ids: c_ids,
@@ -385,30 +391,42 @@ pub async fn update(
     input: CreatePromotionInput,
 ) -> Result<PromotionDto, ApiError> {
     let (scope, mut tx) = tenancy::begin(pool, claims).await?;
-    scope.require_permission("settings:write")?;
+    scope.require_permission("promotions:propose")?;
     validate_promotion_input(&input)?;
 
     let tenant = scope.tenant;
     let now = Utc::now();
 
-    let cur: Option<(String, i32, DateTime<Utc>)> = sqlx::query_as(
-        "select status, usage_count, created_at from promotions where id = $1 and tenant_id = $2",
-    )
-    .bind(id)
-    .bind(tenant)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let cur: Option<(String, i32, DateTime<Utc>, Option<Uuid>, Option<DateTime<Utc>>)> =
+        sqlx::query_as(
+            "select status, usage_count, created_at, approved_by, approved_at
+               from promotions
+              where id = $1 and tenant_id = $2
+              for update",
+        )
+        .bind(id)
+        .bind(tenant)
+        .fetch_optional(&mut *tx)
+        .await?;
 
-    let (status, usage_count, created_at) = cur.ok_or(DomainError::NotFound)?;
+    let (status, usage_count, created_at, prev_approved_by, prev_approved_at) =
+        cur.ok_or(DomainError::NotFound)?;
 
-    if status != "BORRADOR" && status != "PAUSADA" {
+    if status != "BORRADOR" && status != "PAUSADA" && status != "ACTIVA" {
         return Err(error::coded(
             StatusCode::CONFLICT,
             "PROMOTION_NOT_EDITABLE",
-            "Solo se pueden editar promociones en estado BORRADOR o PAUSADA",
+            "Solo se pueden editar promociones en estado BORRADOR, PAUSADA o ACTIVA",
             None,
         ));
     }
+
+    let can_approve = scope.has_permission("promotions:approve");
+    let (next_status, next_approved_by, next_approved_at) = if status == "ACTIVA" && !can_approve {
+        ("BORRADOR".to_string(), None, None)
+    } else {
+        (status.clone(), prev_approved_by, prev_approved_at)
+    };
 
     let name = input.name.trim();
     let priority = input.priority.unwrap_or(0);
@@ -429,7 +447,10 @@ pub async fn update(
              priority = $13,
              usage_limit = $14,
              per_customer_limit = $15,
-             skip_tier_lines = $16
+             skip_tier_lines = $16,
+             status = $17,
+             approved_by = $18,
+             approved_at = $19
          where id = $1 and tenant_id = $2",
     )
     .bind(id)
@@ -448,6 +469,9 @@ pub async fn update(
     .bind(input.usage_limit)
     .bind(input.per_customer_limit)
     .bind(skip_tier_lines)
+    .bind(&next_status)
+    .bind(next_approved_by)
+    .bind(next_approved_at)
     .execute(&mut *tx)
     .await?;
 
@@ -482,7 +506,7 @@ pub async fn update(
         .await?;
     }
 
-    let eff = effective_status(&status, input.starts_at, input.ends_at, now);
+    let eff = effective_status(&next_status, input.starts_at, input.ends_at, now);
 
     tx.commit().await?;
 
@@ -498,13 +522,15 @@ pub async fn update(
         max_discount: input.max_discount,
         starts_at: input.starts_at,
         ends_at: input.ends_at,
-        status,
+        status: next_status,
         effective_status: eff.to_string(),
         priority,
         usage_limit: input.usage_limit,
         usage_count,
         per_customer_limit: input.per_customer_limit,
         skip_tier_lines,
+        approved_by: next_approved_by,
+        approved_at: next_approved_at,
         created_at,
         product_ids: p_ids,
         category_ids: c_ids,
@@ -513,23 +539,68 @@ pub async fn update(
 
 pub async fn activate(pool: &PgPool, claims: &Claims, id: Uuid) -> Result<(), ApiError> {
     let (scope, mut tx) = tenancy::begin(pool, claims).await?;
-    scope.require_permission("settings:write")?;
+    scope.require_permission("promotions:approve")?;
 
-    let updated = sqlx::query(
-        "update promotions
-         set status = 'ACTIVA'
-         where id = $1 and tenant_id = $2 and status in ('BORRADOR', 'PAUSADA')",
+    let cur: Option<(String, Option<DateTime<Utc>>)> = sqlx::query_as(
+        "select status, ends_at from promotions where id = $1 and tenant_id = $2 for update",
     )
     .bind(id)
     .bind(scope.tenant)
-    .execute(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await?;
 
-    if updated.rows_affected() == 0 {
+    let (old_status, ends_at) = cur.ok_or(DomainError::NotFound)?;
+    if old_status != "BORRADOR" && old_status != "PAUSADA" {
         return Err(error::state(
             "promotion cannot be activated or does not exist",
         ));
     }
+
+    let now = Utc::now();
+    let Some(ends) = ends_at else {
+        return Err(error::coded(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "PROMO_END_REQUIRED",
+            "Poné la fecha en que termina la promoción antes de activarla.",
+            None,
+        ));
+    };
+    if ends <= now {
+        return Err(error::coded(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "PROMO_END_IN_PAST",
+            "La fecha de fin ya pasó. Elegí una fecha futura.",
+            None,
+        ));
+    }
+
+    sqlx::query(
+        "update promotions
+         set status = 'ACTIVA', approved_by = $3, approved_at = $4
+         where id = $1 and tenant_id = $2",
+    )
+    .bind(id)
+    .bind(scope.tenant)
+    .bind(scope.user)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
+
+    crate::audit::record_tx(
+        &mut tx,
+        &scope,
+        "PROMOTION_APPROVED",
+        "promotions",
+        id,
+        Some(serde_json::json!({ "status": old_status })),
+        Some(serde_json::json!({
+            "status": "ACTIVA",
+            "approved_by": scope.user,
+            "ends_at": ends,
+        })),
+        None,
+    )
+    .await?;
 
     tx.commit().await?;
     Ok(())
@@ -537,7 +608,7 @@ pub async fn activate(pool: &PgPool, claims: &Claims, id: Uuid) -> Result<(), Ap
 
 pub async fn pause(pool: &PgPool, claims: &Claims, id: Uuid) -> Result<(), ApiError> {
     let (scope, mut tx) = tenancy::begin(pool, claims).await?;
-    scope.require_permission("settings:write")?;
+    scope.require_permission("promotions:approve")?;
 
     let updated = sqlx::query(
         "update promotions
@@ -552,6 +623,18 @@ pub async fn pause(pool: &PgPool, claims: &Claims, id: Uuid) -> Result<(), ApiEr
     if updated.rows_affected() == 0 {
         return Err(error::state("promotion is not active or does not exist"));
     }
+
+    crate::audit::record_tx(
+        &mut tx,
+        &scope,
+        "PROMOTION_PAUSED",
+        "promotions",
+        id,
+        Some(serde_json::json!({ "status": "ACTIVA" })),
+        Some(serde_json::json!({ "status": "PAUSADA" })),
+        None,
+    )
+    .await?;
 
     tx.commit().await?;
     Ok(())

@@ -65,8 +65,11 @@ impl Action {
 pub fn base_allows(role: &str, code: &str) -> bool {
     match role {
         "DUENO" => true,
-        // M21: el Admin tiene todo menos costos, márgenes y descuento suelto.
-        "ADMIN_CAJA" => !matches!(code, "costs:read" | "margins:read" | "pos:discount"),
+        // M21/M22: el Admin tiene todo menos costos, márgenes, descuento suelto y aprobar promos.
+        "ADMIN_CAJA" => !matches!(
+            code,
+            "costs:read" | "margins:read" | "pos:discount" | "promotions:approve"
+        ),
         "CAJERO" => matches!(
             code,
             "inventory:read"
@@ -108,6 +111,7 @@ pub fn base_allows(role: &str, code: &str) -> bool {
                 | "pos:refund"
                 | "inventory:adjust"
                 | "inventory:adjust_approve" // M21
+                | "promotions:propose" // M22
                 | "reports:read"
                 | "purchases:receive"
         ),
