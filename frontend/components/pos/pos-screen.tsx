@@ -122,7 +122,7 @@ export function PosScreen() {
       } else if (e.key === "F6") {
         const { selectedKey, lines: current } = useCart.getState();
         const selected = current.find((l) => l.key === selectedKey);
-        if (can("pos:discount") && selected && selected.productId !== null) setDiscountOpen(true);
+        if (selected && selected.productId !== null) setDiscountOpen(true);
       } else if (e.key === "F8") {
         setNotice(holdCurrentSale(branchId));
       } else if (e.key === "F9") {

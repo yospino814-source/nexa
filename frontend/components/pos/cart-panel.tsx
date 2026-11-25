@@ -249,17 +249,15 @@ export function CartPanel({
           >
             <Pencil className="size-3" /> {customer || customerAlias ? "Cambiar" : "Cliente (F4)"}
           </button>
-          {can("pos:discount") && (
-            <button
-              onClick={() => selectedLine && onDiscountDialogOpenChange(true)}
-              disabled={!selectedLine || selectedLine.productId === null}
-              aria-label="Descuento a la línea seleccionada (F6)"
-              title="Descuento a la línea seleccionada (F6)"
-              className="flex size-8 items-center justify-center rounded-lg border border-slate-300 bg-white shadow-xs hover:bg-slate-50 disabled:opacity-40"
-            >
-              <Percent className="size-3.5" />
-            </button>
-          )}
+          <button
+            onClick={() => selectedLine && onDiscountDialogOpenChange(true)}
+            disabled={!selectedLine || selectedLine.productId === null}
+            aria-label="Descuento a la línea seleccionada (F6)"
+            title="Descuento a la línea seleccionada (F6)"
+            className="flex size-8 items-center justify-center rounded-lg border border-slate-300 bg-white shadow-xs hover:bg-slate-50 disabled:opacity-40"
+          >
+            <Percent className="size-3.5" />
+          </button>
         </div>
       </div>
 

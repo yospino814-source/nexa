@@ -64,10 +64,16 @@ function statusBadge(st: PromotionEffectiveStatus) {
 export function PromotionsScreen() {
   const branch = useCurrentBranch();
   const can = useSession((s) => s.can);
-  const canWrite = can("settings:write");
+  const canPropose = can("promotions:propose") || can("settings:write");
+  const canApprove = can("promotions:approve");
+  const canWrite = canPropose || canApprove;
 
   const [tab, setTab] = useState("TODAS");
   const [toast, setToast] = useState<string | null>(null);
+  const [activatingPromo, setActivatingPromo] = useState<Promotion | null>(null);
+  const [activateEndsAt, setActivateEndsAt] = useState("");
+  const [activateError, setActivateError] = useState<string | null>(null);
+  const [activating, setActivating] = useState(false);
 
   const { data: promotions, loading, reload } = useApi(
     () => api.promotions.list(),
@@ -215,21 +221,79 @@ export function PromotionsScreen() {
     }
   }
 
-  async function toggleStatus(promo: Promotion) {
+  function openActivateDialog(promo: Promotion) {
+    setActivatingPromo(promo);
+    setActivateEndsAt(
+      promo.ends_at ? new Date(promo.ends_at).toISOString().slice(0, 16) : "",
+    );
+    setActivateError(null);
+  }
+
+  async function confirmActivate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activatingPromo) return;
+    if (!activateEndsAt) {
+      setActivateError("Poné la fecha en que termina la promoción antes de activarla.");
+      return;
+    }
+    setActivating(true);
+    setActivateError(null);
     try {
-      if (promo.status === "ACTIVA") {
-        await api.promotions.pause(promo.id);
-        setToast(`Promoción "${promo.name}" pausada`);
-      } else {
-        await api.promotions.activate(promo.id);
-        setToast(`Promoción "${promo.name}" activada`);
+      const targetEndsIso = new Date(activateEndsAt).toISOString();
+      const currentEndsIso = activatingPromo.ends_at
+        ? new Date(activatingPromo.ends_at).toISOString()
+        : null;
+      if (targetEndsIso !== currentEndsIso) {
+        await api.promotions.update(activatingPromo.id, {
+          branch_id: activatingPromo.branch_id,
+          name: activatingPromo.name,
+          kind: activatingPromo.kind,
+          value: Number(activatingPromo.value),
+          scope: activatingPromo.scope,
+          min_qty: activatingPromo.min_qty ? Number(activatingPromo.min_qty) : null,
+          min_subtotal: activatingPromo.min_subtotal ? Number(activatingPromo.min_subtotal) : null,
+          max_discount: activatingPromo.max_discount ? Number(activatingPromo.max_discount) : null,
+          starts_at: activatingPromo.starts_at,
+          ends_at: targetEndsIso,
+          priority: activatingPromo.priority,
+          usage_limit: activatingPromo.usage_limit,
+          per_customer_limit: activatingPromo.per_customer_limit,
+          skip_tier_lines: activatingPromo.skip_tier_lines,
+          product_ids: activatingPromo.product_ids,
+          category_ids: activatingPromo.category_ids,
+        });
       }
+      await api.promotions.activate(activatingPromo.id);
+      setToast(`Promoción "${activatingPromo.name}" activada`);
+      setActivatingPromo(null);
+      reload();
+      setTimeout(() => setToast(null), 3000);
+    } catch (err) {
+      setActivateError(friendlyError(err));
+    } finally {
+      setActivating(false);
+    }
+  }
+
+  async function toggleStatus(promo: Promotion) {
+    if (promo.status !== "ACTIVA") {
+      openActivateDialog(promo);
+      return;
+    }
+    try {
+      await api.promotions.pause(promo.id);
+      setToast(`Promoción "${promo.name}" pausada`);
       reload();
       setTimeout(() => setToast(null), 3000);
     } catch (err) {
       setToast(friendlyError(err));
       setTimeout(() => setToast(null), 4000);
     }
+  }
+
+  function requestApproval(promo: Promotion) {
+    setToast(`Promoción "${promo.name}" en borrador. Esperando al dueño.`);
+    setTimeout(() => setToast(null), 3000);
   }
 
   const list = useMemo(() => promotions ?? [], [promotions]);
@@ -371,8 +435,9 @@ export function PromotionsScreen() {
                       ? `${Number(p.value)} %`
                       : `${formatCOP(Number(p.value))} c/u`;
 
-                  const canEdit = canWrite && (p.status === "BORRADOR" || p.status === "PAUSADA");
-                  const canToggle = canWrite && (p.status === "ACTIVA" || p.status === "PAUSADA" || p.status === "BORRADOR");
+                  const canEdit = canPropose && (p.status === "BORRADOR" || p.status === "PAUSADA" || p.status === "ACTIVA");
+                  const canApproveToggle = canApprove && (p.status === "ACTIVA" || p.status === "PAUSADA" || p.status === "BORRADOR");
+                  const awaitingOwner = p.status === "BORRADOR" && canPropose && !canApprove;
 
                   return (
                     <tr key={p.id} className="hover:bg-slate-50/50 transition-colors">
@@ -415,25 +480,49 @@ export function PromotionsScreen() {
                         <span className="text-slate-400"> / {p.usage_limit ?? "∞"}</span>
                       </td>
                       <td className="px-4 py-4 text-center">
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold",
-                            badge.bg,
+                        <div className="inline-flex flex-col items-center gap-1">
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold",
+                              badge.bg,
+                            )}
+                          >
+                            {badge.label}
+                          </span>
+                          {p.status === "BORRADOR" && (
+                            <span className="text-[11px] font-medium text-amber-700">
+                              Esperando al dueño
+                            </span>
                           )}
-                        >
-                          {badge.label}
-                        </span>
+                        </div>
                       </td>
                       {canWrite && (
                         <td className="px-6 py-4 text-right">
                           <div className="flex items-center justify-end gap-1">
-                            {canToggle && (
+                            {canApproveToggle && (
                               <button
                                 onClick={() => toggleStatus(p)}
                                 title={p.status === "ACTIVA" ? "Pausar" : "Activar"}
-                                className="flex size-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100"
+                                className="flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"
                               >
-                                {p.status === "ACTIVA" ? <Pause className="size-3.5 text-amber-600" /> : <Play className="size-3.5 text-emerald-600" />}
+                                {p.status === "ACTIVA" ? (
+                                  <>
+                                    <Pause className="size-3.5 text-amber-600" /> Pausar
+                                  </>
+                                ) : (
+                                  <>
+                                    <Play className="size-3.5 text-emerald-600" /> Activar
+                                  </>
+                                )}
+                              </button>
+                            )}
+                            {awaitingOwner && (
+                              <button
+                                type="button"
+                                onClick={() => requestApproval(p)}
+                                className="flex h-8 items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                              >
+                                Pedir aprobación
                               </button>
                             )}
                             {canEdit && (
@@ -727,6 +816,51 @@ export function PromotionsScreen() {
               >
                 {saving && <Loader2 className="size-3.5 animate-spin" />}
                 {editingPromo ? "Guardar cambios" : "Crear promoción"}
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog Activar con fecha de fin obligatoria */}
+      <Dialog open={activatingPromo !== null} onOpenChange={(open) => !open && setActivatingPromo(null)}>
+        <DialogContent className="max-w-md rounded-3xl p-6">
+          <DialogTitle className="text-xl font-bold tracking-tight">Activar promoción</DialogTitle>
+          <p className="text-xs text-slate-500">
+            Toda promoción activa necesita una fecha y hora de finalización.
+          </p>
+          <form onSubmit={confirmActivate} className="mt-4 space-y-4">
+            {activateError && (
+              <div className="flex items-center gap-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">
+                <XCircle className="size-4 shrink-0" />
+                <span>{activateError}</span>
+              </div>
+            )}
+            <div>
+              <label className="text-xs font-semibold text-slate-700">Termina el</label>
+              <input
+                type="datetime-local"
+                required
+                value={activateEndsAt}
+                onChange={(e) => setActivateEndsAt(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setActivatingPromo(null)}
+                className="h-10 rounded-full border border-slate-200 px-4 text-xs font-medium text-slate-600 hover:bg-slate-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={activating}
+                className="flex h-10 items-center gap-1.5 rounded-full bg-brand px-5 text-xs font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
+              >
+                {activating && <Loader2 className="size-3.5 animate-spin" />}
+                Activar
               </button>
             </div>
           </form>

@@ -36,7 +36,10 @@ const ROUTE_PERMISSIONS: RoutePermissionRule[] = [
     permissions: ["customers:read"],
     extraCondition: (ctx) => ctx.usesCredit === true,
   },
-  { prefix: "/marketing", permissions: ["settings:write"] },
+  {
+    prefix: "/marketing",
+    permissions: ["promotions:propose", "promotions:approve", "settings:write"],
+  },
   {
     prefix: "/configuracion/bodegas",
     permissions: ["settings:write"],

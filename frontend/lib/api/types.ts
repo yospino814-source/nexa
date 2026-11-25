@@ -181,6 +181,7 @@ export type QuoteRequest = {
   customer_id?: Uuid | null;
   customer_alias?: string | null;
   coupon_code?: string | null;
+  discount_owner_pin?: string | null;
 };
 
 export type LineDiscountBreakdown = {
@@ -261,6 +262,7 @@ export type CheckoutRequest = {
   coupon_code?: string | null;
   credit_plan?: CreditPlan | null;
   credit_override_reason?: string | null;
+  discount_owner_pin?: string | null;
 };
 
 export type SaleRequest = CheckoutRequest;
@@ -1715,9 +1717,30 @@ export type Promotion = {
   usage_count: number;
   per_customer_limit: number | null;
   skip_tier_lines: boolean;
+  approved_by?: Uuid | null;
+  approved_at?: string | null;
   created_at: string;
   product_ids: Uuid[];
   category_ids: Uuid[];
+};
+
+export type SetPinInput = {
+  pin: string;
+  current_pin?: string | null;
+};
+
+export type PinAuthorization = {
+  id: Uuid;
+  branch_id: Uuid;
+  order_id: Uuid | null;
+  requested_by: Uuid;
+  requested_by_name: string;
+  authorized_by: Uuid;
+  authorized_by_name: string;
+  kind: string;
+  amount: Decimal;
+  detail: Record<string, unknown>;
+  created_at: string;
 };
 
 export type CreatePromotionInput = {

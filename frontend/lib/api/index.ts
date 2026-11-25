@@ -101,6 +101,11 @@ import {
   mockCreateBranch,
   mockUpdateBranch,
   mockRecordLoginAttempt,
+  mockHasPermission,
+  mockSetPin,
+  mockVerifyOwnerPin,
+  mockRecordPinAuthorization,
+  mockListPinAuthorizations,
   PERMISSION_CATALOG,
   BASE_ROLE_PERMISSIONS,
 } from "./mock-platform";
@@ -223,6 +228,8 @@ import type {
   SupplierProductDetail,
   SupplierProductItemInput,
   TenantUser,
+  PinAuthorization,
+  SetPinInput,
   UpdateRolePermissionsInput,
   UpdateSupplierInput,
   UpdateUserRoleInput,
@@ -1046,6 +1053,16 @@ function mockCheckout(body: CheckoutRequest): CheckoutResponse {
   }
   if (!mockCash) throw new ApiError(409, "no open cash session for this cashier");
 
+  const hasManualDiscount = body.items.some((i) => Number(i.discount_pct ?? 0) > 0);
+  let pinAuthorized = false;
+  if (hasManualDiscount && !mockHasPermission(getMockRole(), "pos:discount")) {
+    if (!body.discount_owner_pin?.trim()) {
+      throw new ApiError(403, "No tenés permiso para aplicar descuentos sin autorización.");
+    }
+    mockVerifyOwnerPin(body.discount_owner_pin.trim());
+    pinAuthorized = true;
+  }
+
   const products = new Map(mockCatalog.map((p) => [p.product_id, p]));
   const quote = mockQuote({
     branch_id: body.branch_id,
@@ -1220,6 +1237,13 @@ function mockCheckout(body: CheckoutRequest): CheckoutResponse {
     fiscal_status: "PENDIENTE",
   };
   mockSales.set(body.id, { body: key, response, at: new Date().toISOString() });
+  if (pinAuthorized) {
+    const manualTotal = items.reduce((sum, i) => sum + Number(i.discount_manual ?? 0), 0);
+    const detailLines = body.items
+      .filter((i) => Number(i.discount_pct ?? 0) > 0)
+      .map((i) => ({ product_id: i.product_id, discount_pct: i.discount_pct }));
+    mockRecordPinAuthorization(body.branch_id, orderId, dec(manualTotal), { lines: detailLines });
+  }
   return response;
 }
 
@@ -3081,8 +3105,24 @@ export const api = {
       await delay();
       const p = mockPromotions.find((item) => item.id === id);
       if (p) {
+        if (!p.ends_at) {
+          throw new ApiError(
+            422,
+            "Poné la fecha en que termina la promoción antes de activarla.",
+            "PROMO_END_REQUIRED",
+          );
+        }
+        if (new Date(p.ends_at).getTime() <= Date.now()) {
+          throw new ApiError(
+            422,
+            "La fecha de fin ya pasó. Elegí una fecha futura.",
+            "PROMO_END_IN_PAST",
+          );
+        }
         p.status = "ACTIVA";
         p.effective_status = "ACTIVA";
+        p.approved_by = "u1111111-1111-4111-8111-111111111111";
+        p.approved_at = new Date().toISOString();
       }
     },
     async pause(id: string): Promise<void> {
@@ -3462,6 +3502,35 @@ export const api = {
       if (filter?.limit) params.set("limit", String(filter.limit));
       const qs = params.toString() ? `?${params.toString()}` : "";
       return request(`/v1/audit${qs}`);
+    },
+  },
+
+  me: {
+    async setPin(input: SetPinInput): Promise<{ status: string }> {
+      if (USE_MOCKS) {
+        await delay();
+        mockSetPin(input);
+        return { status: "ok" };
+      }
+      return request("/v1/me/pin", {
+        method: "PUT",
+        body: JSON.stringify(input),
+      });
+    },
+  },
+
+  pinAuthorizations: {
+    async list(filter?: { branch_id?: Uuid; from?: string; to?: string }): Promise<PinAuthorization[]> {
+      if (USE_MOCKS) {
+        await delay();
+        return mockListPinAuthorizations();
+      }
+      const params = new URLSearchParams();
+      if (filter?.branch_id) params.set("branch_id", filter.branch_id);
+      if (filter?.from) params.set("from", filter.from);
+      if (filter?.to) params.set("to", filter.to);
+      const qs = params.toString() ? `?${params.toString()}` : "";
+      return request(`/v1/pin-authorizations${qs}`);
     },
   },
 
@@ -3910,6 +3979,12 @@ export const api = {
 };
 
 export const ERROR_MESSAGES: Record<string, string> = {
+  PIN_INVALID_FORMAT: "El PIN tiene entre 4 y 6 números.",
+  PIN_WRONG: "El PIN no es correcto.",
+  PIN_LOCKED: "Demasiados intentos. Probá de nuevo en 15 minutos.",
+  PIN_NOT_SET: "El dueño todavía no creó su PIN.",
+  PROMO_END_REQUIRED: "Poné la fecha en que termina la promoción antes de activarla.",
+  PROMO_END_IN_PAST: "La fecha de fin ya pasó. Elegí una fecha futura.",
   ACCOUNT_NEEDS_TARGET: "Poné el número de mesa o un nombre para la cuenta.",
   TABLES_DISABLED: "Esta sucursal no usa mesas.",
   ACCOUNT_NAME_INVALID: "El nombre tiene hasta 60 letras.",

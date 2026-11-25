@@ -97,6 +97,7 @@ type CartState = {
   couponCode: string | null;
   couponDiscount: number;
   couponError: string | null;
+  pendingOwnerPin: string | null;
   add: (item: CatalogItem, tier?: AddItemTier, options?: AddItemOptions) => void;
   addCustom: (item: CustomItemInput) => void;
   setQty: (key: string, qty: number) => void;
@@ -116,6 +117,7 @@ type CartState = {
   setCoupon: (code: string | null) => void;
   setCouponDiscount: (discount: number) => void;
   setCouponError: (error: string | null) => void;
+  setPendingOwnerPin: (pin: string | null) => void;
   clear: () => void;
 };
 
@@ -135,9 +137,11 @@ export const useCart = create<CartState>((set) => ({
   couponCode: null,
   couponDiscount: 0,
   couponError: null,
+  pendingOwnerPin: null,
   setCoupon: (couponCode) => set({ couponCode }),
   setCouponDiscount: (couponDiscount) => set({ couponDiscount }),
   setCouponError: (couponError) => set({ couponError }),
+  setPendingOwnerPin: (pendingOwnerPin) => set({ pendingOwnerPin }),
   setCustomer: (customer) =>
     set((state) => {
       const oldTierId = state.customer?.price_tier_id;
@@ -305,6 +309,7 @@ export const useCart = create<CartState>((set) => ({
       couponCode: null,
       couponDiscount: 0,
       couponError: null,
+      pendingOwnerPin: null,
     }),
 }));
 

@@ -116,6 +116,8 @@ export function CheckoutDialog({
   const customer = useCart((s) => s.customer);
   const customerAlias = useCart((s) => s.customerAlias);
   const couponCode = useCart((s) => s.couponCode);
+  const pendingOwnerPin = useCart((s) => s.pendingOwnerPin);
+  const setPendingOwnerPin = useCart((s) => s.setPendingOwnerPin);
 
   const branches = useSession((s) => s.branches);
   const currentBranch = branches.find((b) => b.id === branchId);
@@ -136,6 +138,9 @@ export function CheckoutDialog({
   const hasCustomer = Boolean(customer?.id);
 
   const [customerDetail, setCustomerDetail] = useState<CustomerDetail | null>(null);
+  const [pinRetryError, setPinRetryError] = useState(false);
+  const hasManualDiscount = lines.some((l) => (l.discountPct ?? 0) > 0);
+  const needsOwnerPin = !can("pos:discount") && hasManualDiscount;
 
   // Propina y mesero
   const [tipMode, setTipMode] = useState<"NONE" | "SUGGESTED" | "CUSTOM">("NONE");
@@ -364,10 +369,13 @@ export function CheckoutDialog({
       coupon_code: couponCode ?? null,
       credit_plan: creditPlanPayload,
       credit_override_reason: overrideReasonParam ?? null,
+      discount_owner_pin: needsOwnerPin && pendingOwnerPin ? pendingOwnerPin : null,
     };
 
     try {
       const response = await api.sales.checkout(requestBody);
+      setPendingOwnerPin(null);
+      setPinRetryError(false);
       const primaryMethod = payments[0]?.method ?? initialMethod;
       setReceipt({
         response,
@@ -380,6 +388,12 @@ export function CheckoutDialog({
       setShowOverrideForm(false);
     } catch (e) {
       if (e instanceof ApiError) {
+        if (e.code === "PIN_WRONG" || e.code === "PIN_LOCKED" || e.code === "PIN_NOT_SET") {
+          setPendingOwnerPin(null);
+          setPinRetryError(e.code === "PIN_WRONG");
+        } else {
+          setPinRetryError(false);
+        }
         if (e.code === "PRICE_CHANGED" && e.data) {
           const fresh = e.data as QuoteResponse;
           setQuote({ ...fresh, total: String(Number(fresh.total) - Number(fresh.tip_amount ?? 0)) });
@@ -838,6 +852,24 @@ export function CheckoutDialog({
             {error && (
               <div className="space-y-3 rounded-2xl bg-rose-50 p-4 text-sm text-rose-700">
                 <p className="font-medium">{error}</p>
+                {pinRetryError && needsOwnerPin && (
+                  <div className="space-y-2 rounded-xl border border-rose-200 bg-white p-3 text-slate-800">
+                    <p className="text-xs font-semibold">
+                      Pedile al dueño que digite su PIN para aplicar este descuento:
+                    </p>
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={pendingOwnerPin ?? ""}
+                      onChange={(e) =>
+                        setPendingOwnerPin(e.target.value.replace(/\D/g, "").slice(0, 6) || null)
+                      }
+                      placeholder="PIN de 4 a 6 números"
+                      className="h-9 w-full rounded-xl border border-slate-200 px-3 text-sm font-semibold tracking-widest outline-none focus:border-indigo-600"
+                    />
+                  </div>
+                )}
 
                 {creditErrorData && (
                   canCreditOverride ? (

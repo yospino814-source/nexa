@@ -94,6 +94,12 @@ export function SettingsScreen() {
   const [copyBranchFeatures, setCopyBranchFeatures] = useState(true);
   const [savingNewBranch, setSavingNewBranch] = useState(false);
 
+  // Mi PIN (solo Dueño, M22)
+  const [pinCurrent, setPinCurrent] = useState("");
+  const [pinNew, setPinNew] = useState("");
+  const [savingPin, setSavingPin] = useState(false);
+  const [pinMsg, setPinMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
   // Branch settings
   const { data: settingsData, reload } = useApi(
     () => api.settings.get(selectedBranchId),
@@ -507,6 +513,86 @@ export function SettingsScreen() {
               </label>
             </div>
           </div>
+
+          {isOwner && (
+            <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <h3 className="text-base font-bold text-slate-900 mb-1">Mi PIN</h3>
+              <p className="text-xs text-slate-500 mb-4">
+                Creá o cambiá tu PIN numérico (4 a 6 dígitos) para autorizar descuentos manuales en caja.
+              </p>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setSavingPin(true);
+                  setPinMsg(null);
+                  try {
+                    await api.me.setPin({
+                      pin: pinNew,
+                      current_pin: pinCurrent.trim() ? pinCurrent.trim() : null,
+                    });
+                    setPinCurrent("");
+                    setPinNew("");
+                    setPinMsg({ type: "ok", text: "PIN guardado correctamente." });
+                  } catch (err) {
+                    setPinMsg({ type: "err", text: friendlyError(err) });
+                  } finally {
+                    setSavingPin(false);
+                  }
+                }}
+                className="grid gap-4 max-w-lg sm:grid-cols-2"
+              >
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    PIN actual (si ya tenías uno)
+                  </label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={pinCurrent}
+                    onChange={(e) => setPinCurrent(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="Opcional la primera vez"
+                    className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm tracking-widest outline-none focus:border-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    PIN nuevo (4 a 6 números)
+                  </label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    value={pinNew}
+                    onChange={(e) => setPinNew(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="••••"
+                    className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm tracking-widest outline-none focus:border-slate-900"
+                  />
+                </div>
+                <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
+                  <button
+                    type="submit"
+                    disabled={savingPin || pinNew.length < 4}
+                    className="inline-flex h-10 items-center gap-2 rounded-full bg-slate-900 px-5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    {savingPin ? <RefreshCw className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
+                    Crear PIN / Cambiar PIN
+                  </button>
+                  {pinMsg && (
+                    <span
+                      className={cn(
+                        "text-xs font-medium",
+                        pinMsg.type === "ok" ? "text-emerald-700" : "text-rose-600",
+                      )}
+                    >
+                      {pinMsg.text}
+                    </span>
+                  )}
+                </div>
+              </form>
+            </div>
+          )}
 
           {((formSettings as SettingsWithFeatures)?.features?.uses_tables ?? false) && (
             <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">

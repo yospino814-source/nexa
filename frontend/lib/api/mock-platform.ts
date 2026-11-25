@@ -9,9 +9,11 @@ import type {
   InviteUserInput,
   LoginAttemptInput,
   Permission,
+  PinAuthorization,
   Role,
   RolePermissionItem,
   RolePermissionsResponse,
+  SetPinInput,
   TenantUser,
   UpdateBranchInput,
   UpdateBusinessInput,
@@ -149,6 +151,8 @@ export const PERMISSION_CATALOG: Permission[] = [
   { code: "cash:see_expected", module: "cash", description: "Ver el efectivo esperado y la diferencia al cerrar caja" },
   { code: "costs:read", module: "reports", description: "Ver costos de compra y costo de ventas" },
   { code: "margins:read", module: "reports", description: "Ver márgenes y utilidad" },
+  { code: "promotions:propose", module: "pos", description: "Crear y editar promociones en borrador" },
+  { code: "promotions:approve", module: "pos", description: "Activar y pausar promociones" },
 ];
 
 const CAJERO_BASE = [
@@ -170,7 +174,13 @@ const CAJERO_BASE = [
 export const BASE_ROLE_PERMISSIONS: Record<Role, string[]> = {
   DUENO: PERMISSION_CATALOG.map((p) => p.code),
   ADMIN_CAJA: PERMISSION_CATALOG.map((p) => p.code).filter(
-    (c) => c !== "settings:write" && c !== "users:manage" && c !== "costs:read" && c !== "margins:read" && c !== "pos:discount"
+    (c) =>
+      c !== "settings:write" &&
+      c !== "users:manage" &&
+      c !== "costs:read" &&
+      c !== "margins:read" &&
+      c !== "pos:discount" &&
+      c !== "promotions:approve"
   ),
   CAJERO: [...CAJERO_BASE],
   MESERO: ["inventory:read", "pos:order", "pos:collect_open", "customers:read"],
@@ -194,6 +204,7 @@ export const BASE_ROLE_PERMISSIONS: Record<Role, string[]> = {
     "pos:refund",
     "inventory:adjust",
     "inventory:adjust_approve",
+    "promotions:propose",
     "reports:read",
     "purchases:receive",
   ],
@@ -641,4 +652,79 @@ export async function mockUpdateBranch(id: Uuid, input: UpdateBranchInput): Prom
   branch.name = name;
 
   return { id, name };
+}
+
+let mockOwnerPin: string | null = "1234";
+let mockPinFailureCount = 0;
+let mockPinLockedUntil = 0;
+
+const mockPinAuthorizationsData: PinAuthorization[] = [
+  {
+    id: "pa111111-1111-4111-8111-111111111111",
+    branch_id: BRANCH_CENTRO,
+    order_id: null,
+    requested_by: "u3333333-3333-4333-8333-333333333333",
+    requested_by_name: "Juan Pablo Montoya",
+    authorized_by: "u1111111-1111-4111-8111-111111111111",
+    authorized_by_name: "Carlos Restrepo",
+    kind: "DESCUENTO",
+    amount: "6500.00",
+    detail: { lines: [{ product_id: "10000000-0000-4000-8000-000000000001", discount_pct: 10 }] },
+    created_at: new Date(Date.now() - 3600_000).toISOString(),
+  },
+];
+
+export function mockSetPin(input: SetPinInput): void {
+  if (!/^[0-9]{4,6}$/.test(input.pin)) {
+    throw new ApiError(422, "El PIN tiene entre 4 y 6 números.", "PIN_INVALID_FORMAT");
+  }
+  if (mockOwnerPin !== null) {
+    if (!input.current_pin || input.current_pin !== mockOwnerPin) {
+      throw new ApiError(403, "El PIN actual no es correcto.", "PIN_WRONG");
+    }
+  }
+  mockOwnerPin = input.pin;
+}
+
+export function mockVerifyOwnerPin(pin: string): void {
+  if (Date.now() < mockPinLockedUntil) {
+    throw new ApiError(429, "Demasiados intentos. Probá de nuevo en 15 minutos.", "PIN_LOCKED");
+  }
+  if (!mockOwnerPin) {
+    throw new ApiError(409, "El dueño todavía no creó su PIN.", "PIN_NOT_SET");
+  }
+  if (pin !== mockOwnerPin) {
+    mockPinFailureCount += 1;
+    if (mockPinFailureCount >= 5) {
+      mockPinFailureCount = 0;
+      mockPinLockedUntil = Date.now() + 15 * 60 * 1000;
+    }
+    throw new ApiError(403, "El PIN no es correcto.", "PIN_WRONG");
+  }
+  mockPinFailureCount = 0;
+}
+
+export function mockRecordPinAuthorization(
+  branchId: Uuid,
+  orderId: Uuid | null,
+  amount: string,
+  detail: Record<string, unknown>,
+): void {
+  mockPinAuthorizationsData.unshift({
+    id: crypto.randomUUID(),
+    branch_id: branchId,
+    order_id: orderId,
+    requested_by: "u3333333-3333-4333-8333-333333333333",
+    requested_by_name: "Usuario demo",
+    authorized_by: "u1111111-1111-4111-8111-111111111111",
+    authorized_by_name: "Carlos Restrepo",
+    kind: "DESCUENTO",
+    amount,
+    detail,
+    created_at: new Date().toISOString(),
+  });
+}
+
+export function mockListPinAuthorizations(): PinAuthorization[] {
+  return structuredClone(mockPinAuthorizationsData);
 }
