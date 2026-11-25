@@ -1346,3 +1346,31 @@ docker compose -f despliegue/docker-compose.yml config
 
 - `despliegue/docker-compose.yml`: `docker compose config` no pudo validarse localmente por falta de `.env` real. La validación completa se hará en el VPS.
 - `despliegue/verificar.sh` punto 7: usa `python3` para parsear JSON de `docker compose ps`. Si el VPS no tiene Python 3, el punto fallará. Alternativa: `jq`. Decisión queda para el despliegue real.
+
+---
+
+## M20: Prueba por rol contra la base real (actualizado a M21–M24)
+
+### 1. Tabla de tareas y archivos
+
+| Tarea | Archivos | Commit | Pruebas |
+|---|---|---|---|
+| M20.1 Matriz menú y guardia de rutas | `frontend/design/pruebas-por-rol.md` | `d1fd741` | Verificación contra `nav-items.ts`, `route-permissions.ts` y `session.ts` |
+| M20.2 Devolución aprobada a distancia | `backend/src/db_tests.rs` (`s4_refund_remote_approval`, `s4_refund_remote_approval_closed_shift`) | `d1fd741` | `cargo test` en Docker (`95 passed; 0 failed`) |
+| M20.3 Guion manual y registro de datos | `antigravity/guion-prueba-por-rol.md`<br>`backend/docs/notas_proyecto/05_Registro_Datos_de_Prueba.md` (gitignored, actualizado localmente) | `d1fd741` | Textos de botones verificados con `git grep` sobre `frontend/components/` |
+
+### 2. Resultado de M20.1
+- Terminó en el documento [pruebas-por-rol.md](file:///c:/Users/pedro/Documents/universidad/desarrolloconjunto/nexa/frontend/design/pruebas-por-rol.md) porque el proyecto frontend no tiene corredor de pruebas instalado (Jest/Vitest), respetando la regla de no instalar dependencias nuevas. Se actualizó para reflejar los cambios de M21–M24 (`MESERO` operando `/cuentas`, `uses_warehouses` en `/configuracion/bodegas`, y `promotions:propose`/`approve` en `/marketing`).
+
+### 3. Resultado de `s4_refund_remote_approval`
+- **Ambas pruebas pasan (`ok`, sin `#[ignore]`)**:
+  - `test db_tests::s4_refund_remote_approval ... ok`: confirma que el dueño sin turno abierto aprueba la devolución del cajero, el efectivo sale del turno del cajero (`expected_cash` baja de `20000` a `15000`), no existen movimientos fuera del turno del cajero (`0`), y `audit_log` registra `user_id = owner` en `DEVOLUCION_APROBADA`.
+  - `test db_tests::s4_refund_remote_approval_closed_shift ... ok`: confirma que si el cajero cerró su turno antes, aprobar devuelve 409 `REFUND_NEEDS_OPEN_SESSION` y la devolución sigue `PENDIENTE` sin movimientos.
+
+### 4. Salida de verificación final
+- `backend/scripts/test.sh "clippy --all-targets -- -D warnings && cargo test"`: **95 passed; 0 failed; 0 warnings**.
+- `frontend`: `npx tsc --noEmit` (0 errores), `npx eslint .` (0 errores/warnings), `npx next build` (58/58 páginas).
+
+### 5. Preguntas abiertas
+- `backend/src/db_tests.rs:17526` (`refunds.rs:666`): `cash::record_movement_tx` registra `created_by = scope.user` (quien aprueba, ej. `DUENO`), pero asigna el movimiento al `cash_session_id` del cajero solicitante. Funciona correctamente para el arqueo de la caja del cajero; queda anotado por si en reportes de movimientos se desea distinguir entre el dueño del turno y el aprobador remoto.
+

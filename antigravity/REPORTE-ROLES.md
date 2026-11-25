@@ -395,4 +395,87 @@ $ ls backend/supabase/migrations | grep -c 20261120
 - **no lo probé**: El comportamiento táctil del menú inferior en dispositivos físicos móviles específicos (se verificó mediante responsividad y breakpoints de Tailwind CSS `md:hidden`).
 - **no lo probé**: Concurrencia de modificaciones simultáneas de `branch_settings` desde dos sesiones de navegador abiertas en la misma sucursal.
 
+---
+
+## M22 (y Saneamiento Fase A en `feat/m22-estabilizacion`)
+
+### 1. Hash de cada commit y lista de archivos tocados
+
+| Commit | Mensaje | Alcance | Archivos |
+|---|---|---|---|
+| `48217a5` | `docs: agregar borrador de M25 bot WhatsApp` | Borrador M25 | `docs/plan-venta/prompts/M25-bot-whatsapp-tienda-barrio.md` |
+| `a56a779` | `refactor(ux): tipado StockLevel y opcion copiar interruptores al crear sucursal` | Fase A | `frontend/lib/api/types.ts`<br>`frontend/lib/api/mock-platform.ts`<br>`frontend/components/inventario/product-form-dialog.tsx`<br>`frontend/components/configuracion/settings-screen.tsx`<br>`backend/src/tenancy.rs`<br>`backend/src/db_tests.rs`<br>`backend/README.md` |
+| `370ca05` | `feat(promos): proponer y aprobar con fecha de fin` | M22.1 | `backend/supabase/migrations/20261120000200_descuentos_pin.sql`<br>`backend/src/tenancy.rs`<br>`backend/src/promotions.rs` |
+| `95cb460` | `feat(pin): PIN del dueño para descuentos sueltos` | M22.2 | `backend/Cargo.toml`<br>`backend/Cargo.lock`<br>`backend/src/pin.rs`<br>`backend/src/routes/pin.rs`<br>`backend/src/routes/mod.rs`<br>`backend/src/main.rs`<br>`backend/src/sales.rs`<br>`backend/src/accounts.rs`<br>`backend/src/db_tests.rs`<br>`backend/README.md` |
+| `48f0920` | `feat(frontend): descuentos con PIN y promociones por aprobar` | M22.3 | `frontend/lib/api/types.ts`<br>`frontend/lib/api/mock-platform.ts`<br>`frontend/lib/api/index.ts`<br>`frontend/lib/route-permissions.ts`<br>`frontend/lib/stores/cart.ts`<br>`frontend/components/pos/discount-dialog.tsx`<br>`frontend/components/pos/cart-panel.tsx`<br>`frontend/components/pos/pos-screen.tsx`<br>`frontend/components/pos/checkout-dialog.tsx`<br>`frontend/components/marketing/promotions-screen.tsx`<br>`frontend/components/configuracion/audit-screen.tsx`<br>`frontend/components/configuracion/settings-screen.tsx` |
+| `d1fd741` | `test(pin): pruebas de promociones, PIN y devolucion remota M20` | M22.4 + M20 | `backend/src/db_tests.rs`<br>`frontend/design/pruebas-por-rol.md`<br>`antigravity/guion-prueba-por-rol.md` |
+
+### 2. Salida de las verificaciones
+
+#### Últimas 30 líneas de `test.sh` (`clippy --all-targets -- -D warnings && cargo test`)
+```text
+test whatsapp::engine::tests::closed_hours_and_handoff ... ok
+test whatsapp::engine::tests::full_order_with_usual_delivery_and_link ... ok
+test whatsapp::engine::tests::greeting_offers_usual_and_buttons_fit_whatsapp ... ok
+test whatsapp::engine::tests::minimum_order_and_pickup ... ok
+test whatsapp::engine::tests::money_and_status_transitions ... ok
+test whatsapp::engine::tests::unknown_zone_is_asked_again ... ok
+test whatsapp::qr_tests::builds_wa_links ... ok
+test tests::health_returns_ok ... ok
+test whatsapp::text::tests::detects_greeting_and_phrases ... ok
+test whatsapp::qr_tests::renders_printable_svg ... ok
+test tests::login_attempt_is_rate_limited_with_json_429 ... ok
+test whatsapp::text::tests::normalizes_accents_and_signs ... ok
+test whatsapp::text::tests::splits_items_with_quantities ... ok
+test whatsapp::text::tests::understands_number_words_and_x ... ok
+test whatsapp::text::tests::finds_products ... ok
+test tests::responses_carry_security_headers ... ok
+test tests::login_attempt_without_token_is_not_unauthorized ... ok
+test security::db_tests::login_lockout_is_per_email_and_ip ... ok
+test db_tests::s4_refund_remote_approval_closed_shift ... ok
+test db_tests::s4_refund_remote_approval ... ok
+test tests::protected_routes_require_token_and_answer_json ... ok
+test whatsapp::db_tests::whatsapp_order_end_to_end ... ok
+test fiscal::db_tests::pos_and_credit_note_end_to_end ... ok
+test db_tests::database_integration ... ok
+
+test result: ok. 95 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 51.34s
+```
+
+#### Salida de `tsc`, `eslint`, `next build` y `grep`
+- `npx tsc --noEmit`: **Exit code 0** (0 errores).
+- `npx eslint .`: **Exit code 0** (0 errores, 0 warnings).
+- `npx next build`: **Exit code 0** (58/58 páginas estáticas y dinámicas generadas exitosamente).
+- `git grep -n 'Ã' -- backend/src frontend/lib frontend/components frontend/app backend/supabase`: salida vacía (0 mojibake).
+- `git grep -n "discount_owner_pin" backend/src | Select-String -NotMatch "db_tests|sales\.rs"`: salida vacía.
+
+### 3. Tabla de reglas [P] y pruebas
+
+| Regla [P] | Prueba en `db_tests.rs` | Estado |
+|---|---|---|
+| `SUPERVISOR` y `ADMIN_CAJA` crean promoción: 200 y queda `BORRADOR`. `CAJERO`: 403 | `m22_descuentos` | Pasó |
+| `ADMIN_CAJA` activa promoción: 403. `DUENO` la activa con `ends_at` futuro: 200 y `approved_by` guardado | `m22_descuentos` | Pasó |
+| `DUENO` activa sin `ends_at`: 422 `PROMO_END_REQUIRED`. Con `ends_at` pasado: 422 `PROMO_END_IN_PAST` | `m22_descuentos` | Pasó |
+| `SUPERVISOR` edita promoción `ACTIVA`: queda `BORRADOR`. `DUENO` la edita: sigue `ACTIVA` | `m22_descuentos` | Pasó |
+| Promoción `ACTIVA` y vigente: venta del `CAJERO` la aplica sin PIN | `m22_descuentos` | Pasó |
+| Promoción cuyo `ends_at` ya pasó: no se aplica | `m22_descuentos` + `f1_pricing_db` | Pasó |
+| `PUT /v1/me/pin` con `CAJERO`: 403. Con `DUENO`: 200; `user_pins.pin_hash` usa Argon2 sin texto plano. PIN 3 dígitos: 422 `PIN_INVALID_FORMAT` | `m22_descuentos` | Pasó |
+| Venta `CAJERO` con `discount_pct` sin PIN: 403. Con PIN correcto: 200 y fila en `pin_authorizations`. Con PIN incorrecto: 403 `PIN_WRONG` | `m22_descuentos` | Pasó |
+| 5 PIN incorrectos seguidos: sexto intento aunque sea correcto da 429 `PIN_LOCKED` (contador persiste vía transacción de sistema) | `m22_descuentos` | Pasó |
+| Descuento con PIN correcto pero sobre `max_discount_pct`: 422 `DISCOUNT_ABOVE_MAX` | `m22_descuentos` | Pasó |
+| `quote` con `discount_pct` por `CAJERO` sin PIN: 200 | `m22_descuentos` | Pasó |
+| Dueño sin PIN creado y cajero manda un PIN: 409 `PIN_NOT_SET` | `m22_descuentos` | Pasó |
+| RLS: usuario de otro negocio no ve filas de `pin_authorizations` ni puede leer `user_pins` | `m22_descuentos` | Pasó |
+
+### 4. Nombres reales y adaptaciones respecto al documento
+- **Acceso RLS en `begin_system_tx`:** `db::begin_system_tx` fija `set local role authenticated`. Dado que `user_pins` y `pin_failures` no tienen políticas para `authenticated` (y `pin_authorizations` solo tiene política `select`), se crearon funciones `security definer` en el esquema `private` (patrón de `20261115000100_endurecer_seguridad.sql`) dentro de `20261120000200_descuentos_pin.sql` (`private.get_user_pin_hash`, `private.upsert_user_pin`, `private.list_owner_pin_hashes`, `private.get_pin_failure`, `private.record_pin_failure`, `private.clear_pin_failure`, `private.insert_pin_authorization`).
+- **Integración con M23 (`sales.rs` / `accounts.rs`):** Se mantuvo `checkout_with_session_tx` para cuentas abiertas y se encapsuló la autorización por PIN en el helper privado `checkout_with_session_and_pin_tx`.
+- **Pruebas antiguas ajustadas en `f1_pricing_db` (`backend/src/db_tests.rs:3552-4615`):** A los fixtures `p_pausada`, `p_programada`, `p_limit`, `p_cust`, `p_order10` se les asignó `ends_at` futuro antes de llamar a `promotions::activate`, y a `p_vencida` se le fijó `ends_at` pasado tras activarla.
+- **Saneamiento adicional (Fase A):** Se agregaron `alcohol_degrees` y `volume_ml` opcionales a `StockLevel` (`frontend/lib/api/types.ts`), eliminando casts `Record<string, unknown>` en `product-form-dialog.tsx`; y se añadió `copy_features_from` opcional en `CreateBranchRequest` (`backend/src/tenancy.rs`) y selector en `settings-screen.tsx` para decidir entre copiar funciones de la sucursal actual o usar valores por defecto.
+
+### 5. Lo que no se pudo hacer / no lo probé
+- **no lo probé:** Ejecución manual del guion en navegador contra Supabase remoto, ya que quedan pendientes por aplicar allá las migraciones `20261120000100`, `20261120000200` y `20261120000300` (y crear las cuentas `supervisor@nexa.app` y `mesero@nexa.app`).
+- **no lo probé:** Interacción táctil real del menú móvil (`BottomNav`) en dispositivo físico; solo compilación y lint.
+
+
 
