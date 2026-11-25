@@ -831,6 +831,7 @@ async fn database_integration() {
     f7_dashboard(&app, &admin).await;
     f7_reports(&app, &admin).await;
     m21_roles(&app, &admin).await;
+    m22_descuentos(&app, &admin).await;
     m23_cuentas(&app, &admin).await;
     m24_negocio(&app, &admin).await;
 }
@@ -17043,4 +17044,605 @@ async fn m24_negocio(app: &PgPool, admin: &PgPool) {
     cleanup(admin, resp3.tenant_id, &[u3]).await;
     cleanup(admin, leg_tenant, &[leg_owner]).await;
 }
+
+/// M22: Descuentos y promociones aprobados por el dueño (PIN y fecha de fin).
+async fn m22_descuentos(app: &PgPool, admin: &PgPool) {
+    // 0. [P] Matriz: ADMIN_CAJA sin promotions:approve, SUPERVISOR con promotions:propose
+    assert!(!tenancy::base_allows("ADMIN_CAJA", "promotions:approve"));
+    assert!(tenancy::base_allows("ADMIN_CAJA", "promotions:propose"));
+    assert!(tenancy::base_allows("SUPERVISOR", "promotions:propose"));
+    assert!(!tenancy::base_allows("SUPERVISOR", "promotions:approve"));
+
+    let tenant = seed_tenant(admin).await;
+    let branch = seed_branch(admin, tenant).await;
+    let owner = seed_user(admin).await;
+    let admin_user = seed_user(admin).await;
+    let supervisor = seed_user(admin).await;
+    let cashier = seed_user(admin).await;
+
+    seed_membership(admin, tenant, None, owner, "DUENO").await;
+    seed_membership(admin, tenant, Some(branch), admin_user, "ADMIN_CAJA").await;
+    seed_membership(admin, tenant, Some(branch), supervisor, "SUPERVISOR").await;
+    seed_membership(admin, tenant, Some(branch), cashier, "CAJERO").await;
+
+    let c_owner = claims(owner, Some(tenant), Some(branch));
+    let c_admin = claims(admin_user, Some(tenant), Some(branch));
+    let c_sup = claims(supervisor, Some(tenant), Some(branch));
+    let c_cashier = claims(cashier, Some(tenant), Some(branch));
+
+    let prod = seed_product(admin, tenant, "Ron M22", "UND", Some("EXENTO"), true).await;
+    seed_branch_product(admin, tenant, branch, prod, None, Some("10000.00")).await;
+    seed_stock(admin, tenant, branch, prod, "50.000", "0").await;
+    let reg = default_register(admin, branch).await;
+    cash::open(app, &c_cashier, branch, reg, dec(10000))
+        .await
+        .unwrap();
+
+    let now = chrono::Utc::now();
+
+    let promo_input = |name: &str, ends_at: Option<chrono::DateTime<chrono::Utc>>| {
+        crate::promotions::CreatePromotionInput {
+            branch_id: None,
+            name: name.into(),
+            kind: "PORCENTAJE".into(),
+            value: dec(10),
+            scope: "PRODUCTO".into(),
+            min_qty: None,
+            min_subtotal: None,
+            max_discount: None,
+            starts_at: now - chrono::Duration::hours(1),
+            ends_at,
+            priority: Some(10),
+            usage_limit: None,
+            per_customer_limit: None,
+            skip_tier_lines: Some(true),
+            product_ids: Some(vec![prod]),
+            category_ids: None,
+        }
+    };
+
+    // 1. [P] SUPERVISOR y ADMIN_CAJA crean una promoción: 200 y queda BORRADOR. CAJERO: 403.
+    let err_cashier_promo = crate::promotions::create(
+        app,
+        &c_cashier,
+        promo_input("No autorizada", Some(now + chrono::Duration::days(5))),
+    )
+    .await;
+    assert!(is_forbidden(&err_cashier_promo), "CAJERO no puede crear promo");
+
+    let p_sup = crate::promotions::create(
+        app,
+        &c_sup,
+        promo_input("Promo Supervisor", None),
+    )
+    .await
+    .expect("SUPERVISOR crea promo");
+    assert_eq!(p_sup.status, "BORRADOR");
+
+    let p_adm = crate::promotions::create(
+        app,
+        &c_admin,
+        promo_input("Promo Admin", Some(now + chrono::Duration::days(5))),
+    )
+    .await
+    .expect("ADMIN_CAJA crea promo");
+    assert_eq!(p_adm.status, "BORRADOR");
+
+    // 2. [P] ADMIN_CAJA activa una promoción: 403. DUENO la activa con ends_at futuro: 200 y approved_by guardado.
+    let err_admin_act = crate::promotions::activate(app, &c_admin, p_adm.id).await;
+    assert!(is_forbidden(&err_admin_act), "ADMIN_CAJA no puede activar promo");
+
+    // 3. [P] DUENO activa sin ends_at: 422 PROMO_END_REQUIRED. Con ends_at pasado: 422 PROMO_END_IN_PAST.
+    let err_no_end = crate::promotions::activate(app, &c_owner, p_sup.id)
+        .await
+        .unwrap_err();
+    match err_no_end {
+        ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+            assert_eq!(status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(code, "PROMO_END_REQUIRED");
+        }
+        other => panic!("esperaba PROMO_END_REQUIRED, obtuve {other:?}"),
+    }
+
+    let p_past = crate::promotions::create(
+        app,
+        &c_sup,
+        crate::promotions::CreatePromotionInput {
+            starts_at: now - chrono::Duration::days(10),
+            ..promo_input("Promo Pasada", Some(now - chrono::Duration::days(1)))
+        },
+    )
+    .await
+    .unwrap();
+    let err_past = crate::promotions::activate(app, &c_owner, p_past.id)
+        .await
+        .unwrap_err();
+    match err_past {
+        ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+            assert_eq!(status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(code, "PROMO_END_IN_PAST");
+        }
+        other => panic!("esperaba PROMO_END_IN_PAST, obtuve {other:?}"),
+    }
+
+    // Dueño activa p_adm con ends_at futuro -> 200 y approved_by guardado
+    crate::promotions::activate(app, &c_owner, p_adm.id)
+        .await
+        .expect("DUENO activa promo con ends_at futuro");
+    let db_approved_by: Option<Uuid> =
+        sqlx::query_scalar("select approved_by from promotions where id = $1")
+            .bind(p_adm.id)
+            .fetch_one(admin)
+            .await
+            .unwrap();
+    assert_eq!(db_approved_by, Some(owner));
+
+    // 4. [P] Promoción ACTIVA y vigente: la venta del CAJERO la aplica sin PIN.
+    let mut sale_promo = sale(Uuid::new_v4(), branch, &[(prod, 1)], &[], dec(9000));
+    sale_promo.payments = cash_payment("9000");
+    let res_promo = created(sales::checkout(app, &c_cashier, sale_promo).await.unwrap());
+    assert_eq!(res_promo.order.total_amount.normalize(), dec(9000));
+
+    // 5. [P] SUPERVISOR edita una promoción ACTIVA: queda BORRADOR. DUENO la edita: sigue ACTIVA.
+    let edited_owner = crate::promotions::update(
+        app,
+        &c_owner,
+        p_adm.id,
+        promo_input("Promo Admin Edit Owner", Some(now + chrono::Duration::days(6))),
+    )
+    .await
+    .unwrap();
+    assert_eq!(edited_owner.status, "ACTIVA");
+
+    let edited_sup = crate::promotions::update(
+        app,
+        &c_sup,
+        p_adm.id,
+        promo_input("Promo Admin Edit Sup", Some(now + chrono::Duration::days(6))),
+    )
+    .await
+    .unwrap();
+    assert_eq!(edited_sup.status, "BORRADOR");
+
+    // Pausar y re-activar para verificar limpieza
+    crate::promotions::activate(app, &c_owner, p_adm.id).await.unwrap();
+    crate::promotions::pause(app, &c_owner, p_adm.id).await.unwrap();
+
+    // 6. [P] Promoción cuyo ends_at ya pasó: no se aplica.
+    sqlx::query("update promotions set status = 'ACTIVA', ends_at = $1 where id = $2")
+        .bind(now - chrono::Duration::minutes(5))
+        .bind(p_past.id)
+        .execute(admin)
+        .await
+        .unwrap();
+    let q_expired = sales::quote(
+        app,
+        &c_cashier,
+        sales::QuoteRequest {
+            branch_id: branch,
+            items: vec![SaleItem {
+                product_id: Some(prod),
+                custom_name: None,
+                qty: dec(1),
+                unit_price_override: None,
+                discount_pct: None,
+                tier_id: None,
+                price_override_reason: None,
+                custom_tax: None,
+                option_ids: vec![],
+            }],
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(q_expired.total.normalize(), dec(10000));
+    sqlx::query("update promotions set status = 'PAUSADA' where id = $1")
+        .bind(p_past.id)
+        .execute(admin)
+        .await
+        .unwrap();
+
+    // 7. [P] Dueño sin PIN creado y cajero manda un PIN: 409 PIN_NOT_SET.
+    let mut sale_no_pin_set = sale(Uuid::new_v4(), branch, &[(prod, 1)], &[], dec(9000));
+    sale_no_pin_set.items[0].discount_pct = Some(dec(10));
+    sale_no_pin_set.payments = cash_payment("9000");
+    sale_no_pin_set.discount_owner_pin = Some("1234".into());
+    let err_not_set = sales::checkout(app, &c_cashier, sale_no_pin_set)
+        .await
+        .unwrap_err();
+    match err_not_set {
+        ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+            assert_eq!(status, axum::http::StatusCode::CONFLICT);
+            assert_eq!(code, "PIN_NOT_SET");
+        }
+        other => panic!("esperaba PIN_NOT_SET, obtuve {other:?}"),
+    }
+
+    // 8. [P] PUT /v1/me/pin con CAJERO: 403. Con DUENO: 200; user_pins.pin_hash no contiene texto plano. PIN de 3 dígitos: 422 PIN_INVALID_FORMAT.
+    let err_cashier_set = crate::pin::set_owner_pin(
+        app,
+        &c_cashier,
+        crate::pin::SetPinRequest {
+            pin: "1234".into(),
+            current_pin: None,
+        },
+    )
+    .await;
+    assert!(is_forbidden(&err_cashier_set), "CAJERO no puede crear PIN");
+
+    let err_short_pin = crate::pin::set_owner_pin(
+        app,
+        &c_owner,
+        crate::pin::SetPinRequest {
+            pin: "123".into(),
+            current_pin: None,
+        },
+    )
+    .await
+    .unwrap_err();
+    match err_short_pin {
+        ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+            assert_eq!(status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(code, "PIN_INVALID_FORMAT");
+        }
+        other => panic!("esperaba PIN_INVALID_FORMAT, obtuve {other:?}"),
+    }
+
+    crate::pin::set_owner_pin(
+        app,
+        &c_owner,
+        crate::pin::SetPinRequest {
+            pin: "4321".into(),
+            current_pin: None,
+        },
+    )
+    .await
+    .expect("DUENO crea PIN");
+
+    let pin_hash: String = sqlx::query_scalar("select pin_hash from user_pins where user_id = $1")
+        .bind(owner)
+        .fetch_one(admin)
+        .await
+        .unwrap();
+    assert!(!pin_hash.contains("4321"), "pin_hash nunca guarda texto plano");
+    assert!(pin_hash.starts_with("$argon2"), "pin_hash debe usar Argon2");
+
+    // 9. [P] quote con discount_pct por un CAJERO sin PIN: 200.
+    let q_disc = sales::quote(
+        app,
+        &c_cashier,
+        sales::QuoteRequest {
+            branch_id: branch,
+            items: vec![SaleItem {
+                product_id: Some(prod),
+                custom_name: None,
+                qty: dec(1),
+                unit_price_override: None,
+                discount_pct: Some(dec(10)),
+                tier_id: None,
+                price_override_reason: None,
+                custom_tax: None,
+                option_ids: vec![],
+            }],
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("quote permite descuento sin PIN");
+    assert_eq!(q_disc.total.normalize(), dec(9000));
+
+    // 10. [P] Venta del CAJERO con discount_pct y sin PIN: 403. Con PIN correcto: 200 y fila en pin_authorizations. Con PIN incorrecto: 403 PIN_WRONG.
+    let mut sale_no_pin = sale(Uuid::new_v4(), branch, &[(prod, 1)], &[], dec(9000));
+    sale_no_pin.items[0].discount_pct = Some(dec(10));
+    sale_no_pin.payments = cash_payment("9000");
+    let err_no_pin = sales::checkout(app, &c_cashier, sale_no_pin).await;
+    assert!(is_forbidden(&err_no_pin), "descuento sin PIN debe dar 403");
+
+    // Descuento con PIN correcto pero sobre max_discount_pct: 422 DISCOUNT_ABOVE_MAX
+    let mut sale_above_max = sale(Uuid::new_v4(), branch, &[(prod, 1)], &[], dec(5000));
+    sale_above_max.items[0].discount_pct = Some(dec(50));
+    sale_above_max.payments = cash_payment("5000");
+    sale_above_max.discount_owner_pin = Some("4321".into());
+    let err_above = sales::checkout(app, &c_cashier, sale_above_max)
+        .await
+        .unwrap_err();
+    match err_above {
+        ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+            assert_eq!(status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(code, "DISCOUNT_ABOVE_MAX");
+        }
+        other => panic!("esperaba DISCOUNT_ABOVE_MAX, obtuve {other:?}"),
+    }
+
+    // Venta válida con PIN correcto
+    let sale_pin_id = Uuid::new_v4();
+    let mut sale_ok = sale(sale_pin_id, branch, &[(prod, 1)], &[], dec(9000));
+    sale_ok.items[0].discount_pct = Some(dec(10));
+    sale_ok.payments = cash_payment("9000");
+    sale_ok.discount_owner_pin = Some("4321".into());
+    let res_pin = created(sales::checkout(app, &c_cashier, sale_ok).await.unwrap());
+    assert_eq!(res_pin.order.total_amount.normalize(), dec(9000));
+
+    let auths = crate::pin::list_pin_authorizations(
+        app,
+        &c_owner,
+        crate::pin::PinAuthorizationFilter::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(auths.len(), 1);
+    assert_eq!(auths[0].order_id, Some(sale_pin_id));
+    assert_eq!(auths[0].requested_by, cashier);
+    assert_eq!(auths[0].authorized_by, owner);
+    assert_eq!(auths[0].amount.normalize(), dec(1000));
+
+    // 11. [P] 5 PIN incorrectos seguidos: el sexto intento, aunque sea correcto, da 429 PIN_LOCKED.
+    for _ in 0..5 {
+        let mut bad_sale = sale(Uuid::new_v4(), branch, &[(prod, 1)], &[], dec(9000));
+        bad_sale.items[0].discount_pct = Some(dec(10));
+        bad_sale.payments = cash_payment("9000");
+        bad_sale.discount_owner_pin = Some("0000".into());
+        let err_bad = sales::checkout(app, &c_cashier, bad_sale)
+            .await
+            .unwrap_err();
+        match err_bad {
+            ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+                assert_eq!(status, axum::http::StatusCode::FORBIDDEN);
+                assert_eq!(code, "PIN_WRONG");
+            }
+            other => panic!("esperaba PIN_WRONG, obtuve {other:?}"),
+        }
+    }
+
+    let mut sixth_try = sale(Uuid::new_v4(), branch, &[(prod, 1)], &[], dec(9000));
+    sixth_try.items[0].discount_pct = Some(dec(10));
+    sixth_try.payments = cash_payment("9000");
+    sixth_try.discount_owner_pin = Some("4321".into()); // incluso correcto
+    let err_locked = sales::checkout(app, &c_cashier, sixth_try)
+        .await
+        .unwrap_err();
+    match err_locked {
+        ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+            assert_eq!(status, axum::http::StatusCode::TOO_MANY_REQUESTS);
+            assert_eq!(code, "PIN_LOCKED");
+        }
+        other => panic!("esperaba PIN_LOCKED tras 5 fallos, obtuve {other:?}"),
+    }
+
+    // 12. [P] RLS: un usuario de otro negocio no ve filas de pin_authorizations ni puede leer user_pins.
+    let other_tenant = seed_tenant(admin).await;
+    let other_branch = seed_branch(admin, other_tenant).await;
+    let other_owner = seed_user(admin).await;
+    seed_membership(admin, other_tenant, None, other_owner, "DUENO").await;
+    let c_other = claims(other_owner, Some(other_tenant), Some(other_branch));
+
+    let other_auths = crate::pin::list_pin_authorizations(
+        app,
+        &c_other,
+        crate::pin::PinAuthorizationFilter::default(),
+    )
+    .await
+    .unwrap();
+    assert!(other_auths.is_empty(), "otro negocio no debe ver pin_authorizations");
+
+    let mut rls_tx = crate::db::begin_scope_tx(app, &c_other, Some(other_tenant), Some(other_branch))
+        .await
+        .unwrap();
+    let count_auth_rls: i64 = sqlx::query_scalar("select count(*) from public.pin_authorizations")
+        .fetch_one(&mut *rls_tx)
+        .await
+        .unwrap();
+    assert_eq!(count_auth_rls, 0);
+
+    let read_pins_res = sqlx::query_scalar::<_, i64>("select count(*) from public.user_pins")
+        .fetch_one(&mut *rls_tx)
+        .await;
+    if let Ok(cnt) = read_pins_res {
+        assert_eq!(cnt, 0, "user_pins no debe exponer filas a authenticated");
+    }
+    let _ = rls_tx.rollback().await;
+
+    cleanup(admin, other_tenant, &[other_owner]).await;
+    cleanup(admin, tenant, &[owner, admin_user, supervisor, cashier]).await;
+}
+
+/// M20.2: Prueba de devolución aprobada por otro usuario sin turno abierto.
+#[tokio::test]
+async fn s4_refund_remote_approval() {
+    let Some(admin) = admin_pool().await else { return };
+    let Some(app) = app_pool().await else { return };
+
+    let tenant = seed_tenant(&admin).await;
+    let branch = seed_branch(&admin, tenant).await;
+    let owner = seed_user(&admin).await;
+    let cashier = seed_user(&admin).await;
+
+    seed_membership(&admin, tenant, None, owner, "DUENO").await;
+    seed_membership(&admin, tenant, Some(branch), cashier, "CAJERO").await;
+
+    let c_owner = claims(owner, Some(tenant), Some(branch));
+    let c_cashier = claims(cashier, Some(tenant), Some(branch));
+    set_cashier_override(&app, &c_owner, "cash:see_expected", true).await;
+
+    let prod = seed_product(&admin, tenant, "Producto Remoto", "UND", Some("EXENTO"), true).await;
+    seed_branch_product(&admin, tenant, branch, prod, None, Some("5000.00")).await;
+    seed_stock(&admin, tenant, branch, prod, "20.000", "0").await;
+
+    let reg = default_register(&admin, branch).await;
+    let session = cash::open(&app, &c_cashier, branch, reg, dec(10000))
+        .await
+        .unwrap();
+
+    let mut s_req = sale(Uuid::new_v4(), branch, &[(prod, 2)], &[], dec(10000));
+    s_req.payments = cash_payment("10000");
+    let sold = created(sales::checkout(&app, &c_cashier, s_req).await.unwrap());
+
+    let before = cash::current(&app, &c_cashier, branch)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(before.expected_cash.normalize(), dec(20000));
+
+    let r1 = new_refund(
+        refunds::create(
+            &app,
+            &c_cashier,
+            refund_req(
+                Uuid::new_v4(),
+                sold.order.id,
+                sold.items[0].id,
+                1,
+                refunds::Disposition::Reintegrar,
+                refunds::RefundMethod::Efectivo,
+            ),
+        )
+        .await
+        .unwrap(),
+    );
+    assert_eq!(r1.status, "PENDIENTE");
+
+    // Dueño sin turno abierto aprueba la devolución
+    assert!(cash::current(&app, &c_owner, branch).await.unwrap().is_none());
+    let approved = refunds::approve(&app, &c_owner, r1.id)
+        .await
+        .expect("dueño aprueba devolución remota");
+    assert_eq!(approved.status, "APROBADA");
+
+    let after = cash::current(&app, &c_cashier, branch)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(after.expected_cash.normalize(), dec(15000));
+
+    let mov_session: Uuid = sqlx::query_scalar(
+        "select cash_session_id from cash_movements where tenant_id = $1 and ref_type = 'REFUND' and ref_id = $2",
+    )
+    .bind(tenant)
+    .bind(r1.id)
+    .fetch_one(&admin)
+    .await
+    .unwrap();
+    assert_eq!(
+        mov_session, session.id,
+        "el movimiento debe descontarse del turno del cajero, no de otro turno"
+    );
+
+    let other_session_movs: i64 = sqlx::query_scalar(
+        "select count(*) from cash_movements where tenant_id = $1 and cash_session_id != $2",
+    )
+    .bind(tenant)
+    .bind(session.id)
+    .fetch_one(&admin)
+    .await
+    .unwrap();
+    assert_eq!(other_session_movs, 0, "la aprobación no debe crear movimientos fuera del turno del cajero");
+
+    let audit_decider: Option<Uuid> = sqlx::query_scalar(
+        "select user_id from audit_log where tenant_id = $1 and entity_id = $2 and action = 'DEVOLUCION_APROBADA'",
+    )
+    .bind(tenant)
+    .bind(r1.id)
+    .fetch_optional(&admin)
+    .await
+    .unwrap();
+    assert_eq!(audit_decider, Some(owner));
+    assert_eq!(session.id, after.session.id);
+
+    cleanup(&admin, tenant, &[owner, cashier]).await;
+}
+
+/// M20.2: Si el cajero cerró su turno, aprobar sin turno abierto devuelve 409 REFUND_NEEDS_OPEN_SESSION.
+#[tokio::test]
+async fn s4_refund_remote_approval_closed_shift() {
+    let Some(admin) = admin_pool().await else { return };
+    let Some(app) = app_pool().await else { return };
+
+    let tenant = seed_tenant(&admin).await;
+    let branch = seed_branch(&admin, tenant).await;
+    let owner = seed_user(&admin).await;
+    let cashier = seed_user(&admin).await;
+
+    seed_membership(&admin, tenant, None, owner, "DUENO").await;
+    seed_membership(&admin, tenant, Some(branch), cashier, "CAJERO").await;
+
+    let c_owner = claims(owner, Some(tenant), Some(branch));
+    let c_cashier = claims(cashier, Some(tenant), Some(branch));
+
+    let prod = seed_product(&admin, tenant, "Producto Cerrado", "UND", Some("EXENTO"), true).await;
+    seed_branch_product(&admin, tenant, branch, prod, None, Some("5000.00")).await;
+    seed_stock(&admin, tenant, branch, prod, "10.000", "0").await;
+
+    let reg = default_register(&admin, branch).await;
+    let session = cash::open(&app, &c_cashier, branch, reg, dec(10000))
+        .await
+        .unwrap();
+
+    let mut s_req = sale(Uuid::new_v4(), branch, &[(prod, 1)], &[], dec(5000));
+    s_req.payments = cash_payment("5000");
+    let sold = created(sales::checkout(&app, &c_cashier, s_req).await.unwrap());
+
+    let r1 = new_refund(
+        refunds::create(
+            &app,
+            &c_cashier,
+            refund_req(
+                Uuid::new_v4(),
+                sold.order.id,
+                sold.items[0].id,
+                1,
+                refunds::Disposition::Reintegrar,
+                refunds::RefundMethod::Efectivo,
+            ),
+        )
+        .await
+        .unwrap(),
+    );
+    assert_eq!(r1.status, "PENDIENTE");
+
+    // Cajero cierra su turno antes de que el dueño apruebe
+    let before_close = cash::current(&app, &c_cashier, branch)
+        .await
+        .unwrap()
+        .unwrap();
+    cash::close(
+        &app,
+        &c_cashier,
+        session.id,
+        dec(15000),
+        Some("Cierre normal".into()),
+        &before_close.state_token,
+    )
+    .await
+    .unwrap();
+
+    let err = refunds::approve(&app, &c_owner, r1.id).await.unwrap_err();
+    match err {
+        ApiError::Domain(DomainError::Coded { status, code, .. }) => {
+            assert_eq!(status, axum::http::StatusCode::CONFLICT);
+            assert_eq!(code, "REFUND_NEEDS_OPEN_SESSION");
+        }
+        other => panic!("esperaba 409 REFUND_NEEDS_OPEN_SESSION, obtuve {other:?}"),
+    }
+
+    let status_after: String = sqlx::query_scalar("select status from refunds where id = $1")
+        .bind(r1.id)
+        .fetch_one(&admin)
+        .await
+        .unwrap();
+    assert_eq!(status_after, "PENDIENTE");
+
+    let no_refund_movs: i64 = sqlx::query_scalar(
+        "select count(*) from cash_movements where tenant_id = $1 and ref_type = 'REFUND' and ref_id = $2",
+    )
+    .bind(tenant)
+    .bind(r1.id)
+    .fetch_one(&admin)
+    .await
+    .unwrap();
+    assert_eq!(no_refund_movs, 0);
+
+    cleanup(&admin, tenant, &[owner, cashier]).await;
+}
+
 
