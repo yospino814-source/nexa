@@ -397,8 +397,8 @@ pub async fn update(
     let tenant = scope.tenant;
     let now = Utc::now();
 
-    let cur: Option<(String, i32, DateTime<Utc>, Option<Uuid>, Option<DateTime<Utc>>)> =
-        sqlx::query_as(
+    type PromoEditRow = (String, i32, DateTime<Utc>, Option<Uuid>, Option<DateTime<Utc>>);
+    let cur: Option<PromoEditRow> = sqlx::query_as(
             "select status, usage_count, created_at, approved_by, approved_at
                from promotions
               where id = $1 and tenant_id = $2
