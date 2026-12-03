@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "nexa-demo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["frontend/scripts/dev-demo.mjs"],
+      "port": 3200
+    }
+  ]
+}
