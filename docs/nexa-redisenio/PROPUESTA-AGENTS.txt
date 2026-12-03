@@ -1,0 +1,29 @@
+PROPUESTA — NO ACTIVADA
+
+No existe AGENTS.md en la raíz de nexa en el checkout inspeccionado. Sí existe frontend/AGENTS.md con reglas generadas de Next: conservarlo completo. No sustituir CLAUDE.md, antigravity/00-LEEME.md ni sus instrucciones; aplicar la precedencia del usuario cuando contradiga documentos históricos.
+
+Texto propuesto para AGENTS.md raíz, sujeto a revisión:
+
+# NEXA POS — instrucciones de colaboración
+
+Antes de trabajar, leer CLAUDE.md, README.md, antigravity/00-LEEME.md y docs/nexa-redisenio/PRODUCTO.md. Consultar BASE-TECNICA.md, roles-y-permisos, índice de módulos, módulo de la tarea y referencias visuales. Leer AGENTS.md de subdirectorios aplicables; las APIs Next requieren documentación de frontend/node_modules/next/dist/docs.
+
+Las decisiones recientes del propietario y PRODUCTO.md definen el alcance nuevo; los documentos históricos explican lo construido. No son evidencia de implementación ni autorización para cambiar contratos. Ante contradicción material, citar documentos/código, proponer solución y esperar decisión antes de cambiar comportamiento. No ejecutar prompts antiguos de módulo como órdenes actuales.
+
+Conservar backend Rust, API central real/demo, RLS, multi-tenant/multisede, permisos efectivos en servidor, auditoría, UUID idempotente, bloqueos transaccionales y precisión decimal. Toda escritura de stock/caja sigue los servicios centralizados. Cambios de API requieren aprobación y coherencia entre handler, tipos, api.*, mocks y documentación.
+
+No modificar main, hacer push, aplicar migraciones/SQL en Supabase ni modificar producción. No leer/exponer secretos ni archivos de entorno. Migraciones únicamente nuevas y nunca aplicadas por el agente bajo esta preparación. No instalar/actualizar dependencias ni ejecutar scripts externos sin revisar propósito, licencia, fuente y autorización de alcance.
+
+Registrar rama/estado antes de editar. Preservar cambios previos sin commit; no reset, stash, eliminación, reemplazo ni commit de archivos ajenos. Antes de eliminar código comprobar referencias y comportamiento y obtener autorización si está fuera del cambio aprobado. UTF-8 sin BOM y LF; seguir .editorconfig/.gitattributes. No matar procesos ajenos; desarrollo frontend en puerto 3200. Mantener restricción vigente de capturas automáticas hasta decisión explícita.
+
+Marca: NEXA POS, nunca NEXA 2.0. Usar referencias/logo-aprobado.png como dirección aprobada, no asumir que es un vector listo para producción. Mantener exactamente frontend/components/nexa/nexi.tsx y reutilizarlo en todas las interfaces de Nexi IA. No generar otra mascota ni sustituirla por iconos genéricos. Webs de comercios conservan identidad propia. UI en español colombiano con voseo y COP.
+
+Wompi será pasarela principal; MATIAS reutiliza la integración fiscal existente. Distinguir medio, procesador y estado de pago; múltiples pagos por venta, sin confirmar banca por redirección/captura o estando offline. No afirmar fiscalidad activa por pruebas simuladas. Sandbox y producción son entornos separados y requieren alcance autorizado.
+
+Nexi recomienda; el dueño aprueba. Margen mínimo y combinaciones de descuentos se validan determinísticamente en backend. Restaurante: primera entrega operativa incluye cuenta general divisible por platos/cantidades y cuentas individuales desde el inicio, con control concurrente y redondeo exacto.
+
+Excluidos de esta etapa: app independiente de repartidores, GPS en vivo, tarjetas regalo, plan separe y API pública de terceros. No borrar código/tablas/historial de estas capacidades. Una API de tienda pública limitada no autoriza API general para terceros.
+
+Planificar por fases aprobadas. No confundir referencias visuales, mocks, tablas preliminares o textos promocionales con funcionalidad real. Entregar evidencia por requisito, pruebas ejecutadas y limitaciones. No afirmar tests, despliegue o integración real sin resultados verificables. Mantener las pruebas y reglas existentes; revisar seguridad de cada nueva ruta, permiso, consolidación y canal.
+
+Plan de integración tras aprobación: volver a comprobar si se creó un AGENTS.md raíz; si existe, integrar por adición y revisar duplicados/conflictos sin reemplazarlo. Si no existe, crear con el texto acordado. No editar el bloque generado de frontend/AGENTS.md. Incluir un diff exclusivamente documental para revisión.

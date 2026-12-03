@@ -1,0 +1,161 @@
+NEXA POS — análisis del rediseño y plan para revisión
+Fecha: 2026-12-02. Rama observada: feat/m22-estabilizacion.
+Estado: propuesta; no autoriza implementación, cambios de contratos ni migraciones.
+
+1. FUENTES, MÉTODO Y LÍMITES
+
+PRODUCTO.md, BASE-TECNICA.md y AGENTS-SUGERIDO.md se leyeron completos. Se localizaron en Downloads/NEXA_Contexto_Codex (1)/nexa-contexto y se copiaron, sin sobrescrituras, a este repositorio por instrucción del propietario. PRODUCTO y BASE-TECNICA coinciden por SHA-256 con la otra copia de Downloads. Se inspeccionaron visualmente logo-aprobado.png, concepto-panel.png y tiendas-web.png. Las seis copias se verificaron por hash contra sus originales.
+
+Se contrastaron reglas CLAUDE.md, README.md, frontend/AGENTS.md, antigravity/00-LEEME.md, índice de módulos, roles-y-permisos, hoja de ruta y secciones pertinentes de M23/M24 con código, rutas, permisos y migraciones. Los documentos históricos no equivalen a estado operativo; no se certifica lectura línea por línea de todas las especificaciones históricas ni de todo el código del repositorio.
+
+Análisis estático: sin arrancar servidores, sin leer .env, sin tocar bases ni servicios externos. No se ejecutaron pruebas del producto. «Implementado» significa presencia de un flujo en código, no aceptación comercial, prueba de extremo a extremo ni despliegue. Ningún módulo se certifica aquí como completo en producción. «Pendiente» significa que no se encontró una implementación suficiente del requisito; los fragmentos, tablas o mocks no bastan.
+
+Entregables complementarios:
+- MATRIZ-IMPLEMENTACION.html: 55 entradas de páginas/rutas y referencias, 46 entradas del catálogo de pantallas, 157 declaraciones de rutas backend, 132 comprobaciones explícitas de permisos, 24 migraciones y 109 componentes.
+- INVENTARIO.json: los mismos datos para revisión y trazabilidad.
+- PROPUESTA-AGENTS.txt: propuesta de integración, sin activar AGENTS.md.
+La matriz incluye imports directos de cada página. Muchos componentes pantalla invocan api.* internamente; una celda de API vacía no significa ausencia de integración. Los métodos HTTP extraídos son indicativos; comprobar su handler antes de editar un contrato.
+
+2. ARQUITECTURA QUE SE CONSERVA
+
+Next.js 16.4.6 / React 19.3 / TypeScript / Tailwind 4 / Zustand -> lib/api/index.ts y tipos -> proxy /api -> Rust Axum 0.8 / Tokio / sqlx -> PostgreSQL Supabase. Auth con Supabase; autorización efectiva en backend. No sustituir por acceso directo desde pantallas a tablas Supabase. El acceso real/demo se decide en lib/api/client.ts; USE_MOCKS es verdadero salvo NEXT_PUBLIC_USE_BACKEND=true.
+
+db.rs fuerza authenticated al conectar y por transacción. tenancy resuelve membresía, tenant y sede; las operaciones _tx conservan contexto, permisos, bloqueo y commit. Workers usan contexto de sistema explícito. Dinero Decimal/numeric(14,2), cantidades numeric(14,4), UUID cliente, auditoría, stock y caja centralizados son invariantes del rediseño. Los reportes consolidados no autorizan saltarse RLS ni unir tenants por una lista enviada por el navegador.
+
+La integración MATIAS existente se mantiene: fiscal/matias.rs construye documento equivalente POS y nota crédito, clasifica respuestas, envía y consulta; fiscal/mod.rs gestiona configuración, documentos, reintentos y worker. main.rs inicia el worker fiscal al arrancar: no levantar el backend con configuración desconocida para una simple revisión visual.
+
+outbox.rs encola eventos; esa función por sí sola no prueba que exista un consumidor de todos los tipos de evento. La hoja de ruta reconoce el evento WHATSAPP_PAYMENT_LINK sin procesamiento completo. El diseño Wompi deberá cerrar esa brecha, no marcar un enlace encolado como pago confirmado.
+
+3. ESTADO FUNCIONAL FRENTE A PRODUCTO.md
+
+A. Núcleos implementados que deben reutilizarse (completitud funcional aún por verificar)
+- Autenticación, onboarding base, usuarios/invitaciones, tenant/sede, permisos y PIN: auth.rs, tenancy.rs, users.rs, invitations.rs, permissions.rs, onboarding.rs, pin.rs; pantallas públicas y configuración correspondientes.
+- Venta de mostrador, cotización, liquidación de pagos múltiples, cambio en efectivo, devolución y caja: sales.rs, pricing.rs, refunds.rs, cash.rs y componentes POS/caja. Pruebas unitarias y db_tests presentes; no ejecutadas en esta revisión.
+- Catálogo/productos, stock, kardex, ajustes, lotes/vencimientos, compras, proveedores, recepciones, cuentas por pagar, importación y etiquetas: módulos inventory, products, procurement, payables, csv_import y pantallas dedicadas.
+- Clientes, crédito, cartera y abonos: customers, credit, receivables; mantener feature de fiado y no borrar aunque esté oculta.
+- Reportes/panel/CSV, tarifas, modificadores, promociones/cupones y auditoría: código y pantallas presentes. No asumir que cada requisito ampliado ya está cubierto.
+
+B. Parciales respecto del nuevo alcance
+- Multiempresa/multisede: contexto y aislamiento presentes; selector universal, consolidación autorizada entre negocios, configuración y compras centralizadas requieren pruebas y diseño de permisos adicional. No convertir traslado entre negocios en movimiento interno.
+- Onboarding: tipo de negocio y features presentes; falta motor de dependencias y guía adaptativa de Nexi con disponibilidad real, omisión voluntaria y validación de operaciones abiertas al desactivar. M24 mantiene restaurante sin pantallas propias y uses_tables apagado por defecto: contradicción con nueva activación guiada que debe resolverse en la nueva fase.
+- Pagos mixtos: SaleRequest.payments admite múltiples líneas; métodos actuales EFECTIVO, DATAFONO, QR, CREDITO. validate limita efectivo y crédito a una línea cada uno. settle aplica no-efectivo, exige cubrir el total y devuelve cambio solo en efectivo (sales.rs:197–281). Prueba settle_mixed_card_and_cash en sales.rs:2122. Falta separar procesador de medio, estados pendientes/confirmados/rechazados, conciliación, comisiones y devolución bancaria. Una referencia digitada no prueba recepción bancaria.
+- Cuentas abiertas: mesas/nombre, líneas, responsables, estados y cobro total implementados. PayAccountRequest (accounts.rs:82) solo recibe pagos, propina y cupón. pay_account (accounts.rs:770) bloquea la cuenta y cobra TODAS las líneas activas, usando account_id como orden. Al repetir una cuenta COBRADA devuelve la venta anterior sin contrastar el nuevo cuerpo de pago: comportamiento actual que requiere revisión al diseñar idempotencia del cobro por partes. No existen en ese contrato personas, selección de platos/cantidades, asignación de compartidos ni pagos independientes por parte. Al transformar líneas a SaleItem asigna option_ids vacío: ampliar cuentas sin perder modificadores será necesario.
+- Recetas: NO parten de cero. inventory.rs:124 calcula disponibilidad derivada y components en :188 explota ingredientes; orders.rs usa reserva/consumo; sales.rs:1318 llama sell_tx. Falta verificar de extremo a extremo cada ciclo y construir edición/operación gastronómica, subrecetas, rendimientos, producción y estaciones. La afirmación histórica de «no descuenta ingredientes» no puede aceptarse sin trazar estos caminos.
+- WhatsApp: webhook con firma, motor, conversaciones y pedidos presentes. No equivale a central omnicanal, Wompi confirmado ni liquidación de repartidores.
+- Promociones: propose/approve, fechas y activación están presentes; activate (promotions.rs:540) exige permiso, bloqueo y fecha de fin. No se encontró control mínimo de margen de contribución como el nuevo requerido. Reportar margen o calcular su variación en compras no es imponer ese mínimo.
+- MATIAS: integración implementada, pruebas con servidor simulado en fiscal/db_tests.rs. La hoja de ruta A1 deja pendiente sandbox real. Reutilizar configuración, worker, reintentos, estados y notas crédito; verificar límites por tipo documental, resoluciones, representación XML/PDF/CUDE/CUFE y contingencia antes de prometer disponibilidad. SIMULADO debe distinguirse inequívocamente de MATIAS.
+- Impresión: PrintArea/tiquetes/etiquetas presentes; comprobar 58/80 mm y precuenta con hardware real. Impresión de comandas por estación y confirmación de impresora no certificadas.
+
+C. Pendientes o sin evidencia suficiente de implementación del alcance nuevo
+- Wompi como procesador principal, webhooks de cobro, merchant onboarding, pagos recurrentes NEXA y separación de cuenta plataforma/comercio.
+- Despachos: central omnicanal, rutas/paradas manuales, perfiles/cuenta corriente de domiciliario, anticipos, comisiones, bases, gastos, liquidación y comprobante. Pedidos WhatsApp no cubren este dominio.
+- Tienda pública operativa y editor por negocio: rutas /tienda, /tienda/carrito y /tienda/seguimiento son referencias en screens.ts. Falta publicación/borrador, dominio, checkout, stock/precio por canal, invitado, SEO, analítica y aislamiento de API pública comercial.
+- Nexi asesor de rentabilidad con recomendaciones persistidas, aprobación, explicación, permisos y comprobación determinista del margen. Nexi.tsx es identidad gráfica, no prueba de un servicio IA; el bot WhatsApp es otro flujo.
+- OCR imagen/PDF de compras con revisión, detección de duplicados y confirmación humana.
+- Offline/PWA/IndexedDB y resolución de conflictos: no se encontró implementación en las búsquedas sobre código del producto. UUID existente es base, no funcionalidad offline.
+- Cuentas individuales desde el inicio, división por platos/cantidades, compartidos, transferencias de consumo, unión de mesas, pagos y devoluciones concurrentes por parte.
+- KDS/comandas y gestión gastronómica completa; las rutas /mesas, /comanda, /cocina, /mesas/cuenta y /recetas figuran como diseños. /cuentas sí es una página real separada.
+- Envases/depósitos/canastas, conversión completa compra-caja/venta-unidad, fidelización por puntos, turnos de empleados, suscripciones y notificaciones/ayuda contextual integradas: requieren especificación y contraste puntual; no deducirlos de tablas, textos promocionales o listas de precios.
+
+D. Excluidos / futuro
+Excluidos de esta etapa: app independiente de repartidores, GPS en vivo, tarjetas regalo, plan separe, API pública de terceros. Conservar código/tablas existentes; customers.rs aún consulta layaways al validar eliminación. Ocultar una función no autoriza borrar sus referencias ni historial.
+Futuros: Bre-B, Puntored/recargas, optimización automática de rutas, kiosco/autoservicio, marketplace externo, franquicias, portal contadores/referidos. Bold datáfono es una decisión independiente; Wompi reemplaza la prioridad histórica de links Bold, no implica retirar código sin análisis. Reservas restaurante siguen como propuesta.
+
+4. IDENTIDAD Y COMPONENTES REUTILIZABLES
+
+logo-aprobado.png: N multicolor orbital y wordmark NEXA POS sobre fondo oscuro; referencia raster con fondo, no isotipo vectorial de producción. BrandMark actual usa /brand/nexa-logo-v2.jpg y no corresponde al aprobado. Proponer paquete de assets responsive/accesibles a partir del aprobado, sin generar otro concepto y sin alterar Nexi.
+concepto-panel.png: shell oscuro, superficies claras, jerarquía operativa, acentos violeta/cian. Los textos «2.0», cifras y mensajes del mockup se descartan como contenido real. Reducir brillos a marca/acceso/Nexi; foco, contraste, teclado y estados deben validarse, no copiar el mockup literalmente.
+tiendas-web.png: identidades propias para mercado/licorería/restaurante/café; conservar esa independencia. Logo NEXA solo como atribución discreta.
+Mascota: frontend/components/nexa/nexi.tsx, SHA-256 58D093627CDA3FD880D3D65AFF3893830B6F60374FE966395B8E2CA9B4F62FB7. Reutilizar el componente exacto en onboarding, chat y recomendaciones. No recrear la mascota de la imagen ni reemplazar por un icono. El comentario «Nexi 2.0» es legado, no nombre comercial autorizado.
+Reutilizar: Nexi, NexiStrip, Sidebar, Topbar, OperationTopbar, BottomNav, StatCard, PrintArea, MoneyInput, PinDialog, componentes de formularios/tablas/diálogos, useApi, formatCOP/parseCOP, api.*, tipos y stores. Evaluar shell/business-xp actual sin sobrescribir sus cambios pendientes. El rediseño de wrappers no justifica reescribir reglas de venta.
+
+5. CAMBIOS FRONTEND PROPUESTOS
+
+- Consolidar tokens de producto, estados y componentes; aplicar NEXA POS con logo aprobado, diseño de alta/acceso y navegación responsive.
+- Revisar las 55 entradas de matriz: registro maestro actualmente tiene 46 entradas pese a comentario de «30»; IDs 24 y 26 se reutilizan y /pos representa pantalla y modal. /cuentas no figura en el registro aunque tiene página. Separar identidad estable de pantalla, ruta y capacidad sin romper rutas actuales.
+- Capabilities debe diferenciar implementada, habilitada, autorizada, beta/referencia; el modo demo siempre identificado. No habilitar cocina/web/IA únicamente por un interruptor.
+- Selector tenant/sede invalida caches/stores del contexto previo; evitar carrito o datos cruzados al cambiar negocio.
+- Panel y reportes con datos reales y costos solo según permiso; onboarding determinista antes de incorporar explicación IA.
+- Checkout con pagos confirmados vs pendientes, método vs procesador, recuperación ante fallo, saldo y vuelto. Preservar entrada por teclado y lector.
+- Cuentas restaurante con personas, platos y cantidades pendientes, compartidos y progreso de pago; cocina recibe consumos sin duplicarlos por división de cuenta.
+- Superficies nuevas de despachos, liquidación, web, recomendaciones, OCR y offline se incorporan solo al tener backend y estados verificables.
+
+6. CAMBIOS BACKEND PROPUESTOS
+
+Extensiones de módulos existentes; no sustitución del backend. Aprobar contratos nuevos antes de implementarlos y mantener compatibilidad con API central/mocks.
+- Orquestación Wompi: intención/intento de pago, vínculo inequívoco con tenant/sede/orden/parte, verificación backend de firma y valores, evento deduplicado, máquina de estados monotónica, reversos y reconciliación. No mantener locks SQL mientras se espera una red bancaria. Cierre de venta/stock solo en transición válida y exactamente una vez.
+- Cuentas divididas: asignación por persona y cantidad con locks y versión; UUID por operación, impuestos/descuentos/propina distribuidos con centavos exactos; saldo confirmado; no duplicar receta/comanda al repartir cobros. Documentar relación fiscal entre consumo, cuenta, parte cobrada y documento.
+- Rentabilidad: servicio determinista para ingreso sin impuestos indirectos menos costos variables. Definir fuente/fecha de costo, comisión fija distribuida, costos de empaque/domicilio y redondeo. Validar combinaciones al recomendar, aprobar y vender; IA solo propone.
+- Despachos: recepción idempotente por canal, estados, reserva/liberación, asignación y ledger de domiciliario. Liquidar caja no genera otra venta.
+- Onboarding/capabilities: dependencias, disponibilidad y validación de desactivación en servidor; permisos sobre alta de sedes y consolidación.
+- MATIAS: conservar adaptador y worker; extender documentos solo después de probar sandbox y aprobar tratamiento de pagos parciales, división y devoluciones. No reenviar automáticamente históricos.
+- Nexi/OCR: acceso mediante consultas autorizadas y minimizadas, resultados propuestos sin ejecución autónoma; defensa contra instrucciones en facturas/textos externos. Persistir revisión/aprobación/auditoría.
+
+7. MIGRACIONES POTENCIALES (DISEÑO, NO SQL APLICABLE)
+
+Todas deben ser NUEVAS y revisadas por fase; no cambiar las 24 existentes ni asumir aplicadas en remoto.
+- Pagos: intentos/eventos, claves únicas de proveedor/tenant, estados, importes bruto/comisión/neto, referencias y devoluciones. Evaluar extender payments o añadir entidades relacionadas; decidir con contrato, sin imponer nombres todavía.
+- Cuentas: personas/asientos, asignaciones de cantidad, cobros parciales, distribución de descuentos/impuestos/propina y relación con fiscal. Claves compuestas, restricciones anti-sobreasignación y pruebas de concurrencia.
+- Rentabilidad: política de margen, costos variables versionados, propuesta/aprobación y evidencia del cálculo vigente.
+- Despachos: pedidos multicanal, recorridos/paradas, domiciliarios, movimientos y liquidaciones; no duplicar orders/whatsapp_orders sin definir entidad canónica.
+- Web: configuración versionada de sitio, publicación, dominios y relación por canal/sede; proteger assets y API pública.
+- Nexi/OCR y fidelización: trabajos/propuestas/documentos revisados, ledger de puntos; retención y permisos primero.
+- Gastronomía/envases: evaluar extender recipes/options y unidades existentes antes de crear nuevas tablas; definir subrecetas, rendimiento, estaciones y depósito retornable.
+- Offline: decidir si basta contrato idempotente actual o requiere registro de sincronización/versión. IndexedDB no implica automáticamente migración PostgreSQL.
+Cada entrega: RLS USING/WITH CHECK, FK con tenant, permisos mínimos, backfill seguro, compatibilidad con clientes anteriores y prueba local. Aplicación remota queda exclusivamente fuera de esta autorización.
+
+8. RIESGOS, CONTRADICCIONES Y DECISIONES ABIERTAS
+
+P0 para futuras fases:
+1) Confirmar pagos por referencia manual/redirección podría contabilizar dinero no recibido. Wompi requiere verificación bancaria; su modelo de cuentas por comercio y cobro de suscripción todavía debe validarse con documentación oficial/condiciones del proveedor.
+2) Dividir una cuenta sin modelo de asignaciones puede cobrar dos veces y desbalancear stock, impuestos y fiscal. El contrato actual cobra todo; no basta un cambio visual.
+3) Costos/permisos: no filtrar únicamente UI. Probar API/CSV/Nexi contra usuario sin costs:read/margins:read y cambios de tenant.
+4) Activar procesos fiscales con entorno productivo emite efectos externos; esta revisión no arrancó servidores ni verificó credenciales.
+5) Margen mínimo no definido operativamente: decidir fórmula, costos incluidos, vigencia, faltantes y reacción ante alza de costos; nunca usar predicción del LLM como autorización financiera.
+
+P1:
+- BASE-TECNICA mezcla historial: marca MATIAS pospuesto y M21–M24 pendientes aunque hay código y migraciones. Prevalece producto nuevo para alcance; el estado se deriva de evidencia y pruebas, no del resumen.
+- Roadmap A2 favorece Bold; nuevo producto favorece Wompi. Mantener A5 datáfono como pendiente separado.
+- M24 deja mesas apagadas/restaurante como Otro; nuevo producto requiere cuentas generales e individuales desde la primera entrega gastronómica. Requiere nueva especificación, no ejecutar M24 literalmente.
+- Diseño antiguo usa teal, el nuevo propone violet/midnight. Adoptar nuevo producto al aprobar diseño; no modificar tokens ahora.
+- canOpen devuelve true si no hay regla de ruta: revisar cada nueva página/layout. No constituye por sí solo evidencia de bypass del backend, pero una nueva pantalla sin regla podría exponerse en UI.
+- Admin usa exclusiones en base_allows en lugar de una lista cerrada: comprobar que permisos nuevos de margen/aprobación no se concedan indirectamente.
+- Features locales del frontend no pueden ser autoridad de seguridad; validar en servidor. Distinguir visibilidad del módulo de permiso para datos.
+- Las cuentas cobradas retornan una respuesta guardada al reintentar; documentar diferencias con idempotencia estricta por cuerpo. Suboperaciones nuevas no pueden reutilizar un único account_id para todos los cobros.
+- No declarar multiempresa consolidada, recetas completas, fidelización ni despacho por existir datos preliminares.
+- La elegibilidad fiscal, tarifas comerciales, obligaciones DIAN/propina y condiciones de proveedores del documento no fueron verificadas jurídicamente ni en fuentes actuales. No convertir esas afirmaciones en reglas automáticas sin validación específica.
+
+Decisiones antes de código: modelo merchant Wompi; convivencia de registro manual y pagos verificados; momento de reserva/consumo de stock por canal; documento fiscal por cobro/cuenta; distribución determinista de centavos; criterios de margen; UX de cambio tenant con operación abierta; cuenta canónica omnicanal; transferencias entre sedes; alcance offline y sesión revocada; activación/desactivación de módulos; qué diferencias de cambios locales pertenecen al rediseño actual.
+
+9. SKILLS Y PLAN SEGURO
+
+Ya instaladas en la preparación anterior: writing-plans, test-driven-development, systematic-debugging, using-git-worktrees, receiving-code-review, verification-before-completion; grill-me, grill-with-docs, improve-codebase-architecture y sus dependencias; frontend-design, mcp-builder, gh-fix-ci, gh-address-comments, security-best-practices, security-threat-model, vercel-react-best-practices; nueve nexa-*.
+El informe anterior registra commits, licencias y adaptaciones; no confundir validación de frontmatter con auditoría exhaustiva de scripts ni aparición de todas las skills en selector. Invocar por archivo cuando no esté visible. No se instaló nada adicional en esta tarea.
+Orden propuesto: (1) nexa-code-quality/naming + writing-plans; (2) nexa-design-system/responsive + frontend-design y Vercel; (3) nexa-rust-backend/supabase-security/pos-business-rules + TDD/debugging; (4) nexa-testing y verificación; (5) threat-model explícito para pagos, offline, web pública y Nexi.
+Reevaluar Playwright como único runner E2E si se aprueba, verificando scripts, licencia, versiones y navegador; webapp-testing es alternativa, no instalar ambos por defecto. Resolver restricción existente de capturas antes de pruebas visuales. web-design-guidelines pendiente de licencia del contenido preciso. Excalidraw candidato MIT axtonliu/axton-obsidian-visual-skills requiere adaptación y prueba del formato estándar; no instalar Obsidian ni publicar diagramas privados. MCP Builder no habilita servidores automáticamente. Skills de refactor/dependencias quedan cubiertas por reglas locales hasta demostrar una necesidad adicional.
+Toda instalación futura: fuente original + SHA fijo, licencia por recurso, lectura de scripts/dependencias, no sobrescribir destinos/configuraciones, instalador oficial y comprobación real de uso. No ejecutar scripts descargados como caja negra.
+
+10. FASES PROPUESTAS Y CRITERIOS DE SALIDA
+
+F0 — Base y decisiones. Aprobar este informe/AGENTS propuesto, conciliar diferencias de documentos y cambios locales, fijar pruebas existentes en entorno aislado y contratos críticos. Salida: inventario revisado, brechas priorizadas y pruebas base con resultados reales. Ninguna dependencia de pagos queda supuesta.
+F1 — Sistema visual y navegación. Assets aprobados, tokens, componentes, acceso, shell, selector, menú móvil y estados. Mantener rutas/contratos y Nexi intacta. Salida: teclado, contraste, responsive, permisos y demo/real distinguidos. Sin migración prevista.
+F2 — Núcleo operativo y onboarding. POS/caja/inventario/compras/clientes/reportes sobre servicios existentes; motor determinista de módulos implementados. Salida: venta/devolución/cierre y permisos sin regresión; desactivar módulo preserva historial y controla operaciones abiertas.
+F3 — Pagos Wompi y fiscal MATIAS. Diseñar primero contratos y pruebas; integrar confirmación y recuperación, pagos mixtos, estados fiscales y sandbox MATIAS. Salida: firma inválida rechazada, duplicado inocuo, importe/moneda/tenant incorrectos rechazados, timeout recuperable, stock una vez, devolución y nota crédito verificadas. Ninguna emisión real durante desarrollo. Requisito comercial de fiscalidad se resuelve antes de habilitar negocios que lo necesiten.
+F4 — Despachos y liquidación. Central canales iniciales, rutas manuales, recaudo separado de pagos directos, ledger y comprobantes. Salida: liquidación coincide con caja sin nueva venta; fallos/devoluciones/anticipos auditados y aislamiento probado.
+F5 — Rentabilidad y Nexi inicial. Motor de margen antes de recomendaciones; aprobación del dueño, vigencia y combinación de promociones; explicación contextual y OCR en modo borrador. Salida: pruebas deterministas con costos/comisiones y datos inaccesibles para cajero; ninguna acción autónoma IA.
+F6 — Offline y conciliación ampliada. Diseño B1 aprobado por separado; efectivo mínimo, UUID persistente, sesión/permisos, cola, conflicto y reconciliación; no confirmar banca offline. Salida: reinicio del dispositivo, reenvío duplicado, pérdida de conexión, cambio de tenant y rechazo de sincronización controlados. Requiere F2 y contratos F3 estabilizados.
+F7 — Gastronomía completa inicial. Aunque venga después de tienda/licorera, la PRIMERA entrega gastronómica incluye cuenta general divisible por platos y cuentas individuales desde apertura. Construir asignaciones/cobros antes de KDS/recetas/estaciones. Salida: dos personas cobran concurrentemente sin duplicación, compartidos conservan centavos, fallo bancario no consume saldo, traslado solo de impagos y mesa no se libera prematuramente.
+F8 — Web por comercio. Editor/publicación, identidad propia, catálogo por sede/canal, checkout Wompi, pedido invitado y seguimiento. Depende de F3 y central F4; disponibilidad gastronómica de F7 cuando aplique. Salida: precio/stock validados en servidor, aislamiento público, evento duplicado sin doble orden, pedido cancelado libera reserva según regla aprobada.
+F9 — Fidelización, suscripción y extensiones aprobadas. Puntos, cobro recurrente NEXA, capacidades comerciales y soporte; no reintroducir exclusiones. Salida: ciclos de cobro/impago/cancelación con cuenta plataforma separada y trazabilidad.
+
+Cada fase se divide después en entregas pequeñas con archivos, contrato, pruebas y aceptación antes de implementarse. Este orden es propuesta revisable; F3 puede adelantarse a partes visuales para resolver validación fiscal/comercial. No se estiman fechas sin medir pruebas base, accesos sandbox y volumen de UI.
+
+11. PRUEBAS QUE DEBEN APROBAR CADA ENTREGA
+
+Backend: fmt, clippy y unitarias; integración Docker Postgres 17 + shim, aislamiento tenant/sede, permisos, precisión, idempotencia y concurrencia. Frontend: tsc, eslint, next build con documentación instalada de Next; escenarios real y demo explícitos. E2E local por rol; no producción. En nuevas UI: 360/768/1280 px como matriz propuesta, lector/teclado/foco y estados completos. Fiscal/banca: dobles locales primero y sandbox autorizado después, nunca testimonios de mocks como evidencia real.
+Matriz financiera imprescindible: cambio solo efectivo; electrónico rechazado/pendiente no suma; webhook repetido/fuera de orden; confirmación tras timeout; devolución parcial; misma operación concurrente; redondeo de partes; stock/ingredientes una vez; liquidación repartidor no aumenta ventas; margen al combinar promo/cupón/comisión; CUDE/documento correcto según operación fiscal aprobada.
+
+12. RESULTADO Y AUTORIZACIÓN PENDIENTE
+
+Se incorporaron únicamente los seis archivos solicitados y esta documentación de análisis/matriz/propuesta. No se modificó AGENTS.md efectivo, código fuente, dependencias ni migraciones. No hubo push, cambio de rama ni acceso a producción. El hash de Nexi y el estado previo deben comprobarse al cerrar la entrega.
+Solicitar revisión del alcance, prioridades F0–F9, decisiones financieras/fiscales y PROPUESTA-AGENTS. La aprobación del informe autorizará solo la siguiente entrega expresamente elegida, no todo el roadmap ni operaciones productivas.

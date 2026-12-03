@@ -1,0 +1,3343 @@
+{
+  "pages": [
+    {
+      "route": "/cartera",
+      "module": "clientes",
+      "title": "Cartera",
+      "source": "frontend/app/(admin)/cartera/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "customers:read",
+      "dependencies": [
+        "@/components/cartera/receivables-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/clientes/[id]",
+      "module": "Fuera del registro screens; clasificar",
+      "title": "[id]",
+      "source": "frontend/app/(admin)/clientes/[id]/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "customers:read",
+      "dependencies": [
+        "@/components/clientes/customer-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/clientes",
+      "module": "clientes",
+      "title": "Clientes",
+      "source": "frontend/app/(admin)/clientes/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "customers:read",
+      "dependencies": [
+        "@/components/clientes/customers-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/compras",
+      "module": "inventario",
+      "title": "Compras",
+      "source": "frontend/app/(admin)/compras/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "purchases:create, purchases:approve, purchases:receive",
+      "dependencies": [
+        "@/components/compras/purchases-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/compras/por-pagar",
+      "module": "inventario",
+      "title": "Cuentas por pagar",
+      "source": "frontend/app/(admin)/compras/por-pagar/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "purchases:pay",
+      "dependencies": [
+        "@/components/compras/payables-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/compras/proveedores",
+      "module": "Fuera del registro screens; clasificar",
+      "title": "proveedores",
+      "source": "frontend/app/(admin)/compras/proveedores/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "purchases:create",
+      "dependencies": [
+        "@/components/compras/suppliers-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/configuracion/auditoria",
+      "module": "Fuera del registro screens; clasificar",
+      "title": "auditoria",
+      "source": "frontend/app/(admin)/configuracion/auditoria/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "reports:read",
+      "dependencies": [
+        "@/components/configuracion/audit-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/configuracion/bodegas",
+      "module": "configuracion",
+      "title": "Bodegas",
+      "source": "frontend/app/(admin)/configuracion/bodegas/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "settings:write",
+      "dependencies": [
+        "@/components/configuracion/locations-screen"
+      ],
+      "api": []
+    },
+    {
+      "route": "/configuracion/cajas",
+      "module": "configuracion",
+      "title": "Cajas registradoras",
+      "source": "frontend/app/(admin)/configuracion/cajas/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "settings:write",
+      "dependencies": [
+        "@/components/configuracion/registers-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/configuracion/facturacion",
+      "module": "configuracion",
+      "title": "Facturación electrónica DIAN",
+      "source": "frontend/app/(admin)/configuracion/facturacion/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "settings:write",
+      "dependencies": [
+        "@/components/configuracion/fiscal-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/configuracion/negocio",
+      "module": "configuracion",
+      "title": "Negocio y sucursales",
+      "source": "frontend/app/(admin)/configuracion/negocio/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "settings:write",
+      "dependencies": [
+        "@/components/configuracion/settings-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/configuracion/tarifas",
+      "module": "configuracion",
+      "title": "Tarifas y presentaciones",
+      "source": "frontend/app/(admin)/configuracion/tarifas/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "settings:write",
+      "dependencies": [
+        "@/components/configuracion/tiers-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/configuracion/usuarios",
+      "module": "configuracion",
+      "title": "Usuarios y roles",
+      "source": "frontend/app/(admin)/configuracion/usuarios/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "users:manage",
+      "dependencies": [
+        "@/components/configuracion/users-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/configuracion/whatsapp",
+      "module": "configuracion",
+      "title": "QR de WhatsApp de la tienda",
+      "source": "frontend/app/(admin)/configuracion/whatsapp/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "settings:write",
+      "dependencies": [
+        "@/components/configuracion/whatsapp-qr-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/gastos",
+      "module": "ventas",
+      "title": "Gastos",
+      "source": "frontend/app/(admin)/gastos/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "expenses:create, expenses:approve",
+      "dependencies": [
+        "@/components/gastos/expenses-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/inventario/ajustes",
+      "module": "inventario",
+      "title": "Ajustes pendientes",
+      "source": "frontend/app/(admin)/inventario/ajustes/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "inventory:adjust",
+      "dependencies": [
+        "@/components/inventario/adjustments-screen"
+      ],
+      "api": []
+    },
+    {
+      "route": "/inventario/etiquetas",
+      "module": "inventario",
+      "title": "Etiquetas",
+      "source": "frontend/app/(admin)/inventario/etiquetas/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "inventory:adjust",
+      "dependencies": [
+        "@/components/inventario/labels-screen"
+      ],
+      "api": []
+    },
+    {
+      "route": "/inventario/importar",
+      "module": "inventario",
+      "title": "Importar productos",
+      "source": "frontend/app/(admin)/inventario/importar/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "inventory:adjust",
+      "dependencies": [
+        "@/components/inventario/import-screen"
+      ],
+      "api": []
+    },
+    {
+      "route": "/inventario/modificadores",
+      "module": "inventario",
+      "title": "Modificadores",
+      "source": "frontend/app/(admin)/inventario/modificadores/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "inventory:adjust",
+      "dependencies": [
+        "@/components/inventario/modifiers-screen"
+      ],
+      "api": []
+    },
+    {
+      "route": "/inventario/movimientos",
+      "module": "inventario",
+      "title": "Movimientos (kardex)",
+      "source": "frontend/app/(admin)/inventario/movimientos/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "inventory:adjust",
+      "dependencies": [
+        "@/components/inventario/kardex-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/inventario",
+      "module": "inventario",
+      "title": "Stock e inventario",
+      "source": "frontend/app/(admin)/inventario/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "inventory:adjust",
+      "dependencies": [
+        "@/components/inventario/inventory-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/inventario/producto/[id]",
+      "module": "Fuera del registro screens; clasificar",
+      "title": "[id]",
+      "source": "frontend/app/(admin)/inventario/producto/[id]/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "inventory:adjust",
+      "dependencies": [
+        "@/components/inventario/product-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/inventario/producto/nuevo",
+      "module": "Fuera del registro screens; clasificar",
+      "title": "nuevo",
+      "source": "frontend/app/(admin)/inventario/producto/nuevo/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "inventory:adjust",
+      "dependencies": [
+        "@/components/inventario/product-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/inventario/producto",
+      "module": "inventario",
+      "title": "Ficha de producto",
+      "source": "frontend/app/(admin)/inventario/producto/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "inventory:adjust",
+      "dependencies": [],
+      "api": []
+    },
+    {
+      "route": "/inventario/vencimientos",
+      "module": "inventario",
+      "title": "Vencimientos",
+      "source": "frontend/app/(admin)/inventario/vencimientos/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "inventory:read",
+      "dependencies": [
+        "@/components/inventario/expiring-lots-screen"
+      ],
+      "api": []
+    },
+    {
+      "route": "/marketing/cupones",
+      "module": "marketing",
+      "title": "Cupones",
+      "source": "frontend/app/(admin)/marketing/cupones/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "promotions:propose, promotions:approve, settings:write",
+      "dependencies": [
+        "@/components/marketing/coupons-screen"
+      ],
+      "api": []
+    },
+    {
+      "route": "/marketing/promociones",
+      "module": "marketing",
+      "title": "Promociones",
+      "source": "frontend/app/(admin)/marketing/promociones/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "promotions:propose, promotions:approve, settings:write",
+      "dependencies": [
+        "@/components/marketing/promotions-screen"
+      ],
+      "api": []
+    },
+    {
+      "route": "/modulos",
+      "module": "Fuera del registro screens; clasificar",
+      "title": "modulos",
+      "source": "frontend/app/(admin)/modulos/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "Sin regla en route-permissions; revisar layout/backend",
+      "dependencies": [
+        "@/components/nexa/topbar",
+        "@/lib/screens",
+        "@/lib/utils"
+      ],
+      "api": []
+    },
+    {
+      "route": "/ordenes/devoluciones",
+      "module": "ventas",
+      "title": "Devoluciones",
+      "source": "frontend/app/(admin)/ordenes/devoluciones/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "pos:refund",
+      "dependencies": [
+        "@/components/ordenes/refunds-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/ordenes",
+      "module": "ventas",
+      "title": "Órdenes",
+      "source": "frontend/app/(admin)/ordenes/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "cash:history",
+      "dependencies": [
+        "@/components/ordenes/ordenes-view-wrapper",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/panel",
+      "module": "ventas",
+      "title": "Panel principal",
+      "source": "frontend/app/(admin)/panel/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "reports:read",
+      "dependencies": [
+        "@/components/nexa/topbar",
+        "@/components/panel/panel-screen"
+      ],
+      "api": []
+    },
+    {
+      "route": "/pedidos",
+      "module": "operacion",
+      "title": "Pedidos por WhatsApp",
+      "source": "frontend/app/(admin)/pedidos/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "pos:sell",
+      "dependencies": [
+        "@/components/pedidos/whatsapp-orders-screen",
+        "@/components/nexa/topbar"
+      ],
+      "api": []
+    },
+    {
+      "route": "/ventas",
+      "module": "ventas",
+      "title": "Resumen de ventas",
+      "source": "frontend/app/(admin)/ventas/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "reports:read",
+      "dependencies": [
+        "@/components/nexa/topbar",
+        "@/components/ventas/sales-reports-screen"
+      ],
+      "api": []
+    },
+    {
+      "route": "/ventas/productos",
+      "module": "ventas",
+      "title": "Ventas por producto",
+      "source": "frontend/app/(admin)/ventas/productos/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "reports:read",
+      "dependencies": [
+        "@/components/nexa/topbar",
+        "@/components/ventas/product-reports-screen"
+      ],
+      "api": []
+    },
+    {
+      "route": "/conteo",
+      "module": "inventario",
+      "title": "Conteo con el celular",
+      "source": "frontend/app/(conteo)/conteo/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "inventory:adjust",
+      "dependencies": [
+        "@/components/inventario/count-screen"
+      ],
+      "api": []
+    },
+    {
+      "route": "/caja",
+      "module": "operacion",
+      "title": "Caja y arqueo",
+      "source": "frontend/app/(operacion)/caja/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "cash:movement",
+      "dependencies": [
+        "@/components/caja/caja-screen"
+      ],
+      "api": []
+    },
+    {
+      "route": "/cuentas",
+      "module": "Fuera del registro screens; clasificar",
+      "title": "cuentas",
+      "source": "frontend/app/(operacion)/cuentas/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "pos:order",
+      "dependencies": [
+        "@/components/cuentas/cuentas-screen"
+      ],
+      "api": []
+    },
+    {
+      "route": "/pos",
+      "module": "operacion",
+      "title": "POS Mostrador / Cobro y comprobante",
+      "source": "frontend/app/(operacion)/pos/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "pos:sell",
+      "dependencies": [
+        "@/components/pos/pos-screen"
+      ],
+      "api": []
+    },
+    {
+      "route": "/login",
+      "module": "configuracion",
+      "title": "Iniciar sesión",
+      "source": "frontend/app/(publico)/login/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "Sin regla en route-permissions; revisar layout/backend",
+      "dependencies": [
+        "@/components/auth/login-screen"
+      ],
+      "api": []
+    },
+    {
+      "route": "/login/restablecer",
+      "module": "Fuera del registro screens; clasificar",
+      "title": "restablecer",
+      "source": "frontend/app/(publico)/login/restablecer/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "Sin regla en route-permissions; revisar layout/backend",
+      "dependencies": [
+        "@/components/auth/reset-password-screen"
+      ],
+      "api": []
+    },
+    {
+      "route": "/onboarding",
+      "module": "configuracion",
+      "title": "Configuración inicial",
+      "source": "frontend/app/(publico)/onboarding/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "Sin regla en route-permissions; revisar layout/backend",
+      "dependencies": [
+        "@/components/auth/onboarding-screen"
+      ],
+      "api": []
+    },
+    {
+      "route": "/registro",
+      "module": "configuracion",
+      "title": "Crear cuenta",
+      "source": "frontend/app/(publico)/registro/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "Sin regla en route-permissions; revisar layout/backend",
+      "dependencies": [
+        "@/components/auth/register-screen"
+      ],
+      "api": []
+    },
+    {
+      "route": "/[...slug]",
+      "module": "Fuera del registro screens; clasificar",
+      "title": "[...slug]",
+      "source": "frontend/app/(referencia)/[...slug]/page.tsx",
+      "status": "Ruta de referencia dinámica",
+      "permission": "Sin regla en route-permissions; revisar layout/backend",
+      "dependencies": [
+        "@/components/nexa/stitch-screen",
+        "@/lib/screens"
+      ],
+      "api": []
+    },
+    {
+      "route": "/",
+      "module": "Fuera del registro screens; clasificar",
+      "title": "app",
+      "source": "frontend/app/page.tsx",
+      "status": "Página TSX presente; no certificada funcionalmente",
+      "permission": "Sin regla en route-permissions; revisar layout/backend",
+      "dependencies": [],
+      "api": []
+    },
+    {
+      "route": "/mesas",
+      "module": "restaurante",
+      "title": "Mapa de mesas",
+      "source": "frontend/lib/screens.ts",
+      "status": "Referencia visual; sin page.tsx dedicada",
+      "permission": "Sin regla específica; referencia no implica autorización",
+      "dependencies": [
+        "frontend/components/nexa/stitch-screen.tsx"
+      ],
+      "api": []
+    },
+    {
+      "route": "/comanda",
+      "module": "restaurante",
+      "title": "Comanda",
+      "source": "frontend/lib/screens.ts",
+      "status": "Referencia visual; sin page.tsx dedicada",
+      "permission": "Sin regla específica; referencia no implica autorización",
+      "dependencies": [
+        "frontend/components/nexa/stitch-screen.tsx"
+      ],
+      "api": []
+    },
+    {
+      "route": "/cocina",
+      "module": "restaurante",
+      "title": "Cocina (KDS)",
+      "source": "frontend/lib/screens.ts",
+      "status": "Referencia visual; sin page.tsx dedicada",
+      "permission": "Sin regla específica; referencia no implica autorización",
+      "dependencies": [
+        "frontend/components/nexa/stitch-screen.tsx"
+      ],
+      "api": []
+    },
+    {
+      "route": "/mesas/cuenta",
+      "module": "restaurante",
+      "title": "Cuenta de mesa",
+      "source": "frontend/lib/screens.ts",
+      "status": "Referencia visual; sin page.tsx dedicada",
+      "permission": "Sin regla específica; referencia no implica autorización",
+      "dependencies": [
+        "frontend/components/nexa/stitch-screen.tsx"
+      ],
+      "api": []
+    },
+    {
+      "route": "/recetas",
+      "module": "restaurante",
+      "title": "Recetas e insumos",
+      "source": "frontend/lib/screens.ts",
+      "status": "Referencia visual; sin page.tsx dedicada",
+      "permission": "Sin regla específica; referencia no implica autorización",
+      "dependencies": [
+        "frontend/components/nexa/stitch-screen.tsx"
+      ],
+      "api": []
+    },
+    {
+      "route": "/rutas",
+      "module": "clientes",
+      "title": "Rutas",
+      "source": "frontend/lib/screens.ts",
+      "status": "Referencia visual; sin page.tsx dedicada",
+      "permission": "Sin regla específica; referencia no implica autorización",
+      "dependencies": [
+        "frontend/components/nexa/stitch-screen.tsx"
+      ],
+      "api": []
+    },
+    {
+      "route": "/mayorista/pedido",
+      "module": "clientes",
+      "title": "Pedido mayorista",
+      "source": "frontend/lib/screens.ts",
+      "status": "Referencia visual; sin page.tsx dedicada",
+      "permission": "Sin regla específica; referencia no implica autorización",
+      "dependencies": [
+        "frontend/components/nexa/stitch-screen.tsx"
+      ],
+      "api": []
+    },
+    {
+      "route": "/repartidor",
+      "module": "clientes",
+      "title": "App del repartidor",
+      "source": "frontend/lib/screens.ts",
+      "status": "Referencia visual; sin page.tsx dedicada",
+      "permission": "Sin regla específica; referencia no implica autorización",
+      "dependencies": [
+        "frontend/components/nexa/stitch-screen.tsx"
+      ],
+      "api": []
+    },
+    {
+      "route": "/tienda",
+      "module": "ecommerce",
+      "title": "Catálogo público",
+      "source": "frontend/lib/screens.ts",
+      "status": "Referencia visual; sin page.tsx dedicada",
+      "permission": "Sin regla específica; referencia no implica autorización",
+      "dependencies": [
+        "frontend/components/nexa/stitch-screen.tsx"
+      ],
+      "api": []
+    },
+    {
+      "route": "/tienda/carrito",
+      "module": "ecommerce",
+      "title": "Carrito y checkout",
+      "source": "frontend/lib/screens.ts",
+      "status": "Referencia visual; sin page.tsx dedicada",
+      "permission": "Sin regla específica; referencia no implica autorización",
+      "dependencies": [
+        "frontend/components/nexa/stitch-screen.tsx"
+      ],
+      "api": []
+    },
+    {
+      "route": "/tienda/seguimiento",
+      "module": "ecommerce",
+      "title": "Seguimiento del pedido",
+      "source": "frontend/lib/screens.ts",
+      "status": "Referencia visual; sin page.tsx dedicada",
+      "permission": "Sin regla específica; referencia no implica autorización",
+      "dependencies": [
+        "frontend/components/nexa/stitch-screen.tsx"
+      ],
+      "api": []
+    }
+  ],
+  "screen_registry": [
+    {
+      "id": "13",
+      "title": "POS Mostrador",
+      "route": "/pos",
+      "module": "operacion",
+      "layout": "operacion",
+      "status": "React declarada"
+    },
+    {
+      "id": "14",
+      "title": "Cobro y comprobante",
+      "route": "/pos",
+      "module": "operacion",
+      "layout": "operacion",
+      "status": "React declarada"
+    },
+    {
+      "id": "17",
+      "title": "Caja y arqueo",
+      "route": "/caja",
+      "module": "operacion",
+      "layout": "operacion",
+      "status": "React declarada"
+    },
+    {
+      "id": "21",
+      "title": "Mapa de mesas",
+      "route": "/mesas",
+      "module": "restaurante",
+      "layout": "operacion",
+      "status": "Referencia visual"
+    },
+    {
+      "id": "22",
+      "title": "Comanda",
+      "route": "/comanda",
+      "module": "restaurante",
+      "layout": "operacion",
+      "status": "Referencia visual"
+    },
+    {
+      "id": "23",
+      "title": "Cocina (KDS)",
+      "route": "/cocina",
+      "module": "restaurante",
+      "layout": "operacion",
+      "status": "Referencia visual"
+    },
+    {
+      "id": "24",
+      "title": "Cuenta de mesa",
+      "route": "/mesas/cuenta",
+      "module": "restaurante",
+      "layout": "operacion",
+      "status": "Referencia visual"
+    },
+    {
+      "id": "25",
+      "title": "Recetas e insumos",
+      "route": "/recetas",
+      "module": "restaurante",
+      "layout": "admin",
+      "status": "Referencia visual"
+    },
+    {
+      "id": "05",
+      "title": "Stock e inventario",
+      "route": "/inventario",
+      "module": "inventario",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "08",
+      "title": "Compras",
+      "route": "/compras",
+      "module": "inventario",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "15",
+      "title": "Ficha de producto",
+      "route": "/inventario/producto",
+      "module": "inventario",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "16",
+      "title": "Movimientos (kardex)",
+      "route": "/inventario/movimientos",
+      "module": "inventario",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "37",
+      "title": "Modificadores",
+      "route": "/inventario/modificadores",
+      "module": "inventario",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "38",
+      "title": "Importar productos",
+      "route": "/inventario/importar",
+      "module": "inventario",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "39",
+      "title": "Etiquetas",
+      "route": "/inventario/etiquetas",
+      "module": "inventario",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "41",
+      "title": "Cuentas por pagar",
+      "route": "/compras/por-pagar",
+      "module": "inventario",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "42",
+      "title": "Vencimientos",
+      "route": "/inventario/vencimientos",
+      "module": "inventario",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "43",
+      "title": "Ajustes pendientes",
+      "route": "/inventario/ajustes",
+      "module": "inventario",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "01",
+      "title": "Panel principal",
+      "route": "/panel",
+      "module": "ventas",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "02",
+      "title": "Resumen de ventas",
+      "route": "/ventas",
+      "module": "ventas",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "03",
+      "title": "Ventas por producto",
+      "route": "/ventas/productos",
+      "module": "ventas",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "04",
+      "title": "Órdenes",
+      "route": "/ordenes",
+      "module": "ventas",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "36",
+      "title": "Devoluciones",
+      "route": "/ordenes/devoluciones",
+      "module": "ventas",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "06",
+      "title": "Gastos",
+      "route": "/gastos",
+      "module": "ventas",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "07",
+      "title": "Clientes",
+      "route": "/clientes",
+      "module": "clientes",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "44",
+      "title": "Cartera",
+      "route": "/cartera",
+      "module": "clientes",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "26",
+      "title": "Rutas",
+      "route": "/rutas",
+      "module": "clientes",
+      "layout": "admin",
+      "status": "Referencia visual"
+    },
+    {
+      "id": "27",
+      "title": "Pedido mayorista",
+      "route": "/mayorista/pedido",
+      "module": "clientes",
+      "layout": "operacion",
+      "status": "Referencia visual"
+    },
+    {
+      "id": "28",
+      "title": "App del repartidor",
+      "route": "/repartidor",
+      "module": "clientes",
+      "layout": "operacion",
+      "status": "Referencia visual"
+    },
+    {
+      "id": "29",
+      "title": "Catálogo público",
+      "route": "/tienda",
+      "module": "ecommerce",
+      "layout": "publico",
+      "status": "Referencia visual"
+    },
+    {
+      "id": "30",
+      "title": "Carrito y checkout",
+      "route": "/tienda/carrito",
+      "module": "ecommerce",
+      "layout": "publico",
+      "status": "Referencia visual"
+    },
+    {
+      "id": "31",
+      "title": "Seguimiento del pedido",
+      "route": "/tienda/seguimiento",
+      "module": "ecommerce",
+      "layout": "publico",
+      "status": "Referencia visual"
+    },
+    {
+      "id": "09",
+      "title": "Crear cuenta",
+      "route": "/registro",
+      "module": "configuracion",
+      "layout": "publico",
+      "status": "React declarada"
+    },
+    {
+      "id": "11",
+      "title": "Iniciar sesión",
+      "route": "/login",
+      "module": "configuracion",
+      "layout": "publico",
+      "status": "React declarada"
+    },
+    {
+      "id": "12",
+      "title": "Configuración inicial",
+      "route": "/onboarding",
+      "module": "configuracion",
+      "layout": "publico",
+      "status": "React declarada"
+    },
+    {
+      "id": "18",
+      "title": "Negocio y sucursales",
+      "route": "/configuracion/negocio",
+      "module": "configuracion",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "19",
+      "title": "Usuarios y roles",
+      "route": "/configuracion/usuarios",
+      "module": "configuracion",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "20",
+      "title": "Facturación electrónica DIAN",
+      "route": "/configuracion/facturacion",
+      "module": "configuracion",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "32",
+      "title": "Cajas registradoras",
+      "route": "/configuracion/cajas",
+      "module": "configuracion",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "24",
+      "title": "Conteo con el celular",
+      "route": "/conteo",
+      "module": "inventario",
+      "layout": "operacion",
+      "status": "React declarada"
+    },
+    {
+      "id": "26",
+      "title": "Pedidos por WhatsApp",
+      "route": "/pedidos",
+      "module": "operacion",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "45",
+      "title": "QR de WhatsApp de la tienda",
+      "route": "/configuracion/whatsapp",
+      "module": "configuracion",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "33",
+      "title": "Tarifas y presentaciones",
+      "route": "/configuracion/tarifas",
+      "module": "configuracion",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "40",
+      "title": "Bodegas",
+      "route": "/configuracion/bodegas",
+      "module": "configuracion",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "34",
+      "title": "Promociones",
+      "route": "/marketing/promociones",
+      "module": "marketing",
+      "layout": "admin",
+      "status": "React declarada"
+    },
+    {
+      "id": "35",
+      "title": "Cupones",
+      "route": "/marketing/cupones",
+      "module": "marketing",
+      "layout": "admin",
+      "status": "React declarada"
+    }
+  ],
+  "backend_routes": [
+    {
+      "route": "/api/ubl2.1/invoice",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/fiscal/db_tests.rs",
+      "line": 75
+    },
+    {
+      "route": "/api/ubl2.1/notes/credit",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/fiscal/db_tests.rs",
+      "line": 86
+    },
+    {
+      "route": "/api/ubl2.1/status",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/fiscal/db_tests.rs",
+      "line": 97
+    },
+    {
+      "route": "/v1/fiscal/settings",
+      "methods": [
+        "get",
+        "put"
+      ],
+      "source": "backend/src/fiscal/mod.rs",
+      "line": 604
+    },
+    {
+      "route": "/v1/fiscal/documents",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/fiscal/mod.rs",
+      "line": 605
+    },
+    {
+      "route": "/v1/fiscal/documents/{id}/retry",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/fiscal/mod.rs",
+      "line": 606
+    },
+    {
+      "route": "/v1/fiscal/orders/{order_id}",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/fiscal/mod.rs",
+      "line": 607
+    },
+    {
+      "route": "/v1/fiscal/test",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/fiscal/mod.rs",
+      "line": 608
+    },
+    {
+      "route": "/v1/products/{id}/image",
+      "methods": [
+        "delete",
+        "put"
+      ],
+      "source": "backend/src/product_images.rs",
+      "line": 29
+    },
+    {
+      "route": "/v1/public/product-images/{id}",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/product_images.rs",
+      "line": 33
+    },
+    {
+      "route": "/v1/permissions",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/administracion.rs",
+      "line": 8
+    },
+    {
+      "route": "/v1/roles/{code}/permissions",
+      "methods": [
+        "get",
+        "put"
+      ],
+      "source": "backend/src/routes/administracion.rs",
+      "line": 9
+    },
+    {
+      "route": "/v1/settings",
+      "methods": [
+        "get",
+        "put"
+      ],
+      "source": "backend/src/routes/administracion.rs",
+      "line": 14
+    },
+    {
+      "route": "/v1/audit",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/administracion.rs",
+      "line": 16
+    },
+    {
+      "route": "/v1/onboarding",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/administracion.rs",
+      "line": 18
+    },
+    {
+      "route": "/v1/users",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/administracion.rs",
+      "line": 19
+    },
+    {
+      "route": "/v1/waiters",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/administracion.rs",
+      "line": 20
+    },
+    {
+      "route": "/v1/business",
+      "methods": [
+        "get",
+        "put"
+      ],
+      "source": "backend/src/routes/administracion.rs",
+      "line": 21
+    },
+    {
+      "route": "/v1/users/invite",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/administracion.rs",
+      "line": 22
+    },
+    {
+      "route": "/v1/users/invitations/{id}/revoke",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/administracion.rs",
+      "line": 23
+    },
+    {
+      "route": "/v1/invitations/mine",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/administracion.rs",
+      "line": 27
+    },
+    {
+      "route": "/v1/invitations/{id}/accept",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/administracion.rs",
+      "line": 28
+    },
+    {
+      "route": "/v1/users/{id}/role",
+      "methods": [
+        "put"
+      ],
+      "source": "backend/src/routes/administracion.rs",
+      "line": 29
+    },
+    {
+      "route": "/v1/users/{id}/status",
+      "methods": [
+        "put"
+      ],
+      "source": "backend/src/routes/administracion.rs",
+      "line": 30
+    },
+    {
+      "route": "/v1/auth/login-attempt",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/administracion.rs",
+      "line": 32
+    },
+    {
+      "route": "/v1/catalog",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 8
+    },
+    {
+      "route": "/v1/products/{id}/recipe",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 9
+    },
+    {
+      "route": "/v1/products/import/analyze",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 11
+    },
+    {
+      "route": "/v1/products/import/commit",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 12
+    },
+    {
+      "route": "/v1/products",
+      "methods": [
+        "get",
+        "post"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 14
+    },
+    {
+      "route": "/v1/products/{id}",
+      "methods": [
+        "get",
+        "put"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 15
+    },
+    {
+      "route": "/v1/products/{id}/variants",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 16
+    },
+    {
+      "route": "/v1/products/{id}/archive",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 17
+    },
+    {
+      "route": "/v1/products/{id}/unarchive",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 18
+    },
+    {
+      "route": "/v1/products/{id}/generate-barcode",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 19
+    },
+    {
+      "route": "/v1/branch-products/{product_id}",
+      "methods": [
+        "put"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 20
+    },
+    {
+      "route": "/v1/option-groups",
+      "methods": [
+        "get",
+        "post"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 25
+    },
+    {
+      "route": "/v1/option-groups/{id}",
+      "methods": [
+        "put"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 29
+    },
+    {
+      "route": "/v1/products/{id}/option-groups",
+      "methods": [
+        "put"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 30
+    },
+    {
+      "route": "/v1/price-tiers",
+      "methods": [
+        "get",
+        "post"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 35
+    },
+    {
+      "route": "/v1/price-tiers/{id}",
+      "methods": [
+        "put"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 39
+    },
+    {
+      "route": "/v1/products/{id}/tier-prices",
+      "methods": [
+        "get",
+        "put"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 40
+    },
+    {
+      "route": "/v1/promotions",
+      "methods": [
+        "get",
+        "post"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 45
+    },
+    {
+      "route": "/v1/promotions/{id}",
+      "methods": [
+        "put"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 49
+    },
+    {
+      "route": "/v1/promotions/{id}/activate",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 50
+    },
+    {
+      "route": "/v1/promotions/{id}/pause",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 51
+    },
+    {
+      "route": "/v1/coupons",
+      "methods": [
+        "get",
+        "post"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 53
+    },
+    {
+      "route": "/v1/coupons/{id}",
+      "methods": [
+        "put"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 54
+    },
+    {
+      "route": "/v1/coupons/{id}/toggle",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/catalogo.rs",
+      "line": 55
+    },
+    {
+      "route": "/v1/customers",
+      "methods": [
+        "get",
+        "post"
+      ],
+      "source": "backend/src/routes/clientes.rs",
+      "line": 8
+    },
+    {
+      "route": "/v1/customers/upsert",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/clientes.rs",
+      "line": 9
+    },
+    {
+      "route": "/v1/customers/{id}",
+      "methods": [
+        "get",
+        "put"
+      ],
+      "source": "backend/src/routes/clientes.rs",
+      "line": 10
+    },
+    {
+      "route": "/v1/customers/{id}/archive",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/clientes.rs",
+      "line": 11
+    },
+    {
+      "route": "/v1/customers/{id}/unarchive",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/clientes.rs",
+      "line": 12
+    },
+    {
+      "route": "/v1/customers/{id}/purchases",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/clientes.rs",
+      "line": 13
+    },
+    {
+      "route": "/v1/customers/{id}/statement",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/clientes.rs",
+      "line": 14
+    },
+    {
+      "route": "/v1/receivables",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/clientes.rs",
+      "line": 16
+    },
+    {
+      "route": "/v1/receivables/summary",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/clientes.rs",
+      "line": 17
+    },
+    {
+      "route": "/v1/receivables/{id}",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/clientes.rs",
+      "line": 18
+    },
+    {
+      "route": "/v1/receivables/{id}/payments",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/clientes.rs",
+      "line": 19
+    },
+    {
+      "route": "/v1/receivables/{id}/whatsapp-link",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/clientes.rs",
+      "line": 23
+    },
+    {
+      "route": "/v1/suppliers",
+      "methods": [
+        "get",
+        "post"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 8
+    },
+    {
+      "route": "/v1/suppliers/{id}",
+      "methods": [
+        "get",
+        "put"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 9
+    },
+    {
+      "route": "/v1/suppliers/{id}/archive",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 10
+    },
+    {
+      "route": "/v1/suppliers/{id}/products",
+      "methods": [
+        "put"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 11
+    },
+    {
+      "route": "/v1/purchases",
+      "methods": [
+        "get",
+        "post"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 13
+    },
+    {
+      "route": "/v1/purchases/summary",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 14
+    },
+    {
+      "route": "/v1/purchases/cost-preview",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 15
+    },
+    {
+      "route": "/v1/purchases/suggestions",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 16
+    },
+    {
+      "route": "/v1/purchases/suggestions/create",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 17
+    },
+    {
+      "route": "/v1/purchases/{id}",
+      "methods": [
+        "get",
+        "put"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 21
+    },
+    {
+      "route": "/v1/purchases/{id}/approve",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 22
+    },
+    {
+      "route": "/v1/purchases/{id}/receive",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 23
+    },
+    {
+      "route": "/v1/purchases/{id}/cancel",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 24
+    },
+    {
+      "route": "/v1/payables",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 26
+    },
+    {
+      "route": "/v1/payables/aging",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 27
+    },
+    {
+      "route": "/v1/payables/{id}",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 28
+    },
+    {
+      "route": "/v1/payables/{id}/payments",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 29
+    },
+    {
+      "route": "/v1/payables/{id}/write-off",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 30
+    },
+    {
+      "route": "/v1/expense-categories",
+      "methods": [
+        "get",
+        "post"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 32
+    },
+    {
+      "route": "/v1/expense-categories/{id}",
+      "methods": [
+        "put"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 36
+    },
+    {
+      "route": "/v1/expenses",
+      "methods": [
+        "get",
+        "post"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 37
+    },
+    {
+      "route": "/v1/expenses/summary",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 38
+    },
+    {
+      "route": "/v1/expenses/{id}",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 39
+    },
+    {
+      "route": "/v1/expenses/{id}/approve",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 40
+    },
+    {
+      "route": "/v1/expenses/{id}/reject",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 41
+    },
+    {
+      "route": "/v1/expenses/{id}/cancel",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/compras.rs",
+      "line": 42
+    },
+    {
+      "route": "/v1/tables",
+      "methods": [
+        "get",
+        "post"
+      ],
+      "source": "backend/src/routes/cuentas.rs",
+      "line": 8
+    },
+    {
+      "route": "/v1/accounts",
+      "methods": [
+        "get",
+        "post"
+      ],
+      "source": "backend/src/routes/cuentas.rs",
+      "line": 9
+    },
+    {
+      "route": "/v1/accounts/{id}",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/cuentas.rs",
+      "line": 10
+    },
+    {
+      "route": "/v1/accounts/{id}/lines",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/cuentas.rs",
+      "line": 11
+    },
+    {
+      "route": "/v1/accounts/{id}/lines/{line_id}",
+      "methods": [
+        "delete"
+      ],
+      "source": "backend/src/routes/cuentas.rs",
+      "line": 12
+    },
+    {
+      "route": "/v1/accounts/{id}/pay",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/cuentas.rs",
+      "line": 16
+    },
+    {
+      "route": "/v1/accounts/{id}/report-unpaid",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/cuentas.rs",
+      "line": 17
+    },
+    {
+      "route": "/v1/accounts/{id}/resolve",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/cuentas.rs",
+      "line": 18
+    },
+    {
+      "route": "/v1/accounts/{id}/cancel",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/cuentas.rs",
+      "line": 19
+    },
+    {
+      "route": "/v1/inventory/available",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/inventario.rs",
+      "line": 8
+    },
+    {
+      "route": "/v1/inventory/movements",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/inventario.rs",
+      "line": 9
+    },
+    {
+      "route": "/v1/inventory/replenish",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/inventario.rs",
+      "line": 10
+    },
+    {
+      "route": "/v1/inventory/adjust",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/inventario.rs",
+      "line": 11
+    },
+    {
+      "route": "/v1/inventory/adjustments",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/inventario.rs",
+      "line": 12
+    },
+    {
+      "route": "/v1/inventory/adjustments/{id}/approve",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/inventario.rs",
+      "line": 13
+    },
+    {
+      "route": "/v1/inventory/adjustments/{id}/reject",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/inventario.rs",
+      "line": 17
+    },
+    {
+      "route": "/v1/inventory/count",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/inventario.rs",
+      "line": 21
+    },
+    {
+      "route": "/v1/inventory/transfer",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/inventario.rs",
+      "line": 22
+    },
+    {
+      "route": "/v1/inventory/stock",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/inventario.rs",
+      "line": 23
+    },
+    {
+      "route": "/v1/inventory/alerts",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/inventario.rs",
+      "line": 24
+    },
+    {
+      "route": "/v1/inventory/expiring",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/inventario.rs",
+      "line": 25
+    },
+    {
+      "route": "/v1/inventory/min-qty",
+      "methods": [
+        "put"
+      ],
+      "source": "backend/src/routes/inventario.rs",
+      "line": 26
+    },
+    {
+      "route": "/v1/locations",
+      "methods": [
+        "get",
+        "post"
+      ],
+      "source": "backend/src/routes/inventario.rs",
+      "line": 28
+    },
+    {
+      "route": "/v1/locations/{id}",
+      "methods": [
+        "put"
+      ],
+      "source": "backend/src/routes/inventario.rs",
+      "line": 29
+    },
+    {
+      "route": "/v1/health",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/mod.rs",
+      "line": 78
+    },
+    {
+      "route": "/v1/health/db",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/mod.rs",
+      "line": 79
+    },
+    {
+      "route": "/v1/context",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/mod.rs",
+      "line": 80
+    },
+    {
+      "route": "/v1/branches",
+      "methods": [
+        "get",
+        "post"
+      ],
+      "source": "backend/src/routes/mod.rs",
+      "line": 81
+    },
+    {
+      "route": "/v1/branches/{id}",
+      "methods": [
+        "put"
+      ],
+      "source": "backend/src/routes/mod.rs",
+      "line": 82
+    },
+    {
+      "route": "/v1/orders",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/ordenes.rs",
+      "line": 8
+    },
+    {
+      "route": "/v1/orders/{id}",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/ordenes.rs",
+      "line": 9
+    },
+    {
+      "route": "/v1/orders/{id}/lines",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/ordenes.rs",
+      "line": 10
+    },
+    {
+      "route": "/v1/orders/{id}/confirm",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/ordenes.rs",
+      "line": 11
+    },
+    {
+      "route": "/v1/orders/{id}/transition",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/ordenes.rs",
+      "line": 12
+    },
+    {
+      "route": "/v1/orders/{id}/cancel",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/ordenes.rs",
+      "line": 13
+    },
+    {
+      "route": "/v1/orders/{id}/refunds",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/ordenes.rs",
+      "line": 14
+    },
+    {
+      "route": "/v1/refunds",
+      "methods": [
+        "get",
+        "post"
+      ],
+      "source": "backend/src/routes/ordenes.rs",
+      "line": 15
+    },
+    {
+      "route": "/v1/refunds/{id}/approve",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/ordenes.rs",
+      "line": 16
+    },
+    {
+      "route": "/v1/refunds/{id}/reject",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/ordenes.rs",
+      "line": 17
+    },
+    {
+      "route": "/v1/me/pin",
+      "methods": [
+        "put"
+      ],
+      "source": "backend/src/routes/pin.rs",
+      "line": 8
+    },
+    {
+      "route": "/v1/pin-authorizations",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/pin.rs",
+      "line": 9
+    },
+    {
+      "route": "/v1/reports/dashboard",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/reportes.rs",
+      "line": 8
+    },
+    {
+      "route": "/v1/reports/sales-by-day",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/reportes.rs",
+      "line": 9
+    },
+    {
+      "route": "/v1/reports/sales-by-product",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/reportes.rs",
+      "line": 10
+    },
+    {
+      "route": "/v1/reports/sales-by-category",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/reportes.rs",
+      "line": 11
+    },
+    {
+      "route": "/v1/reports/sales-by-cashier",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/reportes.rs",
+      "line": 15
+    },
+    {
+      "route": "/v1/reports/sales-by-method",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/reportes.rs",
+      "line": 16
+    },
+    {
+      "route": "/v1/reports/sales-heatmap",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/reportes.rs",
+      "line": 17
+    },
+    {
+      "route": "/v1/reports/inventory-valuation",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/reportes.rs",
+      "line": 18
+    },
+    {
+      "route": "/v1/reports/inventory-rotation",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/reportes.rs",
+      "line": 22
+    },
+    {
+      "route": "/v1/reports/purchases-by-supplier",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/reportes.rs",
+      "line": 26
+    },
+    {
+      "route": "/v1/sales",
+      "methods": [
+        "get",
+        "post"
+      ],
+      "source": "backend/src/routes/ventas.rs",
+      "line": 8
+    },
+    {
+      "route": "/v1/sales/{id}",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/ventas.rs",
+      "line": 9
+    },
+    {
+      "route": "/v1/sales/quote",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/ventas.rs",
+      "line": 10
+    },
+    {
+      "route": "/v1/sales/{id}/void",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/ventas.rs",
+      "line": 11
+    },
+    {
+      "route": "/v1/credit/schedule-preview",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/ventas.rs",
+      "line": 12
+    },
+    {
+      "route": "/v1/cash-registers",
+      "methods": [
+        "get",
+        "post"
+      ],
+      "source": "backend/src/routes/ventas.rs",
+      "line": 13
+    },
+    {
+      "route": "/v1/cash-registers/{id}",
+      "methods": [
+        "put"
+      ],
+      "source": "backend/src/routes/ventas.rs",
+      "line": 17
+    },
+    {
+      "route": "/v1/cash-sessions",
+      "methods": [
+        "get",
+        "post"
+      ],
+      "source": "backend/src/routes/ventas.rs",
+      "line": 18
+    },
+    {
+      "route": "/v1/cash-sessions/current",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/ventas.rs",
+      "line": 22
+    },
+    {
+      "route": "/v1/cash-sessions/{id}/close",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/ventas.rs",
+      "line": 23
+    },
+    {
+      "route": "/v1/cash-sessions/{id}/movements",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/routes/ventas.rs",
+      "line": 24
+    },
+    {
+      "route": "/v1/cash-sessions/{id}/activity",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/routes/ventas.rs",
+      "line": 25
+    },
+    {
+      "route": "/v1/whatsapp/webhook",
+      "methods": [
+        "get",
+        "post"
+      ],
+      "source": "backend/src/whatsapp/mod.rs",
+      "line": 48
+    },
+    {
+      "route": "/v1/whatsapp/orders",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/whatsapp/mod.rs",
+      "line": 49
+    },
+    {
+      "route": "/v1/whatsapp/orders/{id}",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/whatsapp/mod.rs",
+      "line": 50
+    },
+    {
+      "route": "/v1/whatsapp/orders/{id}/status",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/whatsapp/mod.rs",
+      "line": 51
+    },
+    {
+      "route": "/v1/whatsapp/orders/{id}/paid",
+      "methods": [
+        "post"
+      ],
+      "source": "backend/src/whatsapp/mod.rs",
+      "line": 52
+    },
+    {
+      "route": "/v1/whatsapp/bot",
+      "methods": [
+        "get",
+        "put"
+      ],
+      "source": "backend/src/whatsapp/mod.rs",
+      "line": 53
+    },
+    {
+      "route": "/v1/whatsapp/bot/qr",
+      "methods": [
+        "get"
+      ],
+      "source": "backend/src/whatsapp/mod.rs",
+      "line": 54
+    }
+  ],
+  "backend_permission_checks": [
+    {
+      "permission": "pos:order",
+      "source": "backend/src/accounts.rs",
+      "line": 112
+    },
+    {
+      "permission": "settings:write",
+      "source": "backend/src/accounts.rs",
+      "line": 159
+    },
+    {
+      "permission": "pos:order",
+      "source": "backend/src/accounts.rs",
+      "line": 360
+    },
+    {
+      "permission": "pos:order",
+      "source": "backend/src/accounts.rs",
+      "line": 411
+    },
+    {
+      "permission": "pos:order",
+      "source": "backend/src/accounts.rs",
+      "line": 433
+    },
+    {
+      "permission": "pos:order",
+      "source": "backend/src/accounts.rs",
+      "line": 596
+    },
+    {
+      "permission": "pos:order",
+      "source": "backend/src/accounts.rs",
+      "line": 697
+    },
+    {
+      "permission": "pos:collect_open",
+      "source": "backend/src/accounts.rs",
+      "line": 780
+    },
+    {
+      "permission": "pos:order",
+      "source": "backend/src/accounts.rs",
+      "line": 1012
+    },
+    {
+      "permission": "pos:resolve_unpaid",
+      "source": "backend/src/accounts.rs",
+      "line": 1094
+    },
+    {
+      "permission": "pos:order",
+      "source": "backend/src/accounts.rs",
+      "line": 1312
+    },
+    {
+      "permission": "pos:refund",
+      "source": "backend/src/accounts.rs",
+      "line": 1354
+    },
+    {
+      "permission": "reports:read",
+      "source": "backend/src/audit.rs",
+      "line": 82
+    },
+    {
+      "permission": "cash:open",
+      "source": "backend/src/cash.rs",
+      "line": 198
+    },
+    {
+      "permission": "cash:movement",
+      "source": "backend/src/cash.rs",
+      "line": 683
+    },
+    {
+      "permission": "settings:write",
+      "source": "backend/src/coupons.rs",
+      "line": 194
+    },
+    {
+      "permission": "settings:write",
+      "source": "backend/src/coupons.rs",
+      "line": 265
+    },
+    {
+      "permission": "settings:write",
+      "source": "backend/src/coupons.rs",
+      "line": 370
+    },
+    {
+      "permission": "settings:write",
+      "source": "backend/src/coupons.rs",
+      "line": 498
+    },
+    {
+      "permission": "credit:sell",
+      "source": "backend/src/credit.rs",
+      "line": 242
+    },
+    {
+      "permission": "customers:read",
+      "source": "backend/src/customers.rs",
+      "line": 596
+    },
+    {
+      "permission": "customers:read",
+      "source": "backend/src/customers.rs",
+      "line": 665
+    },
+    {
+      "permission": "customers:write",
+      "source": "backend/src/customers.rs",
+      "line": 732
+    },
+    {
+      "permission": "credit:override",
+      "source": "backend/src/customers.rs",
+      "line": 749
+    },
+    {
+      "permission": "customers:write",
+      "source": "backend/src/customers.rs",
+      "line": 819
+    },
+    {
+      "permission": "credit:override",
+      "source": "backend/src/customers.rs",
+      "line": 841
+    },
+    {
+      "permission": "customers:write",
+      "source": "backend/src/customers.rs",
+      "line": 930
+    },
+    {
+      "permission": "credit:override",
+      "source": "backend/src/customers.rs",
+      "line": 936
+    },
+    {
+      "permission": "customers:write",
+      "source": "backend/src/customers.rs",
+      "line": 1187
+    },
+    {
+      "permission": "customers:write",
+      "source": "backend/src/customers.rs",
+      "line": 1256
+    },
+    {
+      "permission": "customers:read",
+      "source": "backend/src/customers.rs",
+      "line": 1314
+    },
+    {
+      "permission": "expenses:approve",
+      "source": "backend/src/expenses.rs",
+      "line": 156
+    },
+    {
+      "permission": "expenses:approve",
+      "source": "backend/src/expenses.rs",
+      "line": 194
+    },
+    {
+      "permission": "expenses:create",
+      "source": "backend/src/expenses.rs",
+      "line": 242
+    },
+    {
+      "permission": "expenses:approve",
+      "source": "backend/src/expenses.rs",
+      "line": 365
+    },
+    {
+      "permission": "expenses:approve",
+      "source": "backend/src/expenses.rs",
+      "line": 471
+    },
+    {
+      "permission": "inventory:adjust_approve",
+      "source": "backend/src/inventory.rs",
+      "line": 1460
+    },
+    {
+      "permission": "inventory:adjust_approve",
+      "source": "backend/src/inventory.rs",
+      "line": 1560
+    },
+    {
+      "permission": "inventory:read",
+      "source": "backend/src/inventory.rs",
+      "line": 2067
+    },
+    {
+      "permission": "inventory:read",
+      "source": "backend/src/inventory.rs",
+      "line": 2108
+    },
+    {
+      "permission": "settings:write",
+      "source": "backend/src/locations.rs",
+      "line": 87
+    },
+    {
+      "permission": "settings:write",
+      "source": "backend/src/locations.rs",
+      "line": 173
+    },
+    {
+      "permission": "inventory:adjust",
+      "source": "backend/src/options.rs",
+      "line": 151
+    },
+    {
+      "permission": "inventory:adjust",
+      "source": "backend/src/options.rs",
+      "line": 202
+    },
+    {
+      "permission": "inventory:adjust",
+      "source": "backend/src/options.rs",
+      "line": 267
+    },
+    {
+      "permission": "inventory:adjust",
+      "source": "backend/src/options.rs",
+      "line": 376
+    },
+    {
+      "permission": "purchases:pay",
+      "source": "backend/src/payables.rs",
+      "line": 415
+    },
+    {
+      "permission": "purchases:pay",
+      "source": "backend/src/payables.rs",
+      "line": 646
+    },
+    {
+      "permission": "users:manage",
+      "source": "backend/src/permissions.rs",
+      "line": 56
+    },
+    {
+      "permission": "users:manage",
+      "source": "backend/src/permissions.rs",
+      "line": 75
+    },
+    {
+      "permission": "reports:read",
+      "source": "backend/src/pin.rs",
+      "line": 255
+    },
+    {
+      "permission": "inventory:read",
+      "source": "backend/src/procurement.rs",
+      "line": 206
+    },
+    {
+      "permission": "inventory:read",
+      "source": "backend/src/procurement.rs",
+      "line": 236
+    },
+    {
+      "permission": "inventory:read",
+      "source": "backend/src/procurement.rs",
+      "line": 247
+    },
+    {
+      "permission": "purchases:create",
+      "source": "backend/src/procurement.rs",
+      "line": 312
+    },
+    {
+      "permission": "purchases:create",
+      "source": "backend/src/procurement.rs",
+      "line": 323
+    },
+    {
+      "permission": "purchases:create",
+      "source": "backend/src/procurement.rs",
+      "line": 497
+    },
+    {
+      "permission": "purchases:create",
+      "source": "backend/src/procurement.rs",
+      "line": 509
+    },
+    {
+      "permission": "purchases:create",
+      "source": "backend/src/procurement.rs",
+      "line": 699
+    },
+    {
+      "permission": "purchases:create",
+      "source": "backend/src/procurement.rs",
+      "line": 710
+    },
+    {
+      "permission": "purchases:create",
+      "source": "backend/src/procurement.rs",
+      "line": 769
+    },
+    {
+      "permission": "purchases:create",
+      "source": "backend/src/procurement.rs",
+      "line": 781
+    },
+    {
+      "permission": "purchases:create",
+      "source": "backend/src/procurement.rs",
+      "line": 1507
+    },
+    {
+      "permission": "purchases:create",
+      "source": "backend/src/procurement.rs",
+      "line": 1518
+    },
+    {
+      "permission": "purchases:create",
+      "source": "backend/src/procurement.rs",
+      "line": 1731
+    },
+    {
+      "permission": "purchases:create",
+      "source": "backend/src/procurement.rs",
+      "line": 1743
+    },
+    {
+      "permission": "purchases:approve",
+      "source": "backend/src/procurement.rs",
+      "line": 1955
+    },
+    {
+      "permission": "purchases:approve",
+      "source": "backend/src/procurement.rs",
+      "line": 1966
+    },
+    {
+      "permission": "purchases:receive",
+      "source": "backend/src/procurement.rs",
+      "line": 2026
+    },
+    {
+      "permission": "purchases:receive",
+      "source": "backend/src/procurement.rs",
+      "line": 2086
+    },
+    {
+      "permission": "purchases:receive",
+      "source": "backend/src/procurement.rs",
+      "line": 2098
+    },
+    {
+      "permission": "purchases:create",
+      "source": "backend/src/procurement.rs",
+      "line": 2541
+    },
+    {
+      "permission": "purchases:create",
+      "source": "backend/src/procurement.rs",
+      "line": 2552
+    },
+    {
+      "permission": "purchases:create",
+      "source": "backend/src/procurement.rs",
+      "line": 2761
+    },
+    {
+      "permission": "purchases:create",
+      "source": "backend/src/procurement.rs",
+      "line": 2906
+    },
+    {
+      "permission": "purchases:create",
+      "source": "backend/src/procurement.rs",
+      "line": 2917
+    },
+    {
+      "permission": "purchases:create",
+      "source": "backend/src/procurement.rs",
+      "line": 2980
+    },
+    {
+      "permission": "inventory:adjust",
+      "source": "backend/src/product_images.rs",
+      "line": 85
+    },
+    {
+      "permission": "inventory:adjust",
+      "source": "backend/src/product_images.rs",
+      "line": 114
+    },
+    {
+      "permission": "inventory:read",
+      "source": "backend/src/products.rs",
+      "line": 436
+    },
+    {
+      "permission": "inventory:read",
+      "source": "backend/src/products.rs",
+      "line": 686
+    },
+    {
+      "permission": "inventory:adjust",
+      "source": "backend/src/products.rs",
+      "line": 804
+    },
+    {
+      "permission": "inventory:adjust",
+      "source": "backend/src/products.rs",
+      "line": 1015
+    },
+    {
+      "permission": "inventory:adjust",
+      "source": "backend/src/products.rs",
+      "line": 1253
+    },
+    {
+      "permission": "inventory:adjust",
+      "source": "backend/src/products.rs",
+      "line": 1268
+    },
+    {
+      "permission": "inventory:adjust",
+      "source": "backend/src/products.rs",
+      "line": 1337
+    },
+    {
+      "permission": "inventory:adjust",
+      "source": "backend/src/products.rs",
+      "line": 1510
+    },
+    {
+      "permission": "inventory:adjust",
+      "source": "backend/src/products.rs",
+      "line": 1578
+    },
+    {
+      "permission": "pos:sell",
+      "source": "backend/src/promotions.rs",
+      "line": 210
+    },
+    {
+      "permission": "promotions:propose",
+      "source": "backend/src/promotions.rs",
+      "line": 296
+    },
+    {
+      "permission": "promotions:propose",
+      "source": "backend/src/promotions.rs",
+      "line": 394
+    },
+    {
+      "permission": "promotions:approve",
+      "source": "backend/src/promotions.rs",
+      "line": 542
+    },
+    {
+      "permission": "promotions:approve",
+      "source": "backend/src/promotions.rs",
+      "line": 611
+    },
+    {
+      "permission": "credit:collect",
+      "source": "backend/src/receivables.rs",
+      "line": 177
+    },
+    {
+      "permission": "customers:read",
+      "source": "backend/src/receivables.rs",
+      "line": 559
+    },
+    {
+      "permission": "customers:read",
+      "source": "backend/src/receivables.rs",
+      "line": 631
+    },
+    {
+      "permission": "customers:read",
+      "source": "backend/src/receivables.rs",
+      "line": 938
+    },
+    {
+      "permission": "customers:read",
+      "source": "backend/src/receivables.rs",
+      "line": 1116
+    },
+    {
+      "permission": "customers:read",
+      "source": "backend/src/receivables.rs",
+      "line": 1288
+    },
+    {
+      "permission": "pos:sell",
+      "source": "backend/src/refunds.rs",
+      "line": 144
+    },
+    {
+      "permission": "pos:refund",
+      "source": "backend/src/refunds.rs",
+      "line": 734
+    },
+    {
+      "permission": "pos:refund",
+      "source": "backend/src/refunds.rs",
+      "line": 762
+    },
+    {
+      "permission": "pos:refund",
+      "source": "backend/src/refunds.rs",
+      "line": 889
+    },
+    {
+      "permission": "pos:sell",
+      "source": "backend/src/refunds.rs",
+      "line": 922
+    },
+    {
+      "permission": "settings:write",
+      "source": "backend/src/registers.rs",
+      "line": 134
+    },
+    {
+      "permission": "settings:write",
+      "source": "backend/src/registers.rs",
+      "line": 237
+    },
+    {
+      "permission": "reports:read",
+      "source": "backend/src/reports/dashboard.rs",
+      "line": 304
+    },
+    {
+      "permission": "reports:read",
+      "source": "backend/src/reports/queries.rs",
+      "line": 114
+    },
+    {
+      "permission": "pos:custom_item",
+      "source": "backend/src/sales.rs",
+      "line": 521
+    },
+    {
+      "permission": "pos:price_override",
+      "source": "backend/src/sales.rs",
+      "line": 911
+    },
+    {
+      "permission": "credit:sell",
+      "source": "backend/src/sales.rs",
+      "line": 1356
+    },
+    {
+      "permission": "credit:sell",
+      "source": "backend/src/sales.rs",
+      "line": 1357
+    },
+    {
+      "permission": "credit:override",
+      "source": "backend/src/sales.rs",
+      "line": 1398
+    },
+    {
+      "permission": "pos:sell",
+      "source": "backend/src/sales.rs",
+      "line": 1689
+    },
+    {
+      "permission": "pos:refund",
+      "source": "backend/src/sales.rs",
+      "line": 1890
+    },
+    {
+      "permission": "cash:history",
+      "source": "backend/src/sales_history.rs",
+      "line": 173
+    },
+    {
+      "permission": "cash:history",
+      "source": "backend/src/sales_history.rs",
+      "line": 262
+    },
+    {
+      "permission": "inventory:read",
+      "source": "backend/src/settings.rs",
+      "line": 249
+    },
+    {
+      "permission": "settings:write",
+      "source": "backend/src/settings.rs",
+      "line": 295
+    },
+    {
+      "permission": "settings:write",
+      "source": "backend/src/settings.rs",
+      "line": 374
+    },
+    {
+      "permission": "settings:write",
+      "source": "backend/src/tenancy.rs",
+      "line": 510
+    },
+    {
+      "permission": "pos:sell",
+      "source": "backend/src/tiers.rs",
+      "line": 157
+    },
+    {
+      "permission": "settings:write",
+      "source": "backend/src/tiers.rs",
+      "line": 179
+    },
+    {
+      "permission": "settings:write",
+      "source": "backend/src/tiers.rs",
+      "line": 214
+    },
+    {
+      "permission": "pos:sell",
+      "source": "backend/src/tiers.rs",
+      "line": 289
+    },
+    {
+      "permission": "settings:write",
+      "source": "backend/src/tiers.rs",
+      "line": 304
+    },
+    {
+      "permission": "users:manage",
+      "source": "backend/src/users.rs",
+      "line": 69
+    },
+    {
+      "permission": "users:manage",
+      "source": "backend/src/users.rs",
+      "line": 121
+    },
+    {
+      "permission": "users:manage",
+      "source": "backend/src/users.rs",
+      "line": 229
+    },
+    {
+      "permission": "users:manage",
+      "source": "backend/src/users.rs",
+      "line": 311
+    },
+    {
+      "permission": "pos:sell",
+      "source": "backend/src/users.rs",
+      "line": 362
+    },
+    {
+      "permission": "users:manage",
+      "source": "backend/src/users.rs",
+      "line": 388
+    }
+  ],
+  "migrations": [
+    {
+      "source": "backend/supabase/migrations/20260924000100_core_tenancy.sql",
+      "tables": [
+        "public.tbl_tipos_maestra",
+        "public.tenants",
+        "public.branches",
+        "public.users",
+        "public.memberships",
+        "public.user_active_context"
+      ],
+      "sha256": "121372112f003679e688a8021f1ec5afd3c1d367afda85c66c00147b3711c3a8"
+    },
+    {
+      "source": "backend/supabase/migrations/20260924000200_core_catalog.sql",
+      "tables": [
+        "public.product_categories",
+        "public.products",
+        "public.branch_products",
+        "public.recipes",
+        "public.recipe_items"
+      ],
+      "sha256": "5d098443e3a7d34e8b20df925aa20aaacfa1512facd0616836283f9df6002274"
+    },
+    {
+      "source": "backend/supabase/migrations/20260924000300_core_sales.sql",
+      "tables": [
+        "public.kds_stations",
+        "public.restaurant_tables",
+        "public.orders",
+        "public.order_items"
+      ],
+      "sha256": "f9e62ad3e736c601d10c96ee3f086a86eb5c88e0f2eb9776dbf8f0d0dfd1e956"
+    },
+    {
+      "source": "backend/supabase/migrations/20260924000400_core_inventory.sql",
+      "tables": [
+        "public.stock",
+        "public.stock_reservations",
+        "public.inventory_movements"
+      ],
+      "sha256": "e10053af39af8d60ef6ad4be94ee419dec77fbb66f57b82d3c84a648b87115ba"
+    },
+    {
+      "source": "backend/supabase/migrations/20260924000500_core_procurement.sql",
+      "tables": [
+        "public.suppliers",
+        "public.purchase_receipts",
+        "public.purchase_receipt_items"
+      ],
+      "sha256": "c4642312118b622d88194751e81e9b2135fd3a83a082f702caa844dbe94b9399"
+    },
+    {
+      "source": "backend/supabase/migrations/20261031162032_order_tax_and_signed_adjustments.sql",
+      "tables": [],
+      "sha256": "c5056b1990e88231dde99b762c2fb6d105a01caf98e12173b4df8a9ccd611734"
+    },
+    {
+      "source": "backend/supabase/migrations/20261031162054_sales_cash_fiscal.sql",
+      "tables": [
+        "public.cash_sessions",
+        "public.document_sequences",
+        "public.payments",
+        "public.fiscal_documents"
+      ],
+      "sha256": "f7da1ab109fd9f66878f738e6f1f9e3d7480498d477b4f705f9e22185796fb6c"
+    },
+    {
+      "source": "backend/supabase/migrations/20261031212222_cash_movements_stock_levels.sql",
+      "tables": [
+        "public.cash_movements"
+      ],
+      "sha256": "c1e1aff5de1f0c20f450c3e70951a0bf083cce99e515ce2b037edb7423386367"
+    },
+    {
+      "source": "backend/supabase/migrations/20261102000100_procurement_flow.sql",
+      "tables": [],
+      "sha256": "e8a6ead07626a31c408e9947317122496bee2cd1fbabd94dfcec665817267f1e"
+    },
+    {
+      "source": "backend/supabase/migrations/20261102000200_platform_foundations.sql",
+      "tables": [
+        "public.permissions",
+        "public.role_permissions",
+        "public.tenant_role_overrides",
+        "public.invitations",
+        "public.login_attempts",
+        "public.branch_settings",
+        "public.audit_log",
+        "public.outbox"
+      ],
+      "sha256": "6c751b946b65cab406d91eaf52b42fac29650477fabc40e512854809daa75228"
+    },
+    {
+      "source": "backend/supabase/migrations/20261102000300_platform_rls_fixes.sql",
+      "tables": [],
+      "sha256": "1623141f3aa7ee7c79283fedddb2be7af560bba8c7adcd206333f0f7315ce2a8"
+    },
+    {
+      "source": "backend/supabase/migrations/20261103000100_fase1_pos_caja.sql",
+      "tables": [
+        "public.cash_registers",
+        "public.customers",
+        "public.price_tiers",
+        "public.product_tier_prices",
+        "public.promotions",
+        "public.promotion_targets",
+        "public.promotion_redemptions",
+        "public.coupons",
+        "public.coupon_targets",
+        "public.coupon_redemptions",
+        "public.refunds",
+        "public.refund_items"
+      ],
+      "sha256": "a2a0adf2649653768a4c47c405d045743be464a6024ddc71de463c4a80edf3c8"
+    },
+    {
+      "source": "backend/supabase/migrations/20261104000100_fase2a_inventario.sql",
+      "tables": [
+        "public.option_groups",
+        "public.options",
+        "public.product_option_groups",
+        "public.order_item_options",
+        "public.import_sessions",
+        "public.tenant_counters",
+        "public.locations",
+        "public.stock_alerts",
+        "public.cost_layers"
+      ],
+      "sha256": "3cb5de0491ff070158424aedacf4e644d31cb69a784bc22dc53b25361a773dfa"
+    },
+    {
+      "source": "backend/supabase/migrations/20261104000200_fase2b_compras.sql",
+      "tables": [
+        "public.supplier_products",
+        "public.purchase_receptions",
+        "public.purchase_reception_items",
+        "public.payables",
+        "public.payable_payments",
+        "public.expense_categories",
+        "public.expenses",
+        "public.lots",
+        "public.order_item_lots",
+        "public.inventory_adjustments"
+      ],
+      "sha256": "0c047ef2703e45f7108edb61488807c1bbfefb4348cef913cff287485590f46d"
+    },
+    {
+      "source": "backend/supabase/migrations/20261106000100_fase3_clientes.sql",
+      "tables": [
+        "public.receivables",
+        "public.receivable_installments",
+        "public.receivable_payments",
+        "public.customer_wallets",
+        "public.wallet_movements",
+        "public.layaways",
+        "public.layaway_installments",
+        "public.layaway_payments",
+        "public.quotes"
+      ],
+      "sha256": "a353bfb2cedaea7f946cf34b3eae468712c8992b5dd08dcd53dc44677ff0be42"
+    },
+    {
+      "source": "backend/supabase/migrations/20261109000100_salida.sql",
+      "tables": [],
+      "sha256": "4fbec2ca2ed5fa6d6c9ae9cc249bd56bff6a038c41ecd5b3390fc8fa9f7c6325"
+    },
+    {
+      "source": "backend/supabase/migrations/20261113000100_pedidos_whatsapp.sql",
+      "tables": [
+        "public.whatsapp_bots",
+        "public.whatsapp_delivery_zones",
+        "public.whatsapp_conversations",
+        "public.whatsapp_messages",
+        "public.whatsapp_orders"
+      ],
+      "sha256": "1f4df743d686fc0217d81891386b4c5ccdc6c2db7780650af7404c72aeca63b3"
+    },
+    {
+      "source": "backend/supabase/migrations/20261115000100_endurecer_seguridad.sql",
+      "tables": [],
+      "sha256": "9f90e2ea01f1e62ff5100773e704d68bae6abcc74064ab6755b138c2cd16dc65"
+    },
+    {
+      "source": "backend/supabase/migrations/20261116000100_facturacion_electronica.sql",
+      "tables": [
+        "public.fiscal_settings"
+      ],
+      "sha256": "6f8795aa5ac2c71f1dce7a650ce8e468e497b4802cda9299b557d1766a0cded3"
+    },
+    {
+      "source": "backend/supabase/migrations/20261116000200_product_alcohol_and_icl.sql",
+      "tables": [],
+      "sha256": "37ce48999ff16c4a1df795ec315fd7ab7862d24699b31b38f5733c1f36e56e45"
+    },
+    {
+      "source": "backend/supabase/migrations/20261116000300_product_images.sql",
+      "tables": [
+        "public.product_images"
+      ],
+      "sha256": "73d4871e787bbd171c0b4c58ccdc493e547676e1cf20eb1c524eea9c5624833d"
+    },
+    {
+      "source": "backend/supabase/migrations/20261120000100_roles_permisos.sql",
+      "tables": [],
+      "sha256": "40ebed9992fee49c599019c433c64e1f663ddd336f2d001a14329fd51e385b31"
+    },
+    {
+      "source": "backend/supabase/migrations/20261120000200_descuentos_pin.sql",
+      "tables": [
+        "public.user_pins",
+        "public.pin_failures",
+        "public.pin_authorizations"
+      ],
+      "sha256": "af6a2aacd838098a44198bdfb552ff401dfb9570f0060c62ad23a1e90ae8a0fd"
+    },
+    {
+      "source": "backend/supabase/migrations/20261120000300_cuentas_abiertas.sql",
+      "tables": [
+        "public.open_accounts",
+        "public.open_account_lines"
+      ],
+      "sha256": "64c5a4c094ddf6913edeb806ab91d5302ff2a08f478e268d3c413b981a39a354"
+    }
+  ],
+  "components": [
+    "frontend/components/auth/auth-backdrop.tsx",
+    "frontend/components/auth/auth-shell.tsx",
+    "frontend/components/auth/branch-picker.tsx",
+    "frontend/components/auth/login-screen.tsx",
+    "frontend/components/auth/onboarding-screen.tsx",
+    "frontend/components/auth/register-screen.tsx",
+    "frontend/components/auth/reset-password-screen.tsx",
+    "frontend/components/auth/route-guard.tsx",
+    "frontend/components/auth/session-gate.tsx",
+    "frontend/components/auth/turnstile.tsx",
+    "frontend/components/auth/user-menu.tsx",
+    "frontend/components/caja/caja-screen.tsx",
+    "frontend/components/caja/cash-count.tsx",
+    "frontend/components/caja/cash-movement-dialog.tsx",
+    "frontend/components/caja/money-input.tsx",
+    "frontend/components/caja/open-shift.tsx",
+    "frontend/components/caja/shift-activity.tsx",
+    "frontend/components/caja/shift-history.tsx",
+    "frontend/components/caja/z-report.tsx",
+    "frontend/components/cartera/receivables-screen.tsx",
+    "frontend/components/cartera/statement-dialog.tsx",
+    "frontend/components/clientes/customer-form-dialog.tsx",
+    "frontend/components/clientes/customer-screen.tsx",
+    "frontend/components/clientes/customers-screen.tsx",
+    "frontend/components/clientes/payment-ticket.tsx",
+    "frontend/components/compras/payables-screen.tsx",
+    "frontend/components/compras/purchase-detail-dialog.tsx",
+    "frontend/components/compras/purchase-form.tsx",
+    "frontend/components/compras/purchase-suggestions-dialog.tsx",
+    "frontend/components/compras/purchases-reports-tab.tsx",
+    "frontend/components/compras/purchases-screen.tsx",
+    "frontend/components/compras/supplier-dialog.tsx",
+    "frontend/components/compras/suppliers-screen.tsx",
+    "frontend/components/configuracion/audit-screen.tsx",
+    "frontend/components/configuracion/fiscal-screen.tsx",
+    "frontend/components/configuracion/locations-screen.tsx",
+    "frontend/components/configuracion/registers-screen.tsx",
+    "frontend/components/configuracion/settings-screen.tsx",
+    "frontend/components/configuracion/tiers-screen.tsx",
+    "frontend/components/configuracion/users-screen.tsx",
+    "frontend/components/configuracion/whatsapp-qr-screen.tsx",
+    "frontend/components/cuentas/cobrar-dialog.tsx",
+    "frontend/components/cuentas/cuentas-screen.tsx",
+    "frontend/components/cuentas/nueva-cuenta-dialog.tsx",
+    "frontend/components/cuentas/por-decidir-dialog.tsx",
+    "frontend/components/cuentas/reportar-no-pago-dialog.tsx",
+    "frontend/components/fiscal/fiscal-status.tsx",
+    "frontend/components/gastos/expenses-screen.tsx",
+    "frontend/components/inventario/adjustments-screen.tsx",
+    "frontend/components/inventario/count-screen.tsx",
+    "frontend/components/inventario/expiring-lots-screen.tsx",
+    "frontend/components/inventario/import-screen.tsx",
+    "frontend/components/inventario/inventory-reports-tab.tsx",
+    "frontend/components/inventario/inventory-screen.tsx",
+    "frontend/components/inventario/kardex-screen.tsx",
+    "frontend/components/inventario/labels-screen.tsx",
+    "frontend/components/inventario/modifiers-screen.tsx",
+    "frontend/components/inventario/product-form-dialog.tsx",
+    "frontend/components/inventario/product-screen.tsx",
+    "frontend/components/inventario/stock-dialog.tsx",
+    "frontend/components/inventario/tier-prices-dialog.tsx",
+    "frontend/components/inventario/transfer-dialog.tsx",
+    "frontend/components/marketing/coupons-screen.tsx",
+    "frontend/components/marketing/promotions-screen.tsx",
+    "frontend/components/nexa/bottom-nav.tsx",
+    "frontend/components/nexa/brand.tsx",
+    "frontend/components/nexa/business-xp-shell.tsx",
+    "frontend/components/nexa/nexi-strip.tsx",
+    "frontend/components/nexa/nexi.tsx",
+    "frontend/components/nexa/operation-topbar.tsx",
+    "frontend/components/nexa/print-area.tsx",
+    "frontend/components/nexa/sidebar.tsx",
+    "frontend/components/nexa/stat-card.tsx",
+    "frontend/components/nexa/stitch-screen.tsx",
+    "frontend/components/nexa/topbar.tsx",
+    "frontend/components/ordenes/ordenes-view-wrapper.tsx",
+    "frontend/components/ordenes/orders-screen.tsx",
+    "frontend/components/ordenes/refund-dialog.tsx",
+    "frontend/components/ordenes/refunds-screen.tsx",
+    "frontend/components/ordenes/sales-screen.tsx",
+    "frontend/components/panel/panel-screen.tsx",
+    "frontend/components/panel/pending-card.tsx",
+    "frontend/components/panel/sales-trend-chart.tsx",
+    "frontend/components/pedidos/whatsapp-orders-screen.tsx",
+    "frontend/components/pos/cart-panel.tsx",
+    "frontend/components/pos/catalog-panel.tsx",
+    "frontend/components/pos/checkout-dialog.tsx",
+    "frontend/components/pos/custom-item-dialog.tsx",
+    "frontend/components/pos/customer-dialog.tsx",
+    "frontend/components/pos/customize-dialog.tsx",
+    "frontend/components/pos/discount-dialog.tsx",
+    "frontend/components/pos/held-sales.tsx",
+    "frontend/components/pos/pos-screen.tsx",
+    "frontend/components/pos/price-override-dialog.tsx",
+    "frontend/components/pos/print-ticket.tsx",
+    "frontend/components/pos/product-art.tsx",
+    "frontend/components/ui/avatar.tsx",
+    "frontend/components/ui/badge.tsx",
+    "frontend/components/ui/button.tsx",
+    "frontend/components/ui/card.tsx",
+    "frontend/components/ui/dialog.tsx",
+    "frontend/components/ui/dropdown-menu.tsx",
+    "frontend/components/ui/input.tsx",
+    "frontend/components/ui/separator.tsx",
+    "frontend/components/ui/table.tsx",
+    "frontend/components/ui/tabs.tsx",
+    "frontend/components/ventas/product-reports-screen.tsx",
+    "frontend/components/ventas/report-controls.tsx",
+    "frontend/components/ventas/sales-reports-screen.tsx"
+  ]
+}

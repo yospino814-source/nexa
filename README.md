@@ -2,10 +2,23 @@
 
 Punto de venta en la nube para licorerías y tiendas de barrio.
 
-- `frontend/`: app web (Next.js).
-- `backend/`: API (Rust) y base de datos (Supabase).
-- `antigravity/`: specs y reportes de los módulos M01 a M24.
+- `frontend/`: app web (Next.js). `app/` contiene rutas, `components/` componentes por función, `lib/` API/estado/utilidades, `public/` archivos servidos al navegador y `design/` diseños históricos de Stitch.
+- `backend/`: API Rust, pruebas y migraciones de Supabase.
+- `docs/`: documentación activa de producto, decisiones, roles y plan de venta.
+- `referencias/`: imágenes originales aprobadas para orientar el diseño; no se sirven directamente desde la app.
 - `despliegue/`: Docker, Caddy y guía para el VPS.
-- `docs/`: plan de venta y roles.
+- `antigravity/`: especificaciones y reportes históricos de los módulos.
+
+## Dónde va cada archivo nuevo
+
+| Archivo | Ubicación |
+|---|---|
+| Ruta o pantalla web | `frontend/app/`, dentro del grupo público, administrativo u operativo que corresponda. |
+| Componente de una función | `frontend/components/<función>/`, junto a su CSS local cuando haga falta. |
+| Acceso a datos, tipos y estado compartido | `frontend/lib/`, respetando la API central y el modo demo. |
+| Imagen que carga el navegador | `frontend/public/<función>/`. Conservá el original de referencia en `referencias/`. |
+| Decisión o plan vigente | `docs/`, en la carpeta del tema. Los diseños históricos permanecen en `frontend/design/` y `antigravity/`. |
+
+Antes de mover archivos existentes, comprobá imports, rutas y enlaces en documentación. Varios documentos históricos citan ubicaciones actuales.
 
 Cada carpeta conserva su historial de commits original.
