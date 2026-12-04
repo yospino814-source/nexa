@@ -27,6 +27,9 @@ const META: Meta[] = [
   { sku: "SNA-014", barcode: "7702011034012", cost: 3200, min: 10 },
   { sku: "SNA-015", barcode: "7702004099815", cost: 4800, min: 10 },
   { sku: "HIE-016", barcode: "7702004099899", cost: 2200, min: 15 },
+  { sku: "FRU-017", barcode: "2000017000000", cost: 2600, min: 10 },
+  { sku: "FRU-018", barcode: "2000018000000", cost: 16000, min: 4 },
+  { sku: "FRU-019", barcode: "2000019000000", cost: 19500, min: 3 },
 ];
 
 const meta = new Map<Uuid, Meta>(mockCatalog.map((p, i) => [p.product_id, META[i]]));

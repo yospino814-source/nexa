@@ -22,7 +22,11 @@ export function PvModal({
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
+    if (open && !d.open) {
+      d.showModal();
+      // showModal enfoca la ×; el cajero tiene que poder digitar de una en el primer campo.
+      d.querySelector<HTMLElement>(".pvmbody input, .pvmbody textarea")?.focus();
+    }
     if (!open && d.open) d.close();
   }, [open]);
 

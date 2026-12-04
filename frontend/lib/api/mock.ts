@@ -35,8 +35,10 @@ function item(
   price: number,
   tax: "IVA19" | null,
   available: number,
+  unit = "UND",
 ): CatalogItem {
   return {
+    unit_measure_code: unit,
     product_id: `10000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
     name,
     category,
@@ -64,6 +66,10 @@ export const mockCatalog: CatalogItem[] = [
   item(14, "Papas Margarita 105 g", "Snacks", 4500, "IVA19", 24),
   item(15, "Maní La Especial 180 g", "Snacks", 6500, "IVA19", 18),
   item(16, "Hielo bolsa 2 kg", "Hielo", 4000, null, 50),
+  // Por peso: el POS pide los kilos (o el valor) al agregarlos.
+  item(17, "Tomate chonto", "Fruver (por kilo)", 4000, null, 38.5, "KG"),
+  item(18, "Queso costeño", "Fruver (por kilo)", 22000, null, 12.25, "KG"),
+  item(19, "Carne molida de res", "Fruver (por kilo)", 26000, null, 9.8, "KG"),
 ];
 
 const HOURLY_PROFILE: readonly { gross: number; count: number }[] = [

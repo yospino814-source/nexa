@@ -25,6 +25,8 @@ import { CatalogPanel } from "./catalog-panel";
 import { CheckoutDialog } from "./checkout-dialog";
 import { CustomItemDialog } from "./custom-item-dialog";
 import { CustomizeDialog } from "./customize-dialog";
+import { WeightDialog } from "./weight-dialog";
+import { countUnits, isWeighed } from "@/lib/weight";
 import { holdCurrentSale } from "./held-sales";
 import { SalonPanel, tableNumber } from "./salon-panel";
 import { TableTicketPanel } from "./table-ticket-panel";
@@ -85,7 +87,9 @@ export function PosScreen() {
   const add = useCart((state) => state.add);
   const clear = useCart((state) => state.clear);
   const quote = useCart((state) => state.quote);
-  const units = lines.reduce((s, l) => s + l.qty, 0);
+  const units = countUnits(lines);
+  /** Producto por kilo esperando el peso: va al carrito o a la cuenta de la mesa. */
+  const [weighItem, setWeighItem] = useState<{ item: CatalogItem; toTable: boolean } | null>(null);
   const canSeeCash = can("cash:open");
 
   // F1.14: cotización en vivo; los totales del POS salen solo de aquí.
@@ -215,9 +219,13 @@ export function PosScreen() {
   }
 
   /** Producto tocado en la comanda: se guarda como línea de la cuenta (UUID por intento). */
-  async function addToTable(item: CatalogItem, tier?: AddItemTier) {
+  async function addToTable(item: CatalogItem, tier?: AddItemTier, kg?: number) {
     if (!account || !canOrder) return;
     setNotice(null);
+    if (kg == null && isWeighed(item.unit_measure_code)) {
+      setWeighItem({ item, toTable: true });
+      return;
+    }
     if (tier) {
       setNotice(`Las presentaciones todavía no se pueden cargar a una mesa. Agregá «${item.name}» por unidad.`);
       return;
@@ -238,7 +246,7 @@ export function PosScreen() {
       const next = await api.accounts.addLine(account.id, {
         id: crypto.randomUUID(),
         product_id: item.product_id,
-        qty: "1",
+        qty: kg != null ? kg.toFixed(3) : "1",
       });
       if (seq === accountSeq.current) setAccount(next);
     } catch (err) {
@@ -290,6 +298,10 @@ export function PosScreen() {
 
   const handleCatalogAdd = useCallback(
     async (item: CatalogItem, tier?: AddItemTier) => {
+      if (isWeighed(item.unit_measure_code)) {
+        setWeighItem({ item, toTable: false });
+        return;
+      }
       try {
         const prod = await api.products.get(item.product_id, branchId);
         if (prod.option_groups && prod.option_groups.length > 0) {
@@ -567,6 +579,23 @@ export function PosScreen() {
           backToSalon();
           loadCatalog();
         }}
+      />
+
+      <WeightDialog
+        target={
+          weighItem && {
+            name: weighItem.item.name,
+            pricePerKg: Number(weighItem.item.price ?? 0),
+            taxRate: weighItem.item.tax_rate != null ? Number(weighItem.item.tax_rate) : null,
+            available: weighItem.item.available != null ? Number(weighItem.item.available) : null,
+          }
+        }
+        onConfirm={(kg) => {
+          if (!weighItem) return;
+          if (weighItem.toTable) addToTable(weighItem.item, undefined, kg);
+          else add(weighItem.item, undefined, undefined, kg);
+        }}
+        onClose={() => setWeighItem(null)}
       />
 
       {customizeItem && (

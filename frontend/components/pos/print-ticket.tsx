@@ -288,7 +288,7 @@ export function PrintTicket({
           <p>{line.name}</p>
           <p className="t-row">
             <span>
-              {line.qty} x {formatCOP(line.unitPrice)}
+              {line.qty.toLocaleString("es-CO", { maximumFractionDigits: 3 })} x {formatCOP(line.unitPrice)}
             </span>
             <span>{formatCOP(line.gross)}</span>
           </p>

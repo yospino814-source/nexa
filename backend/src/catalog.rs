@@ -27,6 +27,8 @@ pub struct CatalogItem {
     pub tier_barcodes: Vec<TierBarcode>,
     /// Marca de la foto; `None` si el producto no tiene foto.
     pub image_version: Option<i64>,
+    /// Unidad de medida (UND, KG, L...): con KG el POS pide el peso.
+    pub unit_measure_code: Option<String>,
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -38,6 +40,7 @@ struct CatalogRow {
     tax_code: Option<String>,
     available: Option<Decimal>,
     image_version: Option<i64>,
+    unit_measure_code: Option<String>,
 }
 
 /// Insumo de una receta con su cantidad.
@@ -71,9 +74,11 @@ select
     else coalesce(s.on_hand, 0) - coalesce(s.reserved, 0)
   end as available,
   (select (extract(epoch from pi.updated_at) * 1000)::bigint
-     from product_images pi where pi.product_id = p.id) as image_version
+     from product_images pi where pi.product_id = p.id) as image_version,
+  uom.tima_codigo as unit_measure_code
 from branch_products bp
 join products p on p.id = bp.product_id
+left join tbl_tipos_maestra uom on uom.tima_id = p.unit_measure_id
 left join product_categories c on c.id = bp.category_id
 left join tbl_tipos_maestra tx on tx.tima_id = p.tax_type_id
 left join (
@@ -144,6 +149,7 @@ pub async fn catalog(
                 tax_code: r.tax_code,
                 available: r.available,
                 image_version: r.image_version,
+                unit_measure_code: r.unit_measure_code,
                 tier_barcodes: tb,
             }
         })

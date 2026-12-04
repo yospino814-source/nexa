@@ -2385,7 +2385,7 @@ export const api = {
           has_variants: false,
           parent_id: null,
           archived: false,
-          unit_measure_code: "UND",
+          unit_measure_code: mockCatalog.find((c) => c.product_id === id)?.unit_measure_code ?? "UND",
           purchase_uom_code: null,
           purchase_factor: "1.0000",
           reorder_qty: stock?.min_qty ?? null,

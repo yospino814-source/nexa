@@ -391,3 +391,8 @@ dialog.pvmodal,dialog.fastpay{margin:auto}
 .pvwho label{display:grid;gap:6px}
 .pvwho .pvidrow input{flex:1;min-width:0}
 .pvwho > b{display:block;font-size:15px}
+/* Venta por peso: resultado del diálogo y peso en la línea del carrito. */
+.pvweighres{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;background:#f4f5fa;color:#5b6170}
+.pvweighres b{font-size:22px;color:#171a25;font-variant-numeric:tabular-nums}
+.pv .pvkg{min-height:40px;padding:0 12px;border:1px solid #d5d8e0;border-radius:10px;background:#fff;font:700 14px Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#171a25;cursor:pointer;white-space:nowrap}
+.pv .pvkg:hover{border-color:#3d4fe0;color:#2f3fc4}

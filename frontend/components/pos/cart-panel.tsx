@@ -15,6 +15,8 @@ import { HeldSales } from "./held-sales";
 import { NOTE_MAX, NoteDialog } from "./note-dialog";
 import { PriceOverrideDialog } from "./price-override-dialog";
 import { PrintTicket, ticketFromQuote, type TicketModel } from "./print-ticket";
+import { WeightDialog } from "./weight-dialog";
+import { countUnits, formatKg, isWeighed } from "@/lib/weight";
 
 const plural = (n: number) => `${n} ${n === 1 ? "unidad" : "unidades"}`;
 
@@ -80,6 +82,7 @@ export function CartPanel({
   const canOverride = allowPriceOverride && can("pos:price_override");
   const [overrideLine, setOverrideLine] = useState<CartLine | null>(null);
   const [noteLine, setNoteLine] = useState<CartLine | null>(null);
+  const [weighLine, setWeighLine] = useState<CartLine | null>(null);
   const [preBill, setPreBill] = useState<TicketModel | null>(null);
   const [preBillError, setPreBillError] = useState<string | null>(null);
   const [internalDialogOpen, setInternalDialogOpen] = useState(false);
@@ -89,7 +92,7 @@ export function CartPanel({
   const [couponOpen, setCouponOpen] = useState(false);
 
   const empty = lines.length === 0;
-  const units = lines.reduce((s, l) => s + l.qty, 0);
+  const units = countUnits(lines);
   const total = Number(quote?.total ?? 0);
   const tax = Number(quote?.tax_total ?? 0);
   const discount = Number(quote?.discount_total ?? 0);
@@ -195,6 +198,7 @@ export function CartPanel({
               const promoName = ql?.promotion_id ? promoNames.get(ql.promotion_id) : null;
               const manual = Number(ql?.discount.manual ?? 0);
               const unit = ql ? Number(ql.unit_price) : linePrice(line);
+              const weighed = isWeighed(line.unit);
               const extras = [
                 line.tierName,
                 line.optionNames?.length ? `+ ${line.optionNames.join(", ")}` : null,
@@ -212,7 +216,8 @@ export function CartPanel({
                       <b>{line.name}</b>
                     </div>
                     <div className="pvlsub">
-                      {line.priceOverride != null && <s>{formatCOP(line.unitPrice)}</s>} {formatCOP(unit)} c/u
+                      {line.priceOverride != null && <s>{formatCOP(line.unitPrice)}</s>} {formatCOP(unit)}
+                      {weighed ? "/kg" : " c/u"}
                       {extras.length > 0 && ` · ${extras.join(" · ")}`}
                     </div>
                     {manual > 0 && (
@@ -227,6 +232,19 @@ export function CartPanel({
                     )}
                     {line.note && <div className="pvlsub pvlnote">“{line.note}”</div>}
                   </div>
+                  {weighed ? (
+                    <button
+                      type="button"
+                      className="pvkg"
+                      title="Corregir el peso"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setWeighLine(line);
+                      }}
+                    >
+                      {formatKg(line.qty)}
+                    </button>
+                  ) : (
                   <div className="pvstep" onClick={(e) => e.stopPropagation()}>
                     <button
                       type="button"
@@ -245,6 +263,7 @@ export function CartPanel({
                       <NxIcon name="plus" size={16} />
                     </button>
                   </div>
+                  )}
                   <b className="pvltot">{formatCOP(ql ? Number(ql.line_total) : linePrice(line) * line.qty)}</b>
                   <div className="pvlact" onClick={(e) => e.stopPropagation()}>
                     <button type="button" onClick={() => setNoteLine(line)}>
@@ -489,6 +508,19 @@ export function CartPanel({
         initial={noteLine?.note ?? ""}
         onSave={(note) => noteLine && setLineNote(noteLine.key, note)}
         onClose={() => setNoteLine(null)}
+      />
+      <WeightDialog
+        target={
+          weighLine && {
+            name: weighLine.name,
+            pricePerKg: linePrice(weighLine),
+            taxRate: weighLine.taxRate,
+            available: weighLine.maxQty,
+            initialKg: weighLine.qty,
+          }
+        }
+        onConfirm={(kg) => weighLine && setQty(weighLine.key, kg)}
+        onClose={() => setWeighLine(null)}
       />
       <PriceOverrideDialog line={overrideLine} onClose={() => setOverrideLine(null)} />
       <DiscountDialog

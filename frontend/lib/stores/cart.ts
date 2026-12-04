@@ -42,6 +42,8 @@ export type CartLine = {
   optionNames?: string[];
   /** Observación de la línea (se imprime en la comanda). */
   note?: string | null;
+  /** Unidad de medida; "KG" = producto pesado (la cantidad son kilos). */
+  unit?: string | null;
 };
 
 /** Para llevar (o mostrador) o a domicilio. */
@@ -133,7 +135,8 @@ type CartState = {
   setLineNote: (key: string, note: string | null) => void;
   setOrderNote: (note: string) => void;
   setDelivery: (patch: Partial<DeliveryDraft>) => void;
-  add: (item: CatalogItem, tier?: AddItemTier, options?: AddItemOptions) => void;
+  /** `qty` se da con los productos pesados (kilos); cada pesada va en su propia línea. */
+  add: (item: CatalogItem, tier?: AddItemTier, options?: AddItemOptions, qty?: number) => void;
   addCustom: (item: CustomItemInput) => void;
   setQty: (key: string, qty: number) => void;
   setLineTier: (
@@ -214,12 +217,13 @@ export const useCart = create<CartState>((set) => ({
       return { customer, customerAlias: null, lines: updatedLines };
     }),
   setCustomerAlias: (customerAlias) => set({ customerAlias, customer: null }),
-  add: (item, tier, options) =>
+  add: (item, tier, options, qty) =>
     set((state) => {
       const maxQty = toNumber(item.available);
       const hasOptions = !!(options && options.optionIds.length > 0);
       // Se suma a una linea igual (mismo producto y tarifa, sin precio cambiado ni opciones).
-      const existing = !hasOptions
+      // Lo pesado no se suma: cada pesada es una línea.
+      const existing = !hasOptions && qty == null
         ? state.lines.find(
             (line) =>
               line.productId === item.product_id &&
@@ -259,8 +263,9 @@ export const useCart = create<CartState>((set) => ({
             basePrice,
             unitPrice,
             taxRate: toNumber(item.tax_rate),
-            qty: 1,
+            qty: qty ?? 1,
             maxQty,
+            unit: item.unit_measure_code ?? null,
             tierId,
             tierName,
             unitsPerPackage,

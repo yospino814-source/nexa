@@ -10,6 +10,7 @@ import { useCart, type AddItemTier } from "@/lib/stores/cart";
 import { productImageUrl } from "@/lib/product-image";
 
 import { ProductArt } from "./product-art";
+import { formatKg, isWeighed } from "@/lib/weight";
 
 const LOW_STOCK = 10;
 
@@ -196,7 +197,11 @@ function ProductCard({ item, onAdd }: { item: CatalogItem; onAdd: (item: Catalog
   const low = available != null && available > 0 && available <= LOW_STOCK;
   const photo = productImageUrl(item.product_id, item.image_version);
   const price = toNumber(item.price) ?? 0;
-  const inCart = useCart((st) => st.lines.reduce((n, l) => n + (l.productId === item.product_id ? l.qty : 0), 0));
+  const weighed = isWeighed(item.unit_measure_code);
+  // Lo pesado cuenta pesadas (líneas), no kilos.
+  const inCart = useCart((st) =>
+    st.lines.reduce((n, l) => n + (l.productId === item.product_id ? (weighed ? 1 : l.qty) : 0), 0),
+  );
 
   return (
     <button
@@ -204,7 +209,7 @@ function ProductCard({ item, onAdd }: { item: CatalogItem; onAdd: (item: Catalog
       className={`pvcard${inCart > 0 ? " in" : ""}`}
       disabled={soldOut}
       onClick={() => onAdd(item)}
-      aria-label={`Agregar ${item.name}, ${formatCOP(price)}`}
+      aria-label={`Agregar ${item.name}, ${formatCOP(price)}${weighed ? " el kilo" : ""}`}
     >
       <span className="pvimg">
         {photo ? (
@@ -223,10 +228,13 @@ function ProductCard({ item, onAdd }: { item: CatalogItem; onAdd: (item: Catalog
       </span>
       <span className="pvname">{item.name}</span>
       <span className="pvfoot">
-        <b>{formatCOP(price)}</b>
+        <b>
+          {formatCOP(price)}
+          {weighed && <small style={{ fontWeight: 600 }}>/kg</small>}
+        </b>
         {available != null && (
           <small className={soldOut ? "out" : low ? "low" : ""}>
-            {soldOut ? "Agotado" : `${formatQty(available)} und`}
+            {soldOut ? "Agotado" : weighed ? formatKg(available) : `${formatQty(available)} und`}
           </small>
         )}
       </span>

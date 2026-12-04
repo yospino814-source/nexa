@@ -28,6 +28,8 @@ export type CatalogItem = {
   tier_barcodes?: TierBarcode[];
   /** Marca de la foto (ms); null si no tiene. */
   image_version?: number | null;
+  /** Unidad de medida (UND, KG...). Con KG el POS pide el peso. */
+  unit_measure_code?: string | null;
 };
 
 export type OrderStatus =
