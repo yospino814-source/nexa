@@ -18,7 +18,8 @@ export type NavIconKey =
   | "globe"
   | "chart"
   | "file"
-  | "gear";
+  | "gear"
+  | "users";
 
 export type NavLeaf = { href: string; label: string; match?: string[] };
 
@@ -46,7 +47,8 @@ type NavContext = { businessType: BusinessType; usesTables: boolean };
 
 export function designNav({ businessType, usesTables }: NavContext): NavSection[] {
   const food = businessType === "RESTAURANTE";
-  const tables = food || usesTables;
+  // Mesas, QR y reservas existen solo si el negocio atiende en mesas.
+  const tables = usesTables;
 
   return [
     {
@@ -72,12 +74,8 @@ export function designNav({ businessType, usesTables }: NavContext): NavSection[
               },
             ]
           : []),
-        {
-          id: "orders",
-          label: food ? "Órdenes y cocina" : "Pedidos y despacho",
-          icon: "list",
-          children: [{ href: "/pedidos", label: food ? "Pedidos web recibidos" : "Pedidos web" }],
-        },
+        // Todos los pedidos que llegan de afuera (WhatsApp, web) entran aquí.
+        { id: "delivery", label: "Domicilios y recogidas", icon: "truck", href: "/pedidos" },
         {
           id: "inventory",
           label: "Inventario",
@@ -93,8 +91,10 @@ export function designNav({ businessType, usesTables }: NavContext): NavSection[
             { href: "/inventario/ajustes", label: "Pérdidas y sobrantes" },
             { href: "/conteo", label: "Conteo físico" },
             { href: "/inventario/modificadores", label: "Modificadores" },
-            { href: "/inventario/importar", label: "Importar productos" },
+            { href: "/configuracion/tarifas", label: "Tarifas y presentaciones" },
             { href: "/inventario/etiquetas", label: "Etiquetas" },
+            { href: "/inventario/importar", label: "Importar productos" },
+            { href: "/configuracion/bodegas", label: "Bodegas" },
           ],
         },
         {
@@ -119,9 +119,17 @@ export function designNav({ businessType, usesTables }: NavContext): NavSection[
           children: [
             { href: "/caja", label: "Caja en tiempo real" },
             { href: "/gastos", label: "Gastos" },
+            { href: "/configuracion/cajas", label: "Cajas" },
+            { href: "/configuracion/usuarios", label: "Empleados y permisos" },
+          ],
+        },
+        {
+          id: "customers",
+          label: "Clientes",
+          icon: "users",
+          children: [
             { href: "/clientes", label: "Clientes" },
             { href: "/cartera", label: "Cartera (fiado)" },
-            { href: "/configuracion/usuarios", label: "Empleados y permisos" },
           ],
         },
         {
@@ -131,7 +139,7 @@ export function designNav({ businessType, usesTables }: NavContext): NavSection[
           children: [
             { href: "/marketing/promociones", label: "Promociones" },
             { href: "/marketing/cupones", label: "Cupones" },
-            { href: "/configuracion/whatsapp", label: "Códigos QR" },
+            { href: "/configuracion/whatsapp", label: "QR de WhatsApp" },
           ],
         },
         {
@@ -154,12 +162,7 @@ export function designNav({ businessType, usesTables }: NavContext): NavSection[
           id: "settings",
           label: "Configuración",
           icon: "gear",
-          children: [
-            { href: "/configuracion/negocio", label: "Mi negocio" },
-            { href: "/configuracion/cajas", label: "Cajas" },
-            { href: "/configuracion/tarifas", label: "Tarifas y presentaciones" },
-            { href: "/configuracion/bodegas", label: "Bodegas" },
-          ],
+          children: [{ href: "/configuracion/negocio", label: "Mi negocio" }],
         },
       ],
     },

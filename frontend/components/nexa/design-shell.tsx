@@ -71,6 +71,12 @@ const PATHS: Record<NavIconKey, React.ReactNode> = {
   ),
   chart: <path d="M4 3v17h17M8 16v-4m5 4V6m5 10V9" />,
   file: <path d="M5 3h10l4 4v14H5zM14 3v5h5M8 13h8m-8 4h8" />,
+  users: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7m2.5 8.5H21a5 5 0 0 0-3.5-4.8" />
+    </>
+  ),
   gear: (
     <>
       <circle cx="12" cy="12" r="4" />
