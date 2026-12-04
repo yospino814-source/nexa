@@ -222,7 +222,7 @@ export function CustomizeDialog({
               onClick={handleConfirm}
               className="rounded-full bg-emerald-600 px-5 py-2 text-sm font-medium text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50 transition-colors"
             >
-              Confirmar y agregar
+              {selectedIds.length === 0 ? "Agregar sin cambios" : "Confirmar y agregar"}
             </button>
           </div>
         </div>

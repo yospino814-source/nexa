@@ -310,7 +310,7 @@ export function ModifiersScreen() {
               value={minSelect}
               onChange={(e) => setMinSelect(Number(e.target.value))}
             />
-            <small>0 = opcional. 1 o más = el cajero tiene que elegir.</small>
+            <small>0 = opcional: si el cliente no pide nada, se prepara normal. 1 o más = el cajero tiene que elegir siempre.</small>
           </label>
           <label>
             Máximo a seleccionar

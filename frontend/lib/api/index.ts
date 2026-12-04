@@ -474,7 +474,8 @@ const mockOptionGroups: OptionGroupDetail[] = [
   {
     id: "og-22222222-2222-2222-2222-222222222222",
     name: "Término de la carne",
-    min_select: 1,
+    // Opcional: si el cliente no pide un término, se prepara normal.
+    min_select: 0,
     max_select: 1,
     active: true,
     options: [

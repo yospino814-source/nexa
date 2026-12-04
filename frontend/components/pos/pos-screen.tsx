@@ -226,7 +226,7 @@ export function PosScreen() {
       const prod = await api.products.get(item.product_id, branchId);
       if (prod.option_groups?.some((g) => g.active && g.min_select > 0)) {
         setNotice(
-          `«${item.name}» pide elegir opciones y la comanda de mesa todavía no las guarda. Vendelo en «Venta directa».`,
+          `«${item.name}» tiene opciones obligatorias y la comanda de mesa todavía no las guarda. Dejalas opcionales en Inventario › Modificadores (si el cliente no pide nada, se prepara normal) o vendelo en «Venta directa».`,
         );
         return;
       }
