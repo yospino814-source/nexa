@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, Loader2 } from "lucide-react";
 
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { NxDialog } from "@/components/nexa/nx";
 import { api, friendlyError, type BranchAccess, type LocationRow, type StockLevel } from "@/lib/api";
 import { formatQty } from "@/lib/format";
 
@@ -38,31 +37,33 @@ export function TransferDialog({
 
     Promise.all(
       allBranches.map((b) =>
-        api.locations.list(b.id).then((locs) => ({ bId: b.id, locs })).catch(() => ({ bId: b.id, locs: [] }))
-      )
-    )
-      .then((results) => {
-        if (!isSubscribed) return;
-        const map: Record<string, LocationRow[]> = {};
-        for (const r of results) {
-          map[r.bId] = r.locs;
-        }
-        setBranchLocations(map);
+        api.locations
+          .list(b.id)
+          .then((locs) => ({ bId: b.id, locs }))
+          .catch(() => ({ bId: b.id, locs: [] })),
+      ),
+    ).then((results) => {
+      if (!isSubscribed) return;
+      const map: Record<string, LocationRow[]> = {};
+      for (const r of results) {
+        map[r.bId] = r.locs;
+      }
+      setBranchLocations(map);
 
-        const fromLocs = map[from.id] ?? [];
-        const defFrom = fromLocs.find((l) => l.is_default && l.active)?.id ?? fromLocs[0]?.id ?? "";
-        setFromLocId(defFrom);
+      const fromLocs = map[from.id] ?? [];
+      const defFrom = fromLocs.find((l) => l.is_default && l.active)?.id ?? fromLocs[0]?.id ?? "";
+      setFromLocId(defFrom);
 
-        // Buscar otra ubicación en la misma sucursal o en otra
-        const otherLoc =
-          fromLocs.find((l) => l.id !== defFrom && l.active)?.id ??
-          (destinations[0]
-            ? (map[destinations[0].id]?.find((l) => l.is_default && l.active)?.id ??
-              map[destinations[0].id]?.[0]?.id)
-            : "");
-        setToLocId(otherLoc ?? "");
-        setLoadingLocations(false);
-      });
+      // Buscar otra ubicación en la misma sucursal o en otra
+      const otherLoc =
+        fromLocs.find((l) => l.id !== defFrom && l.active)?.id ??
+        (destinations[0]
+          ? (map[destinations[0].id]?.find((l) => l.is_default && l.active)?.id ??
+            map[destinations[0].id]?.[0]?.id)
+          : "");
+      setToLocId(otherLoc ?? "");
+      setLoadingLocations(false);
+    });
 
     return () => {
       isSubscribed = false;
@@ -77,10 +78,9 @@ export function TransferDialog({
     setError(null);
   }
 
-  if (!item) return <Dialog open={false} />;
   const n = Number(qty.replace(",", "."));
-  const available = Number(item.available);
-  const sameLocation = fromLocId && toLocId && fromLocId === toLocId;
+  const available = Number(item?.available ?? 0);
+  const sameLocation = !!fromLocId && !!toLocId && fromLocId === toLocId;
   const valid = n > 0 && n <= available && !!fromLocId && !!toLocId && !sameLocation;
 
   // Encontrar nombres para mensaje
@@ -94,7 +94,7 @@ export function TransferDialog({
   }
 
   async function save() {
-    if (!item) return;
+    if (!item || !valid || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -117,122 +117,87 @@ export function TransferDialog({
   const fromBranchLocations = (branchLocations[from.id] ?? []).filter((l) => l.active);
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="gap-0 rounded-3xl p-6 sm:max-w-md">
-        <div className="flex items-start gap-3">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-sky-50 text-sky-600">
-            <ArrowLeftRight className="size-5" />
-          </span>
-          <div>
-            <DialogTitle className="text-lg font-bold">Trasladar existencias</DialogTitle>
-            <DialogDescription className="text-sm text-slate-500">
-              {item.name} · disponible total en {from.name}: <b>{formatQty(available)}</b>
-            </DialogDescription>
-          </div>
-        </div>
+    <NxDialog
+      open={!!item}
+      title="Trasladar existencias"
+      onClose={onClose}
+      onSubmit={save}
+      submitLabel="Trasladar"
+      busy={busy}
+      submitDisabled={!valid || loadingLocations}
+    >
+      {item && (
+        <>
+          <p>
+            {item.name} · disponible en {from.name}: <b>{formatQty(available)}</b>
+          </p>
 
-        {loadingLocations ? (
-          <div className="flex items-center justify-center py-10 text-slate-400">
-            <Loader2 className="size-6 animate-spin" />
-          </div>
-        ) : (
-          <div className="mt-5 space-y-4">
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+          {loadingLocations ? (
+            <p role="status">Cargando bodegas…</p>
+          ) : (
+            <>
+              <label>
                 Ubicación de origen ({from.name})
+                <select value={fromLocId} onChange={(e) => setFromLocId(e.target.value)}>
+                  {fromBranchLocations.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name} {l.is_default ? "(Principal)" : ""}
+                    </option>
+                  ))}
+                </select>
               </label>
-              <select
-                value={fromLocId}
-                onChange={(e) => setFromLocId(e.target.value)}
-                className="mt-1.5 block w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 outline-none focus:border-brand focus:ring-1 focus:ring-brand"
-              >
-                {fromBranchLocations.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name} {l.is_default ? "(Principal)" : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
 
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
-                Ubicación de destino (por sucursal)
+              <label>
+                Ubicación de destino
+                <select value={toLocId} onChange={(e) => setToLocId(e.target.value)}>
+                  {allBranches.map((b) => {
+                    const locs = (branchLocations[b.id] ?? []).filter((l) => l.active);
+                    if (locs.length === 0) return null;
+                    return (
+                      <optgroup key={b.id} label={`Sucursal: ${b.name}`}>
+                        {locs.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.name} {l.is_default ? "(Principal)" : ""}
+                          </option>
+                        ))}
+                      </optgroup>
+                    );
+                  })}
+                </select>
+                {sameLocation && <span className="mxerror">La bodega de origen y la de destino deben ser distintas.</span>}
               </label>
-              <select
-                value={toLocId}
-                onChange={(e) => setToLocId(e.target.value)}
-                className="mt-1.5 block w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 outline-none focus:border-brand focus:ring-1 focus:ring-brand"
-              >
-                {allBranches.map((b) => {
-                  const locs = (branchLocations[b.id] ?? []).filter((l) => l.active);
-                  if (locs.length === 0) return null;
-                  return (
-                    <optgroup key={b.id} label={`Sucursal: ${b.name}`}>
-                      {locs.map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.name} {l.is_default ? "(Principal)" : ""}
-                        </option>
-                      ))}
-                    </optgroup>
-                  );
-                })}
-              </select>
-              {sameLocation && (
-                <p className="mt-1 text-xs text-rose-600">
-                  La bodega de origen y destino deben ser distintas.
-                </p>
-              )}
-            </div>
 
-            <div>
-              <label htmlFor="tqty" className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+              <label>
                 Unidades a trasladar
+                <input
+                  autoFocus
+                  inputMode="decimal"
+                  value={qty}
+                  onChange={(e) => setQty(e.target.value.replace(/[^\d,.]/g, ""))}
+                  placeholder="0"
+                  required
+                />
+                {n > available && <span className="mxerror">Supera lo disponible.</span>}
               </label>
-              <input
-                id="tqty"
-                autoFocus
-                inputMode="decimal"
-                value={qty}
-                onChange={(e) => setQty(e.target.value.replace(/[^\d,.]/g, ""))}
-                placeholder="0"
-                className="mt-1.5 h-12 w-full rounded-2xl border border-slate-200 text-center text-xl font-bold tabular-nums outline-none focus:ring-2 focus:ring-brand/40"
-              />
-              {n > available && <p className="mt-1 text-xs text-rose-600">Supera lo disponible.</p>}
-            </div>
 
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+              <label>
                 Nota u observación (opcional)
+                <input
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Ej.: quién lo lleva, remisión, motivo…"
+                />
               </label>
-              <input
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Ej. Quién lo lleva, remisión, motivo..."
-                className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:ring-2 focus:ring-brand/40"
-              />
-            </div>
-          </div>
-        )}
+            </>
+          )}
 
-        {error && <p className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-600">{error}</p>}
-
-        <div className="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-4">
-          <button
-            onClick={onClose}
-            className="h-11 rounded-xl px-4 text-sm font-medium text-slate-600 hover:bg-slate-50"
-          >
-            Cancelar
-          </button>
-          <button
-            onClick={save}
-            disabled={!valid || busy || loadingLocations}
-            className="flex h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
-          >
-            {busy && <Loader2 className="size-4 animate-spin" />}
-            Trasladar
-          </button>
-        </div>
-      </DialogContent>
-    </Dialog>
+          {error && (
+            <p className="mxerror" role="alert">
+              {error}
+            </p>
+          )}
+        </>
+      )}
+    </NxDialog>
   );
 }

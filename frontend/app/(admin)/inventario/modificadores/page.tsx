@@ -1,7 +1,7 @@
 import { ModifiersScreen } from "@/components/inventario/modifiers-screen";
 
 export const metadata = {
-  title: "Modificadores y Opciones | Nexa POS",
+  title: "Modificadores · Nexa POS",
   description: "Gestión de grupos de opciones y modificadores de productos",
 };
 

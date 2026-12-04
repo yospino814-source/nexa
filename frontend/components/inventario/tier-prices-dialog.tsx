@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Barcode, Loader2, Package, Tag, Users } from "lucide-react";
 
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { NxDialog } from "@/components/nexa/nx";
 import {
   api,
   friendlyError,
@@ -77,7 +76,7 @@ export function TierPricesDialog({
     };
   }, [item]);
 
-  if (!item) return <Dialog open={false} />;
+  if (!item) return null;
 
   function updateRow(tierId: string, field: "price" | "units" | "barcode", value: string) {
     setRows((prev) =>
@@ -85,8 +84,7 @@ export function TierPricesDialog({
     );
   }
 
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSave() {
     if (!item) return;
 
     setSaving(true);
@@ -112,126 +110,94 @@ export function TierPricesDialog({
     }
   }
 
+  const editable = !loading && rows.length > 0;
+
   return (
-    <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-2xl rounded-3xl p-6">
-        <DialogTitle className="flex items-center gap-2 text-xl font-bold text-slate-900">
-          <Tag className="size-5 text-teal-600" />
-          Precios por tarifa y presentación
-        </DialogTitle>
-        <DialogDescription className="text-sm text-slate-500">
-          Configurá precios específicos o códigos de barras por presentación para{" "}
-          <span className="font-semibold text-slate-700">{item.name}</span>.
-        </DialogDescription>
+    <NxDialog
+      open
+      wide
+      title="Precios por tarifa y presentación"
+      onClose={onClose}
+      onSubmit={editable ? () => void handleSave() : undefined}
+      busy={saving}
+      submitLabel="Guardar precios por tarifa"
+      footer={
+        editable ? undefined : (
+          <button type="button" onClick={onClose}>
+            Cerrar
+          </button>
+        )
+      }
+    >
+      <p>
+        Configurá precios específicos o códigos de barras por presentación para <b>{item.name}</b>. Los precios van
+        sin IVA.
+      </p>
 
-        {error && (
-          <div className="mt-2 rounded-xl bg-rose-50 p-3 text-xs text-rose-700 border border-rose-200">
-            {error}
-          </div>
-        )}
+      {error && <p className="mxerror">{error}</p>}
 
-        {loading ? (
-          <div className="flex items-center justify-center p-8 text-slate-400">
-            <Loader2 className="size-6 animate-spin text-teal-600" />
-            <span className="ml-2 text-sm">Cargando tarifas...</span>
-          </div>
-        ) : rows.length === 0 ? (
-          <div className="p-8 text-center text-slate-500">
-            <Tag className="mx-auto size-8 text-slate-300 mb-2" />
-            <p className="text-sm">No hay tarifas activas configuradas en el negocio.</p>
-          </div>
-        ) : (
-          <form onSubmit={handleSave} className="mt-4 space-y-4">
-            <div className="max-h-96 overflow-y-auto rounded-2xl border border-slate-200 divide-y divide-slate-100">
+      {loading ? (
+        <p className="mxempty">Cargando tarifas…</p>
+      ) : rows.length === 0 ? (
+        <p className="mxempty">Todavía no hay tarifas activas en el negocio. Crealas en Tarifas y presentaciones.</p>
+      ) : (
+        <div className="mxtable mxwide">
+          <table>
+            <thead>
+              <tr>
+                <th>Tarifa</th>
+                <th>Precio fijo ($)</th>
+                <th>Unidades por empaque</th>
+                <th>Código de barras</th>
+              </tr>
+            </thead>
+            <tbody>
               {rows.map((r) => (
-                <div key={r.tier.id} className="p-4 space-y-3 bg-white hover:bg-slate-50/50">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-sm text-slate-900">{r.tier.name}</span>
-                      {r.tier.kind === "CLIENTE" ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700 border border-blue-200">
-                          <Users className="size-3" /> Cliente
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2 py-0.5 text-xs font-semibold text-purple-700 border border-purple-200">
-                          <Package className="size-3" /> Presentación
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div>
-                      <label className="block text-xs font-semibold uppercase text-slate-500 mb-1">
-                        Precio fijo ($)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        value={r.price}
-                        onChange={(e) => updateRow(r.tier.id, "price", e.target.value)}
-                        placeholder="Opcional"
-                        className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-sm text-slate-800 focus:border-teal-600 focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold uppercase text-slate-500 mb-1">
-                        Unidades por empaque
-                      </label>
-                      <input
-                        type="number"
-                        step="1"
-                        min="1"
-                        disabled={r.tier.kind === "CLIENTE"}
-                        value={r.units}
-                        onChange={(e) => updateRow(r.tier.id, "units", e.target.value)}
-                        placeholder={r.tier.kind === "CLIENTE" ? "1" : "Ej. 12"}
-                        className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-sm text-slate-800 focus:border-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold uppercase text-slate-500 mb-1">
-                        Código de barras
-                      </label>
-                      <div className="relative">
-                        <Barcode className="absolute left-2.5 top-2.5 size-4 text-slate-400" />
-                        <input
-                          type="text"
-                          value={r.barcode}
-                          onChange={(e) => updateRow(r.tier.id, "barcode", e.target.value)}
-                          placeholder="EAN / UPC"
-                          className="w-full rounded-xl border border-slate-200 pl-8 pr-3 py-1.5 text-sm text-slate-800 focus:border-teal-600 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <tr key={r.tier.id}>
+                  <td>
+                    <b>{r.tier.name}</b>
+                    <small className="mxsub">
+                      <span className="mxbadge">{r.tier.kind === "CLIENTE" ? "Cliente" : "Presentación"}</span>
+                    </small>
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      aria-label={`Precio fijo para ${r.tier.name}`}
+                      value={r.price}
+                      onChange={(e) => updateRow(r.tier.id, "price", e.target.value)}
+                      placeholder="Opcional"
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      step="1"
+                      min="1"
+                      aria-label={`Unidades por empaque para ${r.tier.name}`}
+                      disabled={r.tier.kind === "CLIENTE"}
+                      value={r.units}
+                      onChange={(e) => updateRow(r.tier.id, "units", e.target.value)}
+                      placeholder={r.tier.kind === "CLIENTE" ? "1" : "Ej. 12"}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="text"
+                      aria-label={`Código de barras para ${r.tier.name}`}
+                      value={r.barcode}
+                      onChange={(e) => updateRow(r.tier.id, "barcode", e.target.value)}
+                      placeholder="EAN / UPC"
+                    />
+                  </td>
+                </tr>
               ))}
-            </div>
-
-            <div className="flex justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
-              >
-                {saving && <Loader2 className="size-4 animate-spin" />}
-                Guardar precios por tarifa
-              </button>
-            </div>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
+            </tbody>
+          </table>
+        </div>
+      )}
+    </NxDialog>
   );
 }

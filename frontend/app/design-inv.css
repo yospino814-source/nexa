@@ -655,3 +655,931 @@ dialog.nxdialog button:disabled,
   justify-content: flex-end;
   flex-wrap: wrap;
 }
+
+/* ---------- Agregados de Nexa · Agente D ---------- */
+/* Avisos dentro de la página (guardado, errores de carga). */
+.mxnotice {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid #c7cdf8;
+  border-radius: 10px;
+  background: #eef0fd;
+  color: #2f3fc4;
+  font-size: 14px;
+  font-weight: 500;
+}
+.mxnotice.ok {
+  border-color: #abefc6;
+  background: #ecfdf3;
+  color: #067647;
+}
+.mxnotice.bad {
+  border-color: #fecdca;
+  background: #fef3f2;
+  color: #b42318;
+}
+.mxnotice.warn {
+  border-color: #fedf89;
+  background: #fffaeb;
+  color: #93370d;
+}
+.mxnotice small {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+  font-size: 13px;
+}
+.nx .mxnotice button {
+  font: inherit;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 4px;
+  font-size: 18px;
+  line-height: 1;
+}
+.nxkpi.ok b {
+  color: #067647;
+}
+.nxkpi.bad {
+  border-color: #fecdca;
+  background: #fffbfa;
+}
+.nxkpi.bad b {
+  color: #b42318;
+}
+/* Campo que ocupa las dos columnas de un .tfgrid. */
+.tfgrid > .mxspan {
+  grid-column: 1 / -1;
+}
+/* Enlaces con forma de botón en las barras de acciones. */
+.nx :is(.mxactions, .setactions) a.nxbtn {
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+.nx .mxpanel h3,
+dialog.nxdialog h3 {
+  font-size: 14.5px;
+  font-weight: 700;
+  margin: 0;
+}
+.mxbadge.off {
+  background: #f2f4f7;
+  color: #667085;
+}
+.mxbadge.strike {
+  text-decoration: line-through;
+}
+.mxbadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+/* Interruptores (.settoggle) dentro de los diálogos. */
+dialog.nxdialog .mxform label.settoggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid #edf0f5;
+  font-weight: 400;
+}
+dialog.nxdialog .mxform label.settoggle b {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+dialog.nxdialog .mxform label.settoggle small {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  font-weight: 400;
+  color: #5b6170;
+}
+dialog.nxdialog .mxform label.settoggle input {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: #cbd1de;
+}
+dialog.nxdialog .mxform label.settoggle input:checked {
+  background: #3d4fe0;
+}
+dialog.nxdialog .mxform label.settoggle input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+dialog.nxdialog .mxform .mxtoggles {
+  grid-column: 1 / -1;
+}
+/* Modificadores: tarjeta de cada opción dentro del diálogo. */
+dialog.nxdialog .mxopthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid #eef0f4;
+}
+dialog.nxdialog .mxopt {
+  border: 1px solid #e3e6ee;
+  border-radius: 12px;
+  padding: 14px;
+  background: #fafbfd;
+  display: grid;
+  gap: 10px;
+}
+dialog.nxdialog .mxopt .mxopttop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: #5b6170;
+}
+dialog.nxdialog .mxoptlist {
+  display: grid;
+  gap: 10px;
+}
+/* Importar: zona para soltar el archivo, avance y tabla larga. */
+.nx .mxdrop {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 34px 20px;
+  border: 2px dashed #cdd3e1;
+  border-radius: 12px;
+  background: #fafbfd;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 150ms, background-color 150ms;
+}
+.nx .mxdrop:hover,
+.nx .mxdrop.over {
+  border-color: #3d4fe0;
+  background: #f5f6fe;
+}
+.nx .mxdrop b {
+  font-size: 16px;
+}
+.nx .mxdrop small {
+  color: #5b6170;
+  font-size: 13px;
+}
+.mxprogress {
+  height: 10px;
+  border-radius: 99px;
+  background: #edf0f5;
+  overflow: hidden;
+  margin: 14px 0 4px;
+}
+.mxprogress i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: #3d4fe0;
+  transition: width 300ms;
+}
+.mxscroll {
+  max-height: 500px;
+  overflow: auto;
+}
+.nx .mxscroll thead th {
+  position: sticky;
+  top: 0;
+  background: white;
+  z-index: 1;
+}
+.nx .mxtable tr.rowbad td {
+  background: #fffbfa;
+}
+.nx .mxtable tr.rowwarn td {
+  background: #fffdf5;
+}
+.mxmsgs {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 13px;
+}
+.mxmsgs.bad {
+  color: #b42318;
+}
+.mxmsgs.warn {
+  color: #93370d;
+}
+.mxdone {
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 26px 16px;
+}
+.mxdone b {
+  font-size: 18px;
+}
+/* Etiquetas: cantidad, vista previa y código de barras. */
+.mxqty {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.nx .mxpanel .mxqty input {
+  width: 64px;
+  text-align: center;
+  padding: 6px;
+}
+.nx .mxpanel .mxqty button {
+  min-width: 34px;
+  padding: 6px 8px;
+}
+.lblpreview {
+  padding: 18px;
+  border-radius: 10px;
+  background: #eef0f5;
+  overflow-x: auto;
+}
+.lblpreview .lblgrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.lblpreview .lblgrid.a4 {
+  display: grid;
+  grid-template-columns: repeat(3, 188px);
+  justify-content: center;
+}
+.lblcard {
+  width: 188px;
+  height: 94px;
+  padding: 8px;
+  background: white;
+  color: #171a25;
+  border: 1px solid #cdd3e1;
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.lblcard .lblname {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  max-height: 2.4em;
+  overflow: hidden;
+}
+.lblcard .lblfoot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4px;
+}
+.lblcard .lblfoot > div {
+  flex: 1;
+  overflow: hidden;
+}
+.lblcard .lblprice {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.lblcard .lblnocode {
+  font-size: 10px;
+  color: #b54708;
+  font-family: ui-monospace, monospace;
+}
+svg.lblbar {
+  max-width: 100%;
+  height: auto;
+}
+.mxcode {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  background: #f2f4f7;
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+
+/* ---------- Agregados de Nexa · Agente B ---------- */
+/* Lotes, movimientos y traslados (los avisos usan .mxnotice del bloque D): cantidades con signo y datos del lote. */
+.nx .mxpanel .mxerror,
+dialog.nxdialog .mxform .mxerror {
+  color: #b42318;
+  font-size: 13px;
+  font-weight: 400;
+}
+.nx .mxtable .mxcode {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12.5px;
+}
+.nx .mxtable td.mxnowrap,
+.nx .mxtable td.num {
+  white-space: nowrap;
+}
+.nx .mxin {
+  color: #067647;
+}
+.nx .mxout {
+  color: #b42318;
+}
+.nx .mxtable a.mxrowlink {
+  font-weight: 600;
+}
+.nx .mxtable a.mxrowlink:hover {
+  text-decoration: underline;
+}
+.nx .mxactions a.nxbtn {
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+dialog.nxdialog .mxactions button.danger {
+  background: #d92d20;
+  border-color: #d92d20;
+  color: #fff;
+}
+dialog.nxdialog .mxfacts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid #edf0f5;
+  border-radius: 10px;
+  background: #f8f9fb;
+  font-size: 13.5px;
+}
+dialog.nxdialog .mxfacts dt {
+  color: #5b6170;
+}
+dialog.nxdialog .mxfacts dd {
+  margin: 0;
+  font-weight: 600;
+}
+dialog.nxdialog .mxfacts dd.bad {
+  color: #b42318;
+}
+dialog.nxdialog .mxfacts .mxcode {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+/* ---------- Agregados de Nexa · Agente C ---------- */
+/* Pérdidas y sobrantes: segunda línea de las celdas y acciones de fila. */
+.nx .mxpanel small.adjsub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+}
+.nx .mxpanel small.adjclip {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nx .mxpanel small.adjbad {
+  color: #b42318;
+}
+.nx .mxpanel td.adjdate {
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: #5b6170;
+}
+.nx .mxpanel .mxrowactions button {
+  padding: 6px 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+dialog.nxdialog .adjsum {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid #edf0f5;
+  border-radius: 10px;
+  background: #f8f9fb;
+}
+dialog.nxdialog .adjsum div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+dialog.nxdialog .adjsum span {
+  color: #5b6170;
+}
+/* Conteo físico (/conteo): pantalla completa pensada para el celular. */
+.cntscreen {
+  min-height: 100dvh;
+  background: #f4f5f8;
+}
+.cntscreen .nxpage {
+  max-width: 640px;
+  margin: 0 auto;
+  padding-bottom: 190px;
+}
+.cntscreen .mxtable table {
+  min-width: 0;
+}
+.cntprogress {
+  height: 6px;
+  margin: -6px 0 14px;
+  border-radius: 99px;
+  background: #e3e6ee;
+  overflow: hidden;
+}
+.cntprogress span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: #3d4fe0;
+  transition: width 300ms var(--nx-ease);
+}
+.nx .mxpanel p.cnthint {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+}
+.cntactions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+  width: 100%;
+}
+.nx .cntactions :is(button, .nxbtn) {
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+.cntsplit > * {
+  flex: 1;
+}
+.nx .mxpanel.cntcard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.nx .mxpanel.cntcard h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+.nx .mxpanel.cntcard p.cnthint {
+  margin: 0;
+}
+.cntart {
+  width: 120px;
+}
+.cntstepper {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.nx .cntstepper button {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border-color: #cbd1de;
+  border-radius: 14px;
+}
+.nx .mxpanel .cntstepper input {
+  width: 120px;
+  height: 72px;
+  padding: 0;
+  border: 2px solid #3d4fe0;
+  border-radius: 18px;
+  box-shadow: 0 0 0 4px rgba(61, 79, 224, 0.14);
+  text-align: center;
+  font-size: 44px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.cntsr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.cntquick {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+.nx .cntquick button {
+  min-height: 48px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.nx button.cntlink,
+.nx .mxpanel button.cntlink {
+  border: 0;
+  background: none;
+  padding: 8px;
+  color: #3d4fe0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.cntbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 12px 16px 20px;
+  border-top: 1px solid #e3e6ee;
+  background: rgba(244, 245, 248, 0.94);
+  backdrop-filter: blur(10px);
+}
+.cntbar .mxsearch {
+  margin: 0;
+  flex-wrap: nowrap;
+}
+.nx .cntbar button {
+  min-height: 48px;
+  padding: 0 18px;
+  border: 1px solid #dce0ea;
+  border-radius: 10px;
+  background: #fff;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.nx .cntbar button.primary {
+  background: #3d4fe0;
+  border-color: #3d4fe0;
+  color: #fff;
+}
+.nx .cntbar button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.nx .cntbar button.cntlink {
+  min-height: 36px;
+  border: 0;
+  background: none;
+}
+.nx .nxkpi b.cntneg {
+  color: #b42318;
+}
+.nx .nxkpi b.cntpos {
+  color: #067647;
+}
+.cntnexi {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, #f3efff, #eef0ff);
+}
+.cntnexi p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #3a4050;
+}
+.cntnexi b {
+  color: #6c3ef5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cntprogress span {
+    transition: none;
+  }
+}
+
+/* ---------- Agregados de Nexa · Agente A ---------- */
+/* Avisos de la página (guardado, error, stock bajo, producto archivado). */
+.mxflash {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid #dce0ea;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.mxflash.ok {
+  border-color: #abefc6;
+  background: #ecfdf3;
+  color: #067647;
+}
+.mxflash.bad {
+  border-color: #fecdca;
+  background: #fef3f2;
+  color: #b42318;
+}
+.mxflash.warn {
+  border-color: #fedf89;
+  background: #fffaeb;
+  color: #93370d;
+}
+.mxflash small {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+}
+.mxflash > span {
+  flex: 1 1 260px;
+}
+/* Botón con aspecto de enlace (Reintentar, punto de reorden en la tabla). */
+.nx .mxpanel button.mxlinkbtn,
+.nx button.mxlinkbtn {
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  color: #3d4fe0;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.nx .mxlink {
+  color: #3d4fe0;
+  font-weight: 600;
+}
+/* Celdas de producto: nombre enlazado y dato secundario debajo. */
+.nx .mxtable .mxname {
+  color: inherit;
+  font-weight: 500;
+}
+.nx .mxtable a.mxname:hover {
+  color: #3d4fe0;
+  text-decoration: underline;
+}
+.mxtable .mxsub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: #7c8495;
+}
+.mxtable td.mxstock.warn {
+  color: #b54708;
+  font-weight: 600;
+}
+.mxtable td.mxstock.bad {
+  color: #b42318;
+  font-weight: 600;
+}
+.mxcount {
+  margin: 12px 0 0;
+}
+.mxpanelsub {
+  margin: -6px 0 12px;
+  font-size: 13px;
+}
+.mxtags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.nx .mxpanel input.mxorder {
+  width: 72px;
+  text-align: center;
+}
+.nx .mxtable td .mxrowactions button {
+  white-space: nowrap;
+}
+/* Botones de acción destructiva (Archivar, Quitar foto). */
+.nx button.mxdanger,
+dialog.nxdialog button.mxdanger {
+  color: #b42318;
+  border-color: #fecdca;
+}
+dialog.nxdialog .mxactions button.primary.mxdangerfill {
+  background: #d92d20;
+  border-color: #d92d20;
+}
+/* Enlaces con forma de botón en la cabecera y los paneles. */
+.nx .mxactions a.nxbtn {
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+/* Formularios por secciones dentro de un panel (ficha de producto). */
+.mxfieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.nx .mxpanel > .mxform.mxstack {
+  grid-template-columns: 1fr;
+}
+.nx .tfgrid > .mxspan {
+  grid-column: 1 / -1;
+}
+.nx .mxform label.settoggle {
+  display: flex;
+  align-items: center;
+  font-size: inherit;
+}
+.nx .mxpanel > .setactions,
+.nx .mxform .setactions {
+  margin-top: 4px;
+}
+.nx form > .setactions {
+  margin: 0 0 14px;
+}
+/* Búsqueda: fecha de corte con su rótulo. */
+.mxsearch .mxdate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #5b6170;
+}
+.nx .mxsearch .mxdate input {
+  flex: 0 1 auto;
+  width: auto;
+}
+
+/* Diálogos: chips, tablas y resumen. */
+dialog.nxdialog .mxchips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+dialog.nxdialog .mxchips button.on {
+  background: #3d4fe0;
+  color: #fff;
+  border-color: #3d4fe0;
+}
+dialog.nxdialog .mxtable table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 520px;
+}
+dialog.nxdialog .mxtable :is(td, th) {
+  border-bottom: 1px solid #edf0f5;
+  padding: 9px;
+  text-align: left;
+  vertical-align: middle;
+}
+dialog.nxdialog .mxtable th {
+  font-size: 12px;
+  color: #657083;
+}
+dialog.nxdialog .mxtable :is(td, th).num {
+  text-align: right;
+}
+dialog.nxdialog p.mxempty {
+  margin: 0;
+  padding: 20px;
+  text-align: center;
+}
+dialog.nxdialog .mxsummary {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid #e3e6ee;
+  border-radius: 10px;
+  background: #f6f7fa;
+}
+dialog.nxdialog .mxsummary small {
+  display: block;
+}
+dialog.nxdialog input.mxbigqty {
+  min-height: 56px;
+  text-align: center;
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+dialog.nxdialog .mxflash {
+  margin: 0;
+  grid-column: 1 / -1;
+}
+dialog.nxdialog .mxerror {
+  grid-column: 1 / -1;
+}
+/* Diálogo de producto: foto y código con botón al lado. */
+dialog.nxdialog .mxphoto {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid #e3e6ee;
+  border-radius: 12px;
+  background: #f6f7fa;
+}
+dialog.nxdialog .mxphoto b,
+dialog.nxdialog .mxphoto small {
+  display: block;
+}
+dialog.nxdialog .mxphoto small {
+  margin: 2px 0 8px;
+}
+dialog.nxdialog .mxphotoart {
+  position: relative;
+  flex: 0 0 88px;
+  width: 88px;
+  height: 88px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #fff;
+}
+dialog.nxdialog .mxphotoart img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 6px;
+}
+dialog.nxdialog .mxphotobusy {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.75);
+  font-size: 12px;
+}
+dialog.nxdialog .mxphotoactions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+dialog.nxdialog .mxform label.mxfilebtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid #dce0ea;
+  border-radius: 7px;
+  background: #fff;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+dialog.nxdialog .mxfilebtn input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+dialog.nxdialog .mxinline,
+dialog.nxdialog .mxattr {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+dialog.nxdialog .mxinline input {
+  flex: 1;
+}
+dialog.nxdialog .mxinline button {
+  min-height: 44px;
+  white-space: nowrap;
+}
+dialog.nxdialog .mxattrs {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+dialog.nxdialog .mxattr {
+  width: 100%;
+}
+dialog.nxdialog .mxattr input {
+  flex: 1;
+}
+
+/* ---------- Agregados de Nexa · Unión de la fase 2 ---------- */
+/* Barra de búsqueda y filtros en una sola línea: el buscador estira y los
+   selectores toman su ancho (la regla común de campos los ponía al 100 %). */
+.nx .mxsearch > input {
+  width: auto !important;
+  flex: 1 1 240px;
+}
+.nx .mxsearch > select {
+  width: auto !important;
+  flex: 0 0 auto;
+}
+.mxcode {
+  display: inline-block;
+}

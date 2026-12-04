@@ -1,7 +1,7 @@
 import { LabelsScreen } from "@/components/inventario/labels-screen";
 
 export const metadata = {
-  title: "Etiquetas con código de barras - Nexa POS",
+  title: "Etiquetas · Nexa POS",
 };
 
 export default function LabelsPage() {

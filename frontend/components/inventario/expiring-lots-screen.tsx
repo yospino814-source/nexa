@@ -1,41 +1,25 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  AlertTriangle,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  Loader2,
-  PackageX,
-  RefreshCw,
-  Search,
-  Trash2,
-} from "lucide-react";
 
-import { StatCard } from "@/components/nexa/stat-card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { NxDialog, NxPage, NxPanel, NxTable } from "@/components/nexa/nx";
 import { api, friendlyError, type ExpiringLot } from "@/lib/api";
 import { useApi } from "@/lib/api/use-api";
-import { useCurrentBranch } from "@/lib/stores/session";
-import { cn } from "@/lib/utils";
+import { useCurrentBranch, useSession } from "@/lib/stores/session";
 
 type ExpiryTab = "vencidos" | "7d" | "15d" | "30d";
 
+const isLotExpired = (lot: ExpiringLot) => lot.is_expired || lot.days_until_expiry < 0;
+
+/** Lotes y vencimientos (vista `lots` del diseño), con baja por vencimiento. */
 export function ExpiringLotsScreen() {
   const currentBranch = useCurrentBranch();
   const branchId = currentBranch?.id;
+  const canAdjust = useSession((s) => s.can("inventory:adjust"));
 
   const [activeTab, setActiveTab] = useState<ExpiryTab>("vencidos");
   const [searchTerm, setSearchTerm] = useState("");
-  const [selectedLotForDiscard, setSelectedLotForDiscard] =
-    useState<ExpiringLot | null>(null);
+  const [selectedLotForDiscard, setSelectedLotForDiscard] = useState<ExpiringLot | null>(null);
   const [isDiscarding, setIsDiscarding] = useState(false);
   const [discardSuccess, setDiscardSuccess] = useState<string | null>(null);
   const [discardError, setDiscardError] = useState<string | null>(null);
@@ -55,12 +39,10 @@ export function ExpiringLotsScreen() {
     let in15 = 0;
     let in30 = 0;
     let totalRiskQty = 0;
-    const safeLots = lots ?? [];
 
-    for (const lot of safeLots) {
-      const qtyNum = Number(lot.qty);
-      totalRiskQty += qtyNum;
-      if (lot.is_expired || lot.days_until_expiry < 0) {
+    for (const lot of lots ?? []) {
+      totalRiskQty += Number(lot.qty);
+      if (isLotExpired(lot)) {
         expired += 1;
       } else if (lot.days_until_expiry <= 7) {
         in7 += 1;
@@ -81,28 +63,26 @@ export function ExpiringLotsScreen() {
   }, [lots]);
 
   const filteredLots = useMemo(() => {
-    const safeLots = lots ?? [];
-    return safeLots.filter((lot) => {
+    return (lots ?? []).filter((lot) => {
       // Filtro de pestaña
       if (activeTab === "vencidos") {
-        if (!lot.is_expired && lot.days_until_expiry >= 0) return false;
+        if (!isLotExpired(lot)) return false;
       } else if (activeTab === "7d") {
-        if (lot.is_expired || lot.days_until_expiry < 0 || lot.days_until_expiry > 7)
-          return false;
+        if (isLotExpired(lot) || lot.days_until_expiry > 7) return false;
       } else if (activeTab === "15d") {
-        if (lot.is_expired || lot.days_until_expiry < 0 || lot.days_until_expiry > 15)
-          return false;
+        if (isLotExpired(lot) || lot.days_until_expiry > 15) return false;
       }
       // Pestaña "30d" muestra todos
 
       // Filtro de búsqueda
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
-        const pMatch = lot.product_name.toLowerCase().includes(q);
-        const skuMatch = lot.sku?.toLowerCase().includes(q) ?? false;
-        const codeMatch = lot.code.toLowerCase().includes(q);
-        const locMatch = lot.location_name.toLowerCase().includes(q);
-        return pMatch || skuMatch || codeMatch || locMatch;
+        return (
+          lot.product_name.toLowerCase().includes(q) ||
+          (lot.sku?.toLowerCase().includes(q) ?? false) ||
+          lot.code.toLowerCase().includes(q) ||
+          lot.location_name.toLowerCase().includes(q)
+        );
       }
 
       return true;
@@ -134,334 +114,203 @@ export function ExpiringLotsScreen() {
     }
   }
 
+  const tabs: { id: ExpiryTab; label: string; count: number }[] = [
+    { id: "vencidos", label: "Vencidos", count: counts.expired },
+    { id: "7d", label: "7 días", count: counts.in7 },
+    { id: "15d", label: "15 días", count: counts.in15 },
+    { id: "30d", label: "30 días", count: counts.in30 },
+  ];
+
+  const cols = canAdjust ? 7 : 6;
+
   return (
-    <div className="space-y-6">
-      {/* Encabezado */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Control de Vencimientos
-          </h1>
-          <p className="text-sm text-slate-500">
-            Monitoreo y despacho FEFO de lotes con fecha de caducidad.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => reload()}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-50"
-          >
-            <RefreshCw
-              className={cn("h-4 w-4 text-slate-500", loading && "animate-spin")}
-            />
-            Actualizar
-          </button>
-        </div>
-      </div>
-
-      {/* Alertas globales */}
+    <NxPage
+      title="Lotes y vencimientos"
+      subtitle="Lotes con fecha de vencimiento: vendé primero lo que vence antes."
+      actions={
+        <button type="button" onClick={() => reload()} disabled={loading}>
+          {loading ? "Actualizando…" : "Actualizar"}
+        </button>
+      }
+    >
       {discardSuccess && (
-        <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-          <CheckCircle2 className="h-5 w-5 flex-shrink-0 text-emerald-600" />
-          <span>{discardSuccess}</span>
-        </div>
+        <p className="mxnotice ok" role="status">
+          {discardSuccess}
+        </p>
       )}
-      {discardError && (
-        <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-          <AlertTriangle className="h-5 w-5 flex-shrink-0 text-rose-600" />
-          <span>{discardError}</span>
-        </div>
+      {discardError && !selectedLotForDiscard && (
+        <p className="mxnotice bad" role="alert">
+          {discardError}
+        </p>
       )}
 
-      {/* Tarjetas de Métricas */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          title="Lotes vencidos"
-          value={counts.expired.toString()}
-          caption="Exige retiro o baja inmediata"
-          icon={PackageX}
-        />
-        <StatCard
-          title="Vence en ≤ 7 días"
-          value={counts.in7.toString()}
-          caption="Prioridad FEFO de venta"
-          icon={AlertTriangle}
-        />
-        <StatCard
-          title="Vence en ≤ 30 días"
-          value={counts.in30.toString()}
-          caption="Monitoreo de rotación"
-          icon={Clock}
-        />
-        <StatCard
-          title="Unidades en riesgo"
-          value={counts.totalRiskQty.toLocaleString("es-CO")}
-          caption="Suma total de existencias"
-          icon={Calendar}
-        />
+      <div className="nxkpis">
+        <div className={`nxkpi${counts.expired > 0 ? " warn" : ""}`}>
+          <span>Lotes vencidos</span>
+          <b>{counts.expired}</b>
+          <small>Exige retiro o baja inmediata</small>
+        </div>
+        <div className="nxkpi">
+          <span>Vencen en 7 días o menos</span>
+          <b>{counts.in7}</b>
+          <small>Vendelos primero</small>
+        </div>
+        <div className="nxkpi">
+          <span>Vencen en 30 días o menos</span>
+          <b>{counts.in30}</b>
+          <small>Vigilá su rotación</small>
+        </div>
+        <div className="nxkpi">
+          <span>Unidades en riesgo</span>
+          <b>{counts.totalRiskQty.toLocaleString("es-CO")}</b>
+          <small>Suma de existencias de estos lotes</small>
+        </div>
       </div>
 
-      {/* Pestañas y Buscador */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1">
-          <button
-            onClick={() => setActiveTab("vencidos")}
-            className={cn(
-              "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-              activeTab === "vencidos"
-                ? "bg-white text-rose-700 shadow-sm"
-                : "text-slate-600 hover:text-slate-900",
-            )}
-          >
-            <span>Vencidos</span>
-            {counts.expired > 0 && (
-              <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-xs font-semibold text-rose-700">
-                {counts.expired}
-              </span>
-            )}
-          </button>
-          <button
-            onClick={() => setActiveTab("7d")}
-            className={cn(
-              "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-              activeTab === "7d"
-                ? "bg-white text-amber-700 shadow-sm"
-                : "text-slate-600 hover:text-slate-900",
-            )}
-          >
-            <span>7 días</span>
-            {counts.in7 > 0 && (
-              <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-700">
-                {counts.in7}
-              </span>
-            )}
-          </button>
-          <button
-            onClick={() => setActiveTab("15d")}
-            className={cn(
-              "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-              activeTab === "15d"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600 hover:text-slate-900",
-            )}
-          >
-            <span>15 días</span>
-            {counts.in15 > 0 && (
-              <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-xs font-semibold text-slate-700">
-                {counts.in15}
-              </span>
-            )}
-          </button>
-          <button
-            onClick={() => setActiveTab("30d")}
-            className={cn(
-              "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-              activeTab === "30d"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600 hover:text-slate-900",
-            )}
-          >
-            <span>30 días</span>
-            <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-xs font-semibold text-slate-700">
-              {counts.in30}
-            </span>
-          </button>
+      <NxPanel title="Lotes y vencimientos">
+        <div className="mxchips" role="tablist">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === t.id}
+              className={activeTab === t.id ? "on" : undefined}
+              onClick={() => setActiveTab(t.id)}
+            >
+              {t.label}
+              {(t.count > 0 || t.id === "30d") && ` (${t.count})`}
+            </button>
+          ))}
         </div>
-
-        {/* Buscador */}
-        <div className="relative w-full sm:w-72">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <div className="mxsearch">
           <input
-            type="text"
-            placeholder="Buscar producto, lote o bodega..."
+            type="search"
+            aria-label="Buscar lotes"
+            placeholder="Buscar producto, lote o bodega…"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </div>
-      </div>
 
-      {/* Tabla de Lotes */}
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        {loading ? (
-          <div className="flex h-64 items-center justify-center">
-            <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
-          </div>
-        ) : error ? (
-          <div className="p-8 text-center text-sm text-rose-600">
-            Ocurrió un error al cargar los lotes: {friendlyError(error)}
-          </div>
-        ) : filteredLots.length === 0 ? (
-          <div className="p-12 text-center">
-            <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500" />
-            <h3 className="mt-4 text-base font-semibold text-slate-900">
-              Sin lotes en este rango
-            </h3>
-            <p className="mt-1 text-sm text-slate-500">
-              No hay productos con existencias en riesgo para el filtro seleccionado.
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-slate-600">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                <tr>
-                  <th className="px-6 py-3">Producto</th>
-                  <th className="px-6 py-3">Lote</th>
-                  <th className="px-6 py-3">Bodega</th>
-                  <th className="px-6 py-3 text-right">Cantidad</th>
-                  <th className="px-6 py-3">Vence</th>
-                  <th className="px-6 py-3">Estado</th>
-                  <th className="px-6 py-3 text-right">Acción</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {filteredLots.map((lot) => {
-                  const isExpired = lot.is_expired || lot.days_until_expiry < 0;
-                  const isCritical =
-                    !isExpired && lot.days_until_expiry <= 7;
-
-                  return (
-                    <tr key={lot.id} className="hover:bg-slate-50/70">
-                      <td className="px-6 py-4">
-                        <div className="font-medium text-slate-900">
-                          {lot.product_name}
-                        </div>
-                        {lot.sku && (
-                          <div className="text-xs text-slate-400">
-                            SKU: {lot.sku}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 font-mono text-xs font-semibold text-slate-800">
-                        {lot.code}
-                      </td>
-                      <td className="px-6 py-4 text-slate-600">
-                        {lot.location_name}
-                      </td>
-                      <td className="px-6 py-4 text-right font-medium text-slate-900">
-                        {Number(lot.qty).toLocaleString("es-CO")}
-                      </td>
-                      <td className="px-6 py-4 text-slate-700">
-                        {lot.expires_at}
-                      </td>
-                      <td className="px-6 py-4">
-                        {isExpired ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-medium text-rose-700">
-                            Vencido ({Math.abs(lot.days_until_expiry)} d)
-                          </span>
-                        ) : isCritical ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-700">
-                            En {lot.days_until_expiry} días
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                            En {lot.days_until_expiry} días
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        <button
-                          onClick={() => setSelectedLotForDiscard(lot)}
-                          className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 shadow-sm hover:bg-rose-50"
-                        >
-                          <Trash2 className="h-3.5 w-3.5 text-rose-600" />
-                          Dar de baja
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* Diálogo de Confirmación: Dar de baja */}
-      <Dialog
-        open={!!selectedLotForDiscard}
-        onOpenChange={(open) => !open && setSelectedLotForDiscard(null)}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-rose-600">
-              <AlertTriangle className="h-5 w-5" />
-              Dar de baja lote vencido
-            </DialogTitle>
-            <DialogDescription>
-              Esta acción registrará un ajuste de inventario por motivo de{" "}
-              <strong>VENCIMIENTO</strong> descontando la totalidad del lote.
-            </DialogDescription>
-          </DialogHeader>
-
-          {selectedLotForDiscard && (
-            <div className="space-y-4 py-2">
-              <div className="rounded-lg bg-slate-50 p-3 text-sm space-y-1 border border-slate-200">
-                <div className="text-slate-500">
-                  Producto:{" "}
-                  <span className="font-medium text-slate-900">
-                    {selectedLotForDiscard.product_name}
-                  </span>
-                </div>
-                <div className="text-slate-500">
-                  Código de lote:{" "}
-                  <span className="font-mono font-medium text-slate-900">
-                    {selectedLotForDiscard.code}
-                  </span>
-                </div>
-                <div className="text-slate-500">
-                  Bodega:{" "}
-                  <span className="font-medium text-slate-900">
-                    {selectedLotForDiscard.location_name}
-                  </span>
-                </div>
-                <div className="text-slate-500">
-                  Cantidad a dar de baja:{" "}
-                  <span className="font-semibold text-rose-600">
-                    {selectedLotForDiscard.qty} unidades
-                  </span>
-                </div>
-                <div className="text-slate-500">
-                  Fecha de vencimiento:{" "}
-                  <span className="font-medium text-slate-900">
-                    {selectedLotForDiscard.expires_at}
-                  </span>
-                </div>
-              </div>
-
-              {discardError && (
-                <div className="rounded-md bg-rose-50 p-3 text-xs text-rose-700">
-                  {discardError}
-                </div>
-              )}
-
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedLotForDiscard(null)}
-                  disabled={isDiscarding}
-                  className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Cancelar
+        <NxTable
+          cols={cols}
+          head={
+            <>
+              <th>Producto</th>
+              <th>Lote</th>
+              <th className="num">Cantidad</th>
+              <th>Vence</th>
+              <th>Bodega</th>
+              <th>Estado</th>
+              {canAdjust && <th aria-label="Acciones" />}
+            </>
+          }
+          isEmpty={loading || !!error || filteredLots.length === 0}
+          empty={
+            loading ? (
+              "Cargando lotes…"
+            ) : error ? (
+              <span className="mxerror">
+                No se pudieron cargar los lotes: {friendlyError(error)}{" "}
+                <button type="button" onClick={() => reload()}>
+                  Reintentar
                 </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmDiscard}
-                  disabled={isDiscarding}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-50"
-                >
-                  {isDiscarding && (
-                    <Loader2 className="h-4 w-4 animate-spin text-white" />
+              </span>
+            ) : (
+              "No hay lotes con existencias en riesgo para este filtro."
+            )
+          }
+        >
+          {filteredLots.map((lot) => {
+            const expired = isLotExpired(lot);
+            const critical = !expired && lot.days_until_expiry <= 7;
+            return (
+              <tr key={lot.id}>
+                <td>
+                  <b>{lot.product_name}</b>
+                  {lot.sku && <div className="mxmuted">SKU: {lot.sku}</div>}
+                </td>
+                <td>
+                  <span className="mxcode">{lot.code}</span>
+                </td>
+                <td className="num">{Number(lot.qty).toLocaleString("es-CO")}</td>
+                <td>{lot.expires_at}</td>
+                <td>{lot.location_name}</td>
+                <td>
+                  {expired ? (
+                    <span className="mxbadge bad">Vencido ({Math.abs(lot.days_until_expiry)} d)</span>
+                  ) : critical ? (
+                    <span className="mxbadge warn">En {lot.days_until_expiry} días</span>
+                  ) : (
+                    <span className="mxbadge">En {lot.days_until_expiry} días</span>
                   )}
-                  Confirmar baja
-                </button>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-    </div>
+                </td>
+                {canAdjust && (
+                  <td>
+                    <div className="mxrowactions">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDiscardError(null);
+                          setSelectedLotForDiscard(lot);
+                        }}
+                      >
+                        Dar de baja
+                      </button>
+                    </div>
+                  </td>
+                )}
+              </tr>
+            );
+          })}
+        </NxTable>
+      </NxPanel>
+
+      {/* Confirmación: dar de baja */}
+      <NxDialog
+        open={!!selectedLotForDiscard}
+        title="Dar de baja lote vencido"
+        onClose={() => setSelectedLotForDiscard(null)}
+        busy={isDiscarding}
+        footer={
+          <>
+            <button type="button" onClick={() => setSelectedLotForDiscard(null)} disabled={isDiscarding}>
+              Cancelar
+            </button>
+            <button type="button" className="danger" onClick={handleConfirmDiscard} disabled={isDiscarding}>
+              {isDiscarding ? "Dando de baja…" : "Confirmar baja"}
+            </button>
+          </>
+        }
+      >
+        {selectedLotForDiscard && (
+          <>
+            <p>
+              Se registrará un ajuste de inventario por <b>vencimiento</b> que descuenta todo el lote.
+            </p>
+            <dl className="mxfacts">
+              <dt>Producto</dt>
+              <dd>{selectedLotForDiscard.product_name}</dd>
+              <dt>Lote</dt>
+              <dd>
+                <span className="mxcode">{selectedLotForDiscard.code}</span>
+              </dd>
+              <dt>Bodega</dt>
+              <dd>{selectedLotForDiscard.location_name}</dd>
+              <dt>Cantidad a dar de baja</dt>
+              <dd className="bad">{selectedLotForDiscard.qty} unidades</dd>
+              <dt>Vence</dt>
+              <dd>{selectedLotForDiscard.expires_at}</dd>
+            </dl>
+            {discardError && (
+              <p className="mxerror" role="alert">
+                {discardError}
+              </p>
+            )}
+          </>
+        )}
+      </NxDialog>
+    </NxPage>
   );
 }

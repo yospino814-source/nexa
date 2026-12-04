@@ -2,22 +2,21 @@
 
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Loader2, Minus, Plus, ScanBarcode, SkipForward } from "lucide-react";
 
 import { Nexi } from "@/components/nexa/nexi";
+import { NxIcon, NxPage, NxPanel, NxTable } from "@/components/nexa/nx";
 import { ProductArt } from "@/components/pos/product-art";
 import { api, friendlyError, type StockLevel } from "@/lib/api";
 import { useApi } from "@/lib/api/use-api";
 import { formatCOP } from "@/lib/format";
 import { useCurrentBranch } from "@/lib/stores/session";
-import { cn } from "@/lib/utils";
 
 type Step = "pick" | "count" | "summary" | "done";
 
 /**
- * Conteo de inventario con el celular (lienzo 24): se elige una categoría,
- * se cuenta producto por producto "a ciegas" (sin ver cuántas dice el
- * sistema) y al final se revisan las diferencias antes de ajustar.
+ * Conteo de inventario con el celular (vista `inv6` del diseño): se elige una
+ * categoría, se cuenta producto por producto "a ciegas" (sin ver cuántas dice
+ * el sistema) y al final se revisan las diferencias antes de ajustar.
  */
 export function CountScreen() {
   const branch = useCurrentBranch();
@@ -125,96 +124,99 @@ export function CountScreen() {
     }
   }
 
+  const addQty = (n: number) => setQty(String(Math.max(0, Number(qty || 0) + n)));
+
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-[560px] flex-col bg-[#F3F4F8]">
-      <header className="relative overflow-hidden bg-carbon px-[18px] pt-[18px] pb-16 text-white">
-        <span aria-hidden className="absolute -top-[120px] -right-[90px] size-[260px] rounded-full bg-[radial-gradient(circle,rgba(108,62,245,.55),transparent_70%)]" />
-        <span aria-hidden className="absolute -bottom-[120px] -left-20 size-[200px] rounded-full bg-[radial-gradient(circle,rgba(30,200,240,.35),transparent_70%)]" />
-        <div className="relative flex items-center gap-3">
-          <Link href="/inventario" aria-label="Salir del conteo" className="grid size-10 place-items-center rounded-[10px] bg-white/8">
-            <ArrowLeft className="size-5" />
+    <div className="cntscreen">
+      <NxPage
+        title={step === "pick" ? "Conteo físico" : (category ?? "Todo el inventario")}
+        subtitle={
+          step === "pick"
+            ? "Contá por nevera o estante, sin mirar lo que dice el sistema."
+            : `Conteo físico · ${doneIds.length} de ${list.length} contados`
+        }
+        actions={
+          <Link href="/inventario" className="nxbtn">
+            Salir del conteo
           </Link>
-          <div className="min-w-0 flex-1">
-            <p className="text-xs text-slate-400">Conteo físico · {branch.name}</p>
-            <p className="truncate text-[17px] font-bold tracking-[-0.02em]">
-              {step === "pick" ? "¿Qué vas a contar?" : (category ?? "Todo el inventario")}
-            </p>
-          </div>
-          {step !== "pick" && (
-            <span className="inline-flex h-7 items-center rounded-full bg-white/10 px-2.5 text-xs font-semibold tabular-nums">
-              {doneIds.length} de {list.length}
-            </span>
-          )}
-        </div>
-        {step !== "pick" && (
-          <div className="relative mt-4 h-1.5 overflow-hidden rounded-full bg-white/12">
-            <div
-              className="h-full rounded-full bg-linear-to-r from-grad-pink to-grad-violet transition-[width] duration-300"
-              style={{ width: `${progress}%` }}
-            />
+        }
+      >
+        {step !== "pick" && step !== "done" && (
+          <div
+            className="cntprogress"
+            role="progressbar"
+            aria-label="Avance del conteo"
+            aria-valuemin={0}
+            aria-valuemax={list.length}
+            aria-valuenow={doneIds.length}
+          >
+            <span style={{ width: `${progress}%` }} />
           </div>
         )}
-      </header>
 
-      <div className="relative -mt-12 flex flex-1 flex-col gap-3.5 px-4 pb-32">
         {loading && !stock ? (
-          <div className="grid h-48 place-items-center rounded-[20px] bg-white shadow-card">
-            <Loader2 className="size-6 animate-spin text-slate-400" aria-label="Cargando" />
-          </div>
+          <NxPanel>
+            <p className="mxempty">Cargando productos…</p>
+          </NxPanel>
         ) : error ? (
-          <p className="rounded-[20px] bg-white p-5 text-sm text-rose-700 shadow-card">{friendlyError(error)}</p>
+          <NxPanel>
+            <p className="mxerror">{friendlyError(error)}</p>
+          </NxPanel>
         ) : step === "pick" ? (
           <>
-            <section className="flex flex-col gap-2 rounded-[20px] bg-white p-4 shadow-card">
-              <p className="px-1 text-sm text-slate-500">Elegí una parte. Es mejor contar por nevera o estante que todo de una.</p>
-              {categories.map(([cat, n]) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => start(cat)}
-                  className="flex h-14 items-center justify-between rounded-xl border border-slate-200 px-4 text-left text-[15px] font-semibold hover:border-indigo-200 hover:bg-indigo-50/40 active:scale-[0.98]"
-                >
-                  {cat}
-                  <span className="text-[13px] font-medium text-slate-500 tabular-nums">{n} {n === 1 ? "producto" : "productos"}</span>
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => start(null)}
-                className="mt-1 h-12 rounded-xl text-sm font-semibold text-indigo-600 hover:bg-indigo-50"
+            <NxPanel title="¿Qué vas a contar?">
+              <p className="cnthint">Elegí una parte. Es mejor contar por nevera o estante que todo de una.</p>
+              <NxTable
+                head={[<th key="c">Categoría</th>, <th key="n" className="num">Productos</th>, <th key="a" className="num" aria-label="Acción" />]}
+                isEmpty={categories.length === 0}
+                empty="Todavía no hay productos para contar."
               >
-                Contar todo el inventario ({countable.length})
-              </button>
-            </section>
+                {categories.map(([cat, n]) => (
+                  <tr key={cat}>
+                    <td>
+                      <b>{cat}</b>
+                    </td>
+                    <td className="num">
+                      {n} {n === 1 ? "producto" : "productos"}
+                    </td>
+                    <td className="num">
+                      <button type="button" onClick={() => start(cat)}>
+                        Contar
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </NxTable>
+              {countable.length > 0 && (
+                <div className="cntactions">
+                  <button type="button" className="primary" onClick={() => start(null)}>
+                    Contar todo el inventario ({countable.length})
+                  </button>
+                </div>
+              )}
+            </NxPanel>
             <NexiNote expr="happy">
               Contá sin mirar el sistema: no te mostramos cuántas debería haber, así el número es el real.
             </NexiNote>
           </>
         ) : step === "count" && current ? (
           <>
-            <section className="flex flex-col items-center gap-4 rounded-[20px] bg-white p-[18px] text-center shadow-card">
-              <div className="w-[120px]">
+            <NxPanel className="cntcard">
+              <div className="cntart">
                 <ProductArt name={current.name} category={current.category} height={120} />
               </div>
-              <div>
-                <h1 className="text-xl font-semibold tracking-[-0.022em]">{current.name}</h1>
-                <p className="mt-1 text-[13px] text-slate-500 tabular-nums">
-                  {[current.barcode && `Código ${current.barcode}`, current.unit && `se cuenta en ${current.unit.toLowerCase()}`]
-                    .filter(Boolean)
-                    .join(" · ") || "Contá las unidades"}
-                </p>
-              </div>
-              <div className="flex items-center gap-3.5">
-                <button
-                  type="button"
-                  aria-label="Quitar una"
-                  onClick={() => setQty(String(Math.max(0, Number(qty || 0) - 1)))}
-                  className="grid size-14 place-items-center rounded-2xl border border-slate-300 bg-white shadow-xs active:scale-90"
-                >
-                  <Minus className="size-6" strokeWidth={2.2} />
+              <h2>{current.name}</h2>
+              <p className="cnthint">
+                {[current.barcode && `Código ${current.barcode}`, current.unit && `se cuenta en ${current.unit.toLowerCase()}`]
+                  .filter(Boolean)
+                  .join(" · ") || "Contá las unidades"}
+              </p>
+              <div className="cntstepper">
+                <button type="button" aria-label="Quitar una" onClick={() => addQty(-1)}>
+                  <NxIcon name="minus" size={24} />
                 </button>
                 <label>
-                  <span className="sr-only">Cantidad contada</span>
+                  <span className="cntsr">Cantidad contada</span>
                   <input
                     ref={qtyRef}
                     autoFocus
@@ -223,93 +225,70 @@ export function CountScreen() {
                     onChange={(e) => setQty(e.target.value.replace(/\D/g, "").slice(0, 6))}
                     onKeyDown={(e) => e.key === "Enter" && saveAndNext()}
                     placeholder="0"
-                    className="h-[72px] w-[120px] rounded-[18px] border-2 border-indigo-600 text-center text-[44px] font-bold tracking-[-0.03em] tabular-nums shadow-[0_0_0_4px_rgb(61_79_224/0.14)] outline-none placeholder:text-slate-300"
                   />
                 </label>
-                <button
-                  type="button"
-                  aria-label="Sumar una"
-                  onClick={() => setQty(String(Number(qty || 0) + 1))}
-                  className="grid size-14 place-items-center rounded-2xl border border-slate-300 bg-white shadow-xs active:scale-90"
-                >
-                  <Plus className="size-6" strokeWidth={2.2} />
+                <button type="button" aria-label="Sumar una" onClick={() => addQty(1)}>
+                  <NxIcon name="plus" size={24} />
                 </button>
               </div>
-              <div className="grid w-full grid-cols-3 gap-2">
-                {[
-                  ["+6", () => setQty(String(Number(qty || 0) + 6))],
-                  ["+24", () => setQty(String(Number(qty || 0) + 24))],
-                  ["No hay", () => setQty("0")],
-                ].map(([label, fn]) => (
-                  <button
-                    key={label as string}
-                    type="button"
-                    onClick={fn as () => void}
-                    className="h-12 rounded-xl border border-slate-300 bg-white text-[15px] font-semibold shadow-xs active:scale-[0.97]"
-                  >
-                    {label as string}
-                  </button>
-                ))}
+              <div className="cntquick">
+                <button type="button" onClick={() => addQty(6)}>
+                  +6
+                </button>
+                <button type="button" onClick={() => addQty(24)}>
+                  +24
+                </button>
+                <button type="button" onClick={() => setQty("0")}>
+                  No hay
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => goTo(index + 1 < list.length ? index + 1 : 0)}
-                className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-500"
-              >
-                <SkipForward className="size-4" aria-hidden /> Saltar por ahora
+              <button type="button" className="cntlink" onClick={() => goTo(index + 1 < list.length ? index + 1 : 0)}>
+                Saltar por ahora
               </button>
-            </section>
+            </NxPanel>
 
             {doneIds.length > 0 && (
-              <section className="overflow-hidden rounded-[20px] bg-white shadow-card">
-                <div className="flex justify-between px-4 pt-3.5 pb-1.5">
-                  <h2 className="text-[15px] font-semibold">Ya contados</h2>
-                  <span className="text-[13px] text-slate-500 tabular-nums">{doneIds.length}</span>
-                </div>
-                {doneIds
-                  .slice(-6)
-                  .reverse()
-                  .map((s) => (
-                    <button
-                      key={s.product_id}
-                      type="button"
-                      onClick={() => goTo(list.indexOf(s))}
-                      className="flex w-full items-center gap-3 border-t border-slate-100 px-4 py-3 text-left"
-                    >
-                      <span className="grid size-[22px] shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-600">
-                        <Check className="size-3.5" strokeWidth={3} />
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-sm">{s.name}</span>
-                      <span className="font-semibold tabular-nums">{counted[s.product_id]}</span>
-                    </button>
-                  ))}
-              </section>
+              <NxPanel title={`Ya contados (${doneIds.length})`}>
+                <NxTable head={[<th key="p">Producto</th>, <th key="c" className="num">Contado</th>, <th key="a" className="num" aria-label="Acción" />]}>
+                  {doneIds
+                    .slice(-6)
+                    .reverse()
+                    .map((s) => (
+                      <tr key={s.product_id}>
+                        <td>{s.name}</td>
+                        <td className="num">
+                          <b>{counted[s.product_id]}</b>
+                        </td>
+                        <td className="num">
+                          <button type="button" onClick={() => goTo(list.indexOf(s))}>
+                            Corregir
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                </NxTable>
+              </NxPanel>
             )}
 
-            <div className="fixed inset-x-0 bottom-0 z-10 mx-auto flex max-w-[560px] flex-col gap-2 border-t border-slate-200 bg-[rgba(243,244,248,.94)] px-4 pt-3 pb-5 backdrop-blur-md">
-              <form onSubmit={findByCode} className="flex gap-2">
-                <label className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 focus-within:border-indigo-600 focus-within:ring-4 focus-within:ring-indigo-600/18">
-                  <ScanBarcode className="size-5 shrink-0 text-slate-500" aria-hidden />
-                  <span className="sr-only">Buscar o escanear otro producto</span>
-                  <input
-                    value={scan}
-                    onChange={(e) => setScan(e.target.value)}
-                    placeholder="Escanear u otro producto"
-                    className="min-w-0 flex-1 bg-transparent text-sm outline-none"
-                  />
-                </label>
-                <button
-                  type="button"
-                  onClick={saveAndNext}
-                  disabled={qty.trim() === ""}
-                  className="h-12 rounded-xl bg-indigo-600 px-5 text-[15px] font-semibold text-white disabled:opacity-45"
-                >
+            <div className="cntbar">
+              <form onSubmit={findByCode} className="mxsearch">
+                <input
+                  value={scan}
+                  onChange={(e) => setScan(e.target.value)}
+                  placeholder="Escanear u otro producto"
+                  aria-label="Buscar o escanear otro producto"
+                />
+                <button type="button" className="primary" onClick={saveAndNext} disabled={qty.trim() === ""}>
                   Guardar y siguiente
                 </button>
               </form>
-              {scanMsg && <p className="text-xs text-amber-700">{scanMsg}</p>}
+              {scanMsg && (
+                <p className="mxerror" role="status">
+                  {scanMsg}
+                </p>
+              )}
               {doneIds.length > 0 && (
-                <button type="button" onClick={() => setStep("summary")} className="text-[13px] font-semibold text-indigo-600">
+                <button type="button" className="cntlink" onClick={() => setStep("summary")}>
                   Terminar y ver diferencias
                 </button>
               )}
@@ -317,117 +296,117 @@ export function CountScreen() {
           </>
         ) : step === "summary" ? (
           <>
-            <section className="flex flex-col gap-1.5 rounded-[20px] bg-white p-[18px] shadow-card">
-              <span className="text-[13px] text-slate-500">Diferencia en plata (a costo)</span>
-              <span
-                className={cn(
-                  "text-[32px] font-bold tracking-[-0.03em] tabular-nums",
-                  moneyDiff < 0 ? "text-rose-700" : moneyDiff > 0 ? "text-emerald-700" : "text-slate-900",
-                )}
+            <div className="nxkpis">
+              <div className={moneyDiff < 0 ? "nxkpi warn" : "nxkpi"}>
+                <span>Diferencia en plata (a costo)</span>
+                <b className={moneyDiff < 0 ? "cntneg" : moneyDiff > 0 ? "cntpos" : undefined}>
+                  {moneyDiff < 0 ? "−" : moneyDiff > 0 ? "+" : ""}
+                  {formatCOP(Math.abs(moneyDiff))}
+                </b>
+                <small>
+                  {diffs.length} contados · {diffs.length - withDiff.length} cuadran · {withDiff.length} con diferencia
+                </small>
+              </div>
+            </div>
+            <NxPanel title="Diferencias">
+              <NxTable
+                cols={6}
+                head={
+                  <>
+                    <th>Producto</th>
+                    <th className="num">Sistema</th>
+                    <th className="num">Contado</th>
+                    <th className="num">Diferencia</th>
+                    <th className="num">Valor</th>
+                    <th className="num" aria-label="Acción" />
+                  </>
+                }
+                isEmpty={withDiff.length === 0}
+                empty="Todo cuadra. No hay nada que ajustar."
               >
-                {moneyDiff < 0 ? "−" : moneyDiff > 0 ? "+" : ""}
-                {formatCOP(Math.abs(moneyDiff))}
-              </span>
-              <span className="text-[13px] text-slate-500 tabular-nums">
-                {diffs.length} contados · {diffs.length - withDiff.length} cuadran · {withDiff.length} con diferencia
-              </span>
-            </section>
-            {withDiff.length > 0 && (
-              <section className="overflow-hidden rounded-[20px] bg-white shadow-card">
-                <h2 className="px-4 pt-3.5 pb-1.5 text-[15px] font-semibold">Diferencias</h2>
                 {withDiff.map((d) => (
-                  <button
-                    key={d.s.product_id}
-                    type="button"
-                    onClick={() => {
-                      setStep("count");
-                      goTo(list.indexOf(d.s));
-                    }}
-                    className="flex w-full items-center gap-3 border-t border-slate-100 px-4 py-3 text-left"
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold">{d.s.name}</span>
-                      <span className="text-xs text-slate-500 tabular-nums">
-                        Sistema {d.system} · contado {d.c}
-                      </span>
-                    </span>
-                    <span className="flex flex-col items-end">
-                      <span
-                        className={cn(
-                          "inline-flex h-6 items-center rounded-full px-2.5 text-xs font-semibold tabular-nums",
-                          d.delta < 0 ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700",
-                        )}
-                      >
+                  <tr key={d.s.product_id}>
+                    <td>
+                      <b>{d.s.name}</b>
+                    </td>
+                    <td className="num">{d.system}</td>
+                    <td className="num">{d.c}</td>
+                    <td className="num">
+                      <span className={d.delta < 0 ? "mxbadge bad" : "mxbadge ok"}>
                         {d.delta > 0 ? "+" : ""}
                         {d.delta} und
                       </span>
-                      <span className="mt-1 text-xs text-slate-500 tabular-nums">
-                        {d.value < 0 ? "−" : "+"}
-                        {formatCOP(Math.abs(d.value))}
-                      </span>
-                    </span>
-                  </button>
+                    </td>
+                    <td className="num">
+                      {d.value < 0 ? "−" : "+"}
+                      {formatCOP(Math.abs(d.value))}
+                    </td>
+                    <td className="num">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStep("count");
+                          goTo(list.indexOf(d.s));
+                        }}
+                      >
+                        Volver a contar
+                      </button>
+                    </td>
+                  </tr>
                 ))}
-              </section>
-            )}
+              </NxTable>
+            </NxPanel>
             <NexiNote expr={withDiff.length ? "think" : "happy"}>
               {withDiff.length
                 ? "Antes de ajustar, volvé a contar los que más faltan: casi siempre aparecen en la bodega de atrás o en otra nevera."
                 : "Todo cuadra. No hay nada que ajustar."}
             </NexiNote>
-            {sendError && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{sendError}</p>}
-            <div className="fixed inset-x-0 bottom-0 z-10 mx-auto flex max-w-[560px] flex-col gap-2 border-t border-slate-200 bg-[rgba(243,244,248,.94)] px-4 pt-3 pb-5 backdrop-blur-md">
-              <button
-                type="button"
-                onClick={withDiff.length ? send : () => setStep("done")}
-                disabled={sending}
-                className="flex h-12 items-center justify-center gap-2 rounded-xl bg-indigo-600 text-[15px] font-semibold text-white disabled:opacity-50"
-              >
-                {sending && <Loader2 className="size-4 animate-spin" />}
-                {withDiff.length ? `Ajustar ${withDiff.length} productos` : "Terminar"}
+            {sendError && <p className="mxnotice bad">{sendError}</p>}
+            <div className="cntbar">
+              <button type="button" className="primary" onClick={withDiff.length ? send : () => setStep("done")} disabled={sending}>
+                {sending ? "Ajustando…" : withDiff.length ? `Ajustar ${withDiff.length} productos` : "Terminar"}
               </button>
-              <button type="button" onClick={() => setStep("count")} className="h-10 text-[13px] font-semibold text-slate-600">
+              <button type="button" onClick={() => setStep("count")} disabled={sending}>
                 Seguir contando
               </button>
             </div>
           </>
         ) : (
-          <section className="flex flex-col items-center gap-3 rounded-[20px] bg-white p-6 text-center shadow-card">
+          <NxPanel className="cntcard">
             <Nexi expr="love" size={88} />
-            <h1 className="text-xl font-semibold">Conteo guardado</h1>
-            <p className="text-sm text-slate-500">
+            <h2>Conteo guardado</h2>
+            <p className="cnthint">
               {result && result.adjusted > 0
                 ? `Se ajustaron ${result.adjusted} productos. Quedó en el kardex con el motivo "Conteo físico".`
                 : "No hubo diferencias."}
             </p>
-            <div className="mt-2 flex w-full gap-2">
+            <div className="cntactions cntsplit">
               <button
                 type="button"
                 onClick={() => {
                   setStep("pick");
                   setResult(null);
                 }}
-                className="h-12 flex-1 rounded-xl border border-slate-300 text-[15px] font-semibold"
               >
                 Contar otra parte
               </button>
-              <Link href="/inventario" className="grid h-12 flex-1 place-items-center rounded-xl bg-indigo-600 text-[15px] font-semibold text-white">
+              <Link href="/inventario" className="nxbtn primary">
                 Ir a inventario
               </Link>
             </div>
-          </section>
+          </NxPanel>
         )}
-      </div>
+      </NxPage>
     </div>
   );
 }
 
 function NexiNote({ expr, children }: { expr: "happy" | "think"; children: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-linear-to-r from-[#F3EFFF] to-[#EEF0FF] px-3.5 py-3">
+    <div className="cntnexi">
       <Nexi expr={expr} size={40} label="" />
-      <p className="text-[13px] leading-[1.45] text-slate-700">
-        <strong className="text-grad-violet">Nexi · </strong>
+      <p>
+        <b>Nexi · </b>
         {children}
       </p>
     </div>
