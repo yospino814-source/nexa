@@ -278,7 +278,7 @@ export function PosScreen() {
     const { lines: current, delivery, customer, customerAlias } = useCart.getState();
     if (current.length === 0) return;
     if (usesTables && !customer && !customerAlias?.trim()) {
-      setNotice("Escribí para quién es (nombre o seña) antes de cobrar.");
+      setNotice("Escribí el nombre de quien pide antes de cobrar.");
       return;
     }
     if (delivery.mode === "DOMICILIO" && !delivery.address.trim()) {

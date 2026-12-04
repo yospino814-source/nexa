@@ -18,16 +18,6 @@ import { PrintTicket, ticketFromQuote, type TicketModel } from "./print-ticket";
 
 const plural = (n: number) => `${n} ${n === 1 ? "unidad" : "unidades"}`;
 
-/** Turnos del día por sede: el siguiente número para identificar pedidos. */
-function turnKey(branchId: string) {
-  const d = new Date();
-  return `nexa.turn.${branchId}.${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-}
-function nextTurn(branchId: string): number {
-  if (typeof window === "undefined") return 1;
-  return (Number(localStorage.getItem(turnKey(branchId))) || 0) + 1;
-}
-
 /** Ticket "Venta directa" del diseño: líneas, entrega, identificación y total. */
 export function CartPanel({
   onCharge,
@@ -53,8 +43,8 @@ export function CartPanel({
   /** Ajuste `print.ticket_width_mm` (F1.15). */
   ticketWidth?: number;
   /**
-   * Con mesas activas, la venta directa lleva una observación obligatoria
-   * para reconocer a la persona (viaja como nota de la venta).
+   * Con mesas activas (restaurante), la venta directa exige el nombre de quien
+   * pide (viaja como `customer_alias`). En tiendas no se pide nada.
    */
   requireNote?: boolean;
 }) {
@@ -97,13 +87,6 @@ export function CartPanel({
   const setDialogOpen = setControlledDialogOpen !== undefined ? setControlledDialogOpen : setInternalDialogOpen;
   const [couponInput, setCouponInput] = useState("");
   const [couponOpen, setCouponOpen] = useState(false);
-  const [turn, setTurn] = useState(1);
-
-  useEffect(() => {
-    // El contador vive en el navegador; se lee después de montar para no romper la hidratación.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setTurn(nextTurn(branch.id));
-  }, [branch.id]);
 
   const empty = lines.length === 0;
   const units = lines.reduce((s, l) => s + l.qty, 0);
@@ -161,12 +144,6 @@ export function CartPanel({
     setCouponOpen(false);
   }
 
-  function assignTurn() {
-    localStorage.setItem(turnKey(branch.id), String(turn));
-    setCustomerAlias(`Turno ${turn}`);
-    setTurn(turn + 1);
-  }
-
   return (
     <section className="pvticket" id="pvTicket" aria-label="Venta actual">
       <div className="pvth">
@@ -189,25 +166,15 @@ export function CartPanel({
           ) : (
             <label>
               <span>¿Para quién es?</span>
-              <div className="pvidrow">
-                <input
-                  type="text"
-                  maxLength={40}
-                  value={customerAlias ?? ""}
-                  onChange={(e) => setCustomerAlias(e.target.value || null)}
-                  placeholder="Ej.: camisa roja, Don Luis, la señora de la moto"
-                  aria-required="true"
-                  autoComplete="off"
-                />
-                <button
-                  type="button"
-                  className="pvchipbtn"
-                  onClick={assignTurn}
-                  title="Asignar el siguiente número de turno"
-                >
-                  Turno {turn}
-                </button>
-              </div>
+              <input
+                type="text"
+                maxLength={40}
+                value={customerAlias ?? ""}
+                onChange={(e) => setCustomerAlias(e.target.value || null)}
+                placeholder="Nombre de quien pide. Ej.: Luis, Mariana"
+                aria-required="true"
+                autoComplete="off"
+              />
             </label>
           )}
         </div>
@@ -376,30 +343,6 @@ export function CartPanel({
               </>
             )}
 
-            {!customer && !requireNote && (
-              <label className="pvfield">
-                <span>¿Cómo identificar este pedido?</span>
-                <div className="pvidrow">
-                  <input
-                    type="text"
-                    maxLength={40}
-                    value={customerAlias ?? ""}
-                    onChange={(e) => setCustomerAlias(e.target.value || null)}
-                    placeholder="Nombre, mesa de afuera o seña. Ej.: Juan, camisa roja"
-                    autoComplete="off"
-                  />
-                  <button
-                    type="button"
-                    className="pvchipbtn"
-                    onClick={assignTurn}
-                    title="Asignar el siguiente número de turno"
-                  >
-                    Turno {turn}
-                  </button>
-                </div>
-              </label>
-            )}
-
             <label className="pvfield">
               <span>Observación del pedido (opcional)</span>
               <textarea
@@ -520,7 +463,7 @@ export function CartPanel({
         </div>
         {missingAddress && <div className="pvtaxnote">Escribí la dirección de entrega para cobrar.</div>}
         {missingNote && !empty && (
-          <div className="pvtaxnote pvneed">Escribí para quién es (nombre o seña) o asigná un turno.</div>
+          <div className="pvtaxnote pvneed">Escribí el nombre de quien pide para cobrar.</div>
         )}
         <button
           type="button"
