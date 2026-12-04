@@ -46,6 +46,10 @@ type SessionState = {
   permissions: string[];
   invitations: MyInvitation[];
   features: Record<FeatureCode, boolean>;
+  /** Tipo de negocio de la sucursal actual (define el menú y la paleta). */
+  businessType: BusinessType;
+  /** Si la sucursal atiende en mesas (restaurante, bar). */
+  usesTables: boolean;
   can: (code: string) => boolean;
   feature: (code: FeatureCode) => boolean;
   loadFeatures: () => Promise<void>;
@@ -105,6 +109,8 @@ export const useSession = create<SessionState>((set, get) => ({
   permissions: [],
   invitations: [],
   features: { ...DEFAULT_FEATURES },
+  businessType: "OTRO",
+  usesTables: false,
 
   can(code) {
     const role = get().branches.find((b) => b.id === get().branchId)?.role;
@@ -128,9 +134,11 @@ export const useSession = create<SessionState>((set, get) => ({
           uses_warehouses: f?.uses_warehouses ?? DEFAULT_FEATURES.uses_warehouses,
           uses_alcohol: f?.uses_alcohol ?? DEFAULT_FEATURES.uses_alcohol,
         },
+        businessType: f?.business_type ?? "OTRO",
+        usesTables: Boolean(f?.uses_tables ?? settings?.uses_tables),
       });
     } catch {
-      set({ features: { ...DEFAULT_FEATURES } });
+      set({ features: { ...DEFAULT_FEATURES }, businessType: "OTRO", usesTables: false });
     }
   },
 
