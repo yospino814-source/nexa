@@ -145,9 +145,9 @@ Todos, salvo `health`, exigen `Authorization: Bearer <JWT de Supabase>`. Los err
 | PUT | `/v1/branches/{id}` | Actualizar nombre de sucursal (`settings:write`) |
 | GET | `/v1/catalog?branch_id=` | Catálogo con precio, impuesto y disponible |
 | GET | `/v1/products/{id}/recipe` | Insumos de un producto compuesto |
-| POST | `/v1/sales` | Venta de mostrador idempotente (ver abajo) |
-| GET | `/v1/sales?branch_id=&from=&to=&cashier_id=&method=&status=&q=&page=&page_size=` | Historial de ventas; sin `reports:read` solo las propias (`cash:history`) |
-| GET | `/v1/sales/{id}` | Detalle de una venta con devoluciones, cliente y cajero (`cash:history`) |
+| POST | `/v1/sales` | Venta de mostrador idempotente (ver abajo). Acepta `note`, `items[].note` y `delivery` |
+| GET | `/v1/sales?branch_id=&from=&to=&cashier_id=&method=&status=&q=&page=&page_size=` | Historial de ventas; sin `reports:read` solo las propias (`cash:history`). `method`: `EFECTIVO`, `DATAFONO`, `QR` o `TRANSFERENCIA` |
+| GET | `/v1/sales/{id}` | Detalle de una venta con devoluciones, cliente, cajero, observaciones (`order.note`, `items[].note`) y `delivery` (`cash:history`) |
 | POST | `/v1/sales/{id}/void` | Anular una venta de hoy con el turno abierto, sin devoluciones ni documento fiscal aceptado (`pos:refund`) |
 | GET | `/v1/cash-registers?branch_id=` | Listar cajas registradoras de la sucursal |
 | POST | `/v1/cash-registers` | Crear caja `{branch_id, name, code, default_opening}` |
@@ -331,6 +331,15 @@ Todo ocurre en una transacción:
 - Otro cuerpo: 409.
 - Venta nueva: 201.
 
+**Medios de pago.** `EFECTIVO`, `DATAFONO`, `QR` (Nequi / QR), `TRANSFERENCIA` y `CREDITO`. `TRANSFERENCIA` es un medio digital igual que `QR`: no da vuelto, no entra al efectivo esperado del turno y va a la DIAN con el medio 47.
+
+**Observaciones.** `note` (pedido) e `items[].note` (línea), opcionales, hasta 280 caracteres (422 `NOTE_TOO_LONG`). No cambian el precio; se devuelven en `order.note` e `items[].note` de la venta y del detalle.
+
+**Domicilio desde el POS.** `delivery: { address, phone?, fee }`. La venta se cobra en el momento. El cargo va como una línea libre más (`custom_name: "Domicilio"`, `unit_price_override`), así que la cotización, los totales y la DIAN no cambian:
+- `address` obligatoria (máx. 200), `phone` máx. 30, `fee >= 0` → si no, 422 `DELIVERY_INVALID`.
+- Con `fee > 0` debe venir exactamente una línea "Domicilio" con `qty × unit_price_override = fee`; con `fee = 0`, ninguna → si no, 422 `DELIVERY_FEE_MISMATCH`.
+- En la misma transacción entra al tablero de domicilios (`whatsapp_orders`, `channel = 'POS'`) con código `D-0001`, `NUEVO`, `PAGADO`, `payment_method = 'POS'` y el comprobante como referencia. Un reintento no lo duplica. La respuesta trae `delivery: { id, code, address, phone, fee, status }`.
+
 ## Pedidos por WhatsApp
 
 Nexi, el bot, toma pedidos por WhatsApp con el catálogo, los precios con impuesto y las existencias de la sede. El equipo los atiende desde la bandeja.
@@ -355,9 +364,9 @@ También reconoce al cliente por su número y ofrece "lo de siempre", responde f
 |---|---|---|
 | GET | `/v1/whatsapp/webhook` | Verificación de Meta (`hub.challenge`). Sin JWT. |
 | POST | `/v1/whatsapp/webhook` | Mensajes entrantes. Sin JWT: exige `X-Hub-Signature-256`. Un reintento con el mismo id no se responde dos veces. |
-| GET | `/v1/whatsapp/orders?branch_id=&status=` | Bandeja: pedidos abiertos y los cerrados del último día. |
+| GET | `/v1/whatsapp/orders?branch_id=&status=` | Bandeja de domicilios y recogidas: pedidos abiertos y los cerrados del último día, de WhatsApp y del POS (`channel`). Cada pedido trae `channel`, `note` y `contact_phone`; `wa_phone` es `null` en los del POS. |
 | GET | `/v1/whatsapp/orders/{id}` | Pedido y su conversación. |
-| POST | `/v1/whatsapp/orders/{id}/status` | `{status, courier_name?, sale_id?}`. `NUEVO → PREPARANDO → EN_CAMINO → ENTREGADO`, o `CANCELADO` antes de entregar. Avisa al cliente. Un pedido con link no sale sin pagar. |
+| POST | `/v1/whatsapp/orders/{id}/status` | `{status, courier_name?, sale_id?}`. `NUEVO → PREPARANDO → EN_CAMINO → ENTREGADO`, o `CANCELADO` antes de entregar. Avisa al cliente por WhatsApp (los del POS no tienen aviso). Un pedido con link no sale sin pagar. |
 | POST | `/v1/whatsapp/orders/{id}/paid` | `{reference}`: marca pagado un pedido con link y avisa. |
 | GET / PUT | `/v1/whatsapp/bot` | Configuración por sede: número, horario, pedido mínimo, opciones y zonas. PUT solo dueño o administrador. |
 | GET | `/v1/whatsapp/bot/qr?branch_id=&text=` | QR de la tienda: enlace `wa.me` al número del bot con el mensaje ya escrito, y el QR en SVG para imprimir. |
