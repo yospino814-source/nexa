@@ -1,0 +1,657 @@
+/*
+ * Inventario del diseño definitivo (clases .mxpanel, .mxtable, .mxform,
+ * .tfgrid, .rtabs, .rfilter, .mxsearch, .mxchips, .set* y .stickySave del
+ * prototipo nexa/diseno-final/index.html). Reglas copiadas del prototipo.
+ *
+ * Equivalencias de selectores:
+ *   #ops X   → .nx X              (página de gestión, ver NxPage)
+ *   #edit X  → dialog.nxdialog X  (diálogo, ver NxDialog)
+ * Las reglas genéricas del prototipo (button, table, td, th, input) van
+ * acotadas a esos contenedores para no romper pantallas sin migrar.
+ */
+
+/* ---------- Base genérica del prototipo, acotada ---------- */
+.nx :is(.mxpanel, .mxactions, .mxsearch, .mxchips, .rfilter, .stickySave, .setactions) button,
+dialog.nxdialog button {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid #dce0ea;
+  border-radius: 7px;
+  background: white;
+  padding: 8px 12px;
+  color: #202437;
+}
+.nx :is(.mxactions, .mxpanel, .stickySave, .setactions) button.primary,
+dialog.nxdialog button.primary {
+  background: #3d4fe0;
+  color: white;
+  border-color: #3d4fe0;
+}
+.nx .mxpanel table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 620px;
+}
+.nx .mxpanel :is(td, th) {
+  border-bottom: 1px solid #edf0f5;
+  padding: 11px;
+  text-align: left;
+}
+.nx .mxpanel th {
+  font-size: 12px;
+  color: #657083;
+}
+.nx .mxpanel p {
+  color: #657083;
+}
+.nx .mxpanel small,
+dialog.nxdialog small {
+  color: #7c8495;
+}
+.nx .mxpanel :is(input, select),
+dialog.nxdialog :is(input, select) {
+  font: inherit;
+  border: 1px solid #dce0ea;
+  border-radius: 7px;
+  padding: 8px;
+  max-width: 100%;
+}
+
+/* ---------- Paneles y tablas ---------- */
+.mxpanel {
+  background: white;
+  border: 1px solid #e0e4ed;
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 14px;
+  min-width: 0;
+}
+.mxpanel h2 {
+  font-size: 16px;
+  font-weight: bold;
+  margin: 0 0 14px;
+}
+.mxactions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mxtable {
+  width: 100%;
+  overflow: auto;
+}
+.mxtable table {
+  min-width: 490px;
+  width: 100%;
+}
+.mxempty {
+  padding: 20px;
+  color: #788195;
+  text-align: center;
+}
+.mxmuted {
+  color: #6b7280;
+  font-size: 12px;
+}
+.mxtotal {
+  display: flex;
+  justify-content: space-between;
+  font-size: 18px;
+  font-weight: 750;
+  padding: 16px 0;
+}
+.mxwide {
+  width: 100%;
+}
+@media (max-width: 440px) {
+  .mxpanel {
+    padding: 10px;
+  }
+}
+
+/* ---------- Pestañas, filtros, búsqueda y chips ---------- */
+.rtabs {
+  display: flex;
+  gap: 3px;
+  border-bottom: 1px solid #dce0ea;
+  margin-bottom: 16px;
+  overflow: auto;
+  white-space: nowrap;
+}
+.nx .rtabs button {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  font-weight: 600;
+  color: #626c80;
+  padding: 10px 12px;
+}
+.nx .rtabs button.on {
+  color: #3d4fe0;
+  border-bottom-color: #3d4fe0;
+}
+.rfilter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rfilter input {
+  flex: 1;
+  min-width: 180px;
+}
+.mxsearch {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 12px;
+  flex-wrap: wrap;
+}
+.mxsearch input {
+  flex: 1;
+  min-width: 150px;
+}
+.mxsearch input,
+.mxform input,
+.mxform select,
+.mxform textarea,
+.mxsearch select {
+  border: 1px solid #dce0e9;
+  border-radius: 8px;
+  padding: 10px;
+  background: white;
+  font: inherit;
+  min-width: 0;
+  width: 100%;
+}
+.mxsearch select {
+  width: auto;
+}
+.mxchips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+}
+.nx .mxchips button.on {
+  background: #3d4fe0;
+  color: white;
+  border-color: #3d4fe0;
+}
+@media print {
+  .rtabs,
+  .rfilter {
+    display: none !important;
+  }
+}
+
+/* ---------- Formularios (.mxform, .tfgrid) ---------- */
+.tfgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 650px) {
+  .tfgrid {
+    grid-template-columns: 1fr;
+  }
+}
+.mxform {
+  display: grid;
+  gap: 12px;
+}
+.mxform label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.mxform label.check {
+  display: flex;
+  align-items: center;
+}
+.mxform label.check input {
+  width: auto;
+}
+.mxform .tfgrid {
+  gap: 12px;
+}
+.nx .tfgrid {
+  gap: 16px 18px;
+}
+.nx .mxpanel > .mxform,
+.nx form.mxform {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+}
+.nx form.mxform > :is(p, label.check, .mxactions, label:has(textarea), button.primary, .mxwide) {
+  grid-column: 1 / -1;
+}
+.nx form.mxform > button.primary,
+.nx form.mxform > .mxwide {
+  justify-self: end;
+  width: auto;
+  min-height: 44px;
+  padding: 0 22px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+@media (max-width: 700px) {
+  .nx .mxpanel > .mxform,
+  .nx form.mxform {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Campos (pulido común de #ops y #edit) */
+:is(.nx, dialog.nxdialog) :is(.tf, .mxform label, .setdialog label:not(.settoggle):not(.check)) {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #2a2e3b;
+  gap: 6px;
+  line-height: 1.3;
+}
+.nx :is(.tf, .mxform, .setdialog, .rfilter, .mxsearch, .taxform) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea),
+dialog.nxdialog :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea) {
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #d5d8e0;
+  border-radius: 10px;
+  background-color: #fff;
+  font: 400 15px/1.3 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #171a25;
+  width: 100%;
+  transition:
+    border-color 150ms,
+    box-shadow 150ms;
+}
+:is(.nx, dialog.nxdialog) :is(input, select, textarea):focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(61, 79, 224, 0.18);
+  border-color: #3d4fe0 !important;
+}
+:is(.nx, dialog.nxdialog) ::placeholder {
+  color: #6b7180;
+  opacity: 1;
+}
+:is(.nx, dialog.nxdialog) textarea {
+  min-height: 88px;
+  resize: vertical;
+  line-height: 1.45;
+}
+:is(.nx, dialog.nxdialog) input[readonly] {
+  background-color: #f6f7fa;
+  color: #5b6170;
+}
+:is(.nx, dialog.nxdialog) :is(input, select, textarea):user-invalid {
+  border-color: #d92d20;
+}
+:is(.nx, dialog.nxdialog) input[type="checkbox"]:not(.settoggle input) {
+  width: 18px;
+  height: 18px;
+  accent-color: #3d4fe0;
+}
+:is(.nx, dialog.nxdialog) input[type="file"] {
+  font: 13.5px Inter, system-ui, sans-serif;
+  color: #5b6170;
+  max-width: 100%;
+}
+:is(.nx, dialog.nxdialog) input[type="file"]::file-selector-button {
+  min-height: 40px;
+  padding: 0 14px;
+  margin-right: 10px;
+  border: 1px solid #d5d8e0;
+  border-radius: 9px;
+  background: #fff;
+  font: 600 13.5px Inter, system-ui, sans-serif;
+  color: #171a25;
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nx :is(input, select, textarea),
+  .nx .settoggle input {
+    transition: none;
+  }
+}
+
+/* ---------- Ajustes: interruptores, líneas y barra de guardar ---------- */
+.setgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+.settile b,
+.settile small,
+.setline small,
+.settoggle small {
+  display: block;
+}
+.setactions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.setline,
+.settoggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid #edf0f5;
+}
+.setline:last-child,
+.settoggle:last-child {
+  border-bottom: 0;
+}
+.setline > div:first-child,
+.settoggle > span {
+  flex: 1;
+  min-width: 0;
+}
+.setline small,
+.settoggle small {
+  margin-top: 4px;
+}
+.settoggle input {
+  appearance: none;
+  width: 39px;
+  height: 23px;
+  border: 0;
+  border-radius: 20px;
+  background: #cbd1de;
+  position: relative;
+  flex: 0 0 39px;
+  cursor: pointer;
+}
+.settoggle input:checked {
+  background: #3d4fe0;
+}
+.settoggle input::after {
+  content: "";
+  position: absolute;
+  width: 17px;
+  height: 17px;
+  top: 3px;
+  left: 3px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 0.15s;
+}
+.settoggle input:checked::after {
+  transform: translateX(16px);
+}
+.setdialog {
+  display: grid;
+  gap: 12px;
+}
+.settile:focus-visible,
+.settoggle input:focus-visible {
+  outline: 3px solid #a5b4fc;
+  outline-offset: 2px;
+}
+@media (max-width: 650px) {
+  .setgrid {
+    grid-template-columns: 1fr;
+  }
+}
+.stickySave {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: white;
+  border: 1px solid #e1e5ee;
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin: 12px 0;
+}
+.stickySave span {
+  font-size: 12px;
+  color: #687387;
+}
+.setdialog .tfgrid {
+  margin: 4px 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.setdialog input[type="checkbox"]:not(.settoggle input) {
+  accent-color: #3d4fe0;
+}
+@media (max-width: 650px) {
+  .stickySave {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .setdialog .tfgrid {
+    grid-template-columns: 1fr;
+  }
+}
+.nx :is(.setactions, .stickySave, .mxactions) button {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font: 600 14px Inter, system-ui, sans-serif;
+}
+.nx :is(.setactions, .stickySave) button.primary {
+  background: #3d4fe0;
+  border-color: #3d4fe0;
+  color: #fff;
+}
+.nx .settoggle {
+  min-height: 60px;
+  padding: 12px 0;
+}
+.nx .settoggle b {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.nx .settoggle small {
+  font-size: 13px;
+  color: #5b6170;
+  font-weight: 400;
+}
+.nx .settoggle input {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 24px;
+  transition: background-color 160ms;
+}
+.nx .stickySave {
+  position: sticky;
+  bottom: 12px;
+  z-index: 5;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(23, 26, 37, 0.12);
+  flex-direction: row !important;
+  align-items: center !important;
+}
+.nx .stickySave span {
+  font-size: 13px;
+  color: #5b6170;
+}
+@media (max-width: 700px) {
+  .nx .stickySave {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+}
+
+/* ---------- Diálogo del prototipo (<dialog id="edit">) ---------- */
+dialog.nxdialog {
+  border: 1px solid #dce0ea;
+  border-radius: 14px;
+  padding: 22px;
+  width: 420px;
+  max-height: 90vh;
+  overflow: auto;
+  max-width: min(680px, 94vw);
+  /* El reset de Tailwind quita el centrado del navegador. */
+  margin: auto;
+  color-scheme: light;
+  background: #fff;
+  color: #171a25;
+  font: 14px system-ui;
+}
+dialog.nxdialog.wide {
+  width: 680px;
+}
+dialog.nxdialog::backdrop {
+  background: rgba(17, 20, 32, 0.42);
+}
+dialog.nxdialog[open] {
+  animation: nxModal 220ms var(--nx-ease);
+}
+dialog.nxdialog[open]::backdrop {
+  animation: nxFade 200ms ease;
+}
+@keyframes nxModal {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+}
+@keyframes nxFade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.nxdialog[open] {
+    animation: nxFade 160ms ease;
+  }
+}
+dialog.nxdialog button:not(:disabled):active {
+  transform: scale(0.97);
+}
+dialog.nxdialog .opshead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+dialog.nxdialog h2 {
+  font-size: 17px;
+  font-weight: bold;
+  margin: 0.83em 0;
+}
+dialog.nxdialog :is(legend, label, h2, h3) {
+  color: #171a25;
+}
+dialog.nxdialog .mxform {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+  align-items: start;
+}
+dialog.nxdialog .mxform:not(:has(> label:nth-of-type(4))) {
+  grid-template-columns: 1fr;
+}
+dialog.nxdialog .mxform > :is(p, .mxtotal, .tfgrid, .mxactions, label.check, label:has(textarea), .mxmuted, .mxwide),
+dialog.nxdialog .mxform > label:has(select[name="product"]) {
+  grid-column: 1 / -1;
+}
+dialog.nxdialog :is(.mxform, .setdialog) p {
+  margin: 0;
+  font-size: 13.5px;
+  color: #5b6170;
+}
+dialog.nxdialog .mxform label.check,
+dialog.nxdialog .setdialog label:has(> input[type="checkbox"]):not(.settoggle) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 500;
+  font-size: 14px;
+}
+dialog.nxdialog .setdialog {
+  display: grid;
+  gap: 14px;
+}
+dialog.nxdialog :is(.setdialog, .mxform) .tfgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+dialog.nxdialog :is(.mxform > .mxactions, .setdialog > .setactions, form > .setactions) {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 6px -22px 0;
+  padding: 14px 22px;
+  background: #fff;
+  border-top: 1px solid #eef0f4;
+}
+dialog.nxdialog :is(.mxactions, .setactions) button {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font: 600 14px Inter, system-ui, sans-serif;
+}
+dialog.nxdialog :is(.mxactions, .setactions) button.primary {
+  background: #3d4fe0;
+  border-color: #3d4fe0;
+  color: #fff;
+}
+@media (max-width: 560px) {
+  dialog.nxdialog .mxform,
+  dialog.nxdialog :is(.setdialog, .mxform) .tfgrid,
+  .nx .tfgrid {
+    grid-template-columns: 1fr !important;
+  }
+}
+dialog.nxdialog button:disabled,
+.nx .mxpanel button:disabled,
+.nx .mxactions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ---------- Agregados de Nexa ---------- */
+/* Pistas y errores bajo los campos de los formularios del diseño. */
+.mxerror {
+  color: #b42318;
+  font-size: 13px;
+  margin: 0;
+}
+/* Insignias de estado en tablas (stock bajo, vencido, etc.). */
+.mxbadge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #eef0fd;
+  color: #2f3fc4;
+}
+.mxbadge.warn {
+  background: #fffaeb;
+  color: #93370d;
+}
+.mxbadge.bad {
+  background: #fef3f2;
+  color: #b42318;
+}
+.mxbadge.ok {
+  background: #ecfdf3;
+  color: #067647;
+}
+.mxtable td.num,
+.mxtable th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.mxtable td .mxrowactions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}

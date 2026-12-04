@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
+
 import { useSession } from "@/lib/stores/session";
 import { BUSINESS_LABEL } from "@/lib/design-nav";
 
@@ -167,5 +169,197 @@ export function NxEmpty({
       <span>{text}</span>
       {action}
     </div>
+  );
+}
+
+/** Panel del diseño (`section.mxpanel`) con título opcional y acciones. */
+export function NxPanel({
+  title,
+  actions,
+  children,
+  className,
+}: {
+  title?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={className ? `mxpanel ${className}` : "mxpanel"}>
+      {title && !actions && <h2>{title}</h2>}
+      {title && actions && (
+        <div className="mxhead" style={{ marginBottom: 0 }}>
+          <h2>{title}</h2>
+          <div className="mxactions">{actions}</div>
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+/**
+ * Tabla del diseño (`.mxtable`). `empty` se muestra como fila `.mxempty`
+ * cuando no hay filas.
+ */
+export function NxTable({
+  head,
+  children,
+  empty,
+  isEmpty,
+  cols,
+}: {
+  /** Celdas `<th>`; si van en un fragmento, pasá `cols`. */
+  head: ReactNode;
+  cols?: number;
+  children?: ReactNode;
+  empty?: ReactNode;
+  isEmpty?: boolean;
+}) {
+  const span = cols ?? (Array.isArray(head) ? head.length : 1);
+  return (
+    <div className="mxtable">
+      <table>
+        <thead>
+          <tr>{head}</tr>
+        </thead>
+        <tbody>
+          {isEmpty ? (
+            <tr>
+              <td colSpan={span} className="mxempty">
+                {empty}
+              </td>
+            </tr>
+          ) : (
+            children
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Pestañas del diseño (`.rtabs`). */
+export function NxTabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+}: {
+  tabs: readonly { id: T; label: ReactNode }[];
+  value: T;
+  onChange: (id: T) => void;
+}) {
+  return (
+    <div className="rtabs" role="tablist">
+      {tabs.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          role="tab"
+          aria-selected={value === t.id}
+          className={value === t.id ? "on" : undefined}
+          onClick={() => onChange(t.id)}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Diálogo de formulario del prototipo (`<dialog id="edit">` con
+ * `form.mxform`): título con ×, campos en dos columnas y pie fijo con
+ * Cancelar / Guardar. Si `onSubmit` falta, el cuerpo va sin formulario y
+ * trae sus propios botones.
+ */
+export function NxDialog({
+  open,
+  title,
+  onClose,
+  onSubmit,
+  children,
+  submitLabel = "Guardar",
+  cancelLabel = "Cancelar",
+  busy = false,
+  submitDisabled = false,
+  wide = false,
+  footer,
+}: {
+  open: boolean;
+  title: string;
+  onClose: () => void;
+  onSubmit?: (e: FormEvent<HTMLFormElement>) => void;
+  children: ReactNode;
+  submitLabel?: string;
+  cancelLabel?: string;
+  busy?: boolean;
+  submitDisabled?: boolean;
+  /** 680 px en vez de 420 px, para formularios largos. */
+  wide?: boolean;
+  /** Reemplaza los botones Cancelar / Guardar. */
+  footer?: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+
+  const actions = footer ?? (
+    <>
+      <button type="button" onClick={onClose} disabled={busy}>
+        {cancelLabel}
+      </button>
+      <button className="primary" type="submit" disabled={busy || submitDisabled}>
+        {busy ? "Guardando…" : submitLabel}
+      </button>
+    </>
+  );
+
+  return (
+    <dialog
+      ref={ref}
+      className={wide ? "nxdialog wide" : "nxdialog"}
+      aria-label={title}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!busy) onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+    >
+      {open && (
+        <>
+          <div className="opshead">
+            <h2>{title}</h2>
+            <button type="button" aria-label="Cerrar" onClick={onClose} disabled={busy}>
+              ×
+            </button>
+          </div>
+          {onSubmit ? (
+            <form
+              className="mxform"
+              onSubmit={(e) => {
+                e.preventDefault();
+                onSubmit(e);
+              }}
+            >
+              {children}
+              <div className="mxactions">{actions}</div>
+            </form>
+          ) : (
+            <div className="mxform">
+              {children}
+              {footer && <div className="mxactions">{footer}</div>}
+            </div>
+          )}
+        </>
+      )}
+    </dialog>
   );
 }

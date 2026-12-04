@@ -6,6 +6,7 @@ import { DesignShell } from "@/components/nexa/design-shell";
 
 import "../design-shell.css";
 import "../design-nx.css";
+import "../design-inv.css";
 
 /**
  * Las pantallas del panel dependen de la sesión del navegador (Supabase y
