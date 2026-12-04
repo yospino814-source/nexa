@@ -9,6 +9,7 @@ import {
   setUnauthorizedHandler,
   USE_MOCKS,
   type BranchAccess,
+  type BusinessType,
   type MyInvitation,
   type Role,
 } from "@/lib/api";

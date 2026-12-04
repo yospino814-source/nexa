@@ -207,6 +207,59 @@
   --sidebar-accent-foreground: #ffffff;
   --sidebar-border: #252a33;
   --sidebar-ring: #3d4fe0;
+  --xp-from: #ff3d8b;
+  --xp-to: #1ec8f0;
+}
+
+/* Experiencia personalizada por tipo de negocio (paleta derivada del logo NEXA) */
+[data-business-type="TIENDA"] {
+  --brand: #0284c7;
+  --brand-dark: #0369a1;
+  --brand-soft: #e0f2fe;
+  --accent: #e0f2fe;
+  --accent-foreground: #0369a1;
+  --xp-from: #1ec8f0;
+  --xp-to: #3d4fe0;
+}
+
+[data-business-type="LICORERA"] {
+  --brand: #6c3ef5;
+  --brand-dark: #5428d4;
+  --brand-soft: #f3e8ff;
+  --accent: #f3e8ff;
+  --accent-foreground: #5428d4;
+  --xp-from: #6c3ef5;
+  --xp-to: #ff3d8b;
+}
+
+[data-business-type="BODEGA"] {
+  --brand: #d97706;
+  --brand-dark: #b45309;
+  --brand-soft: #fef3c7;
+  --accent: #fef3c7;
+  --accent-foreground: #b45309;
+  --xp-from: #ff7a3d;
+  --xp-to: #e8a400;
+}
+
+[data-business-type="RESTAURANTE"] {
+  --brand: #e11d48;
+  --brand-dark: #be123c;
+  --brand-soft: #ffe4e6;
+  --accent: #ffe4e6;
+  --accent-foreground: #be123c;
+  --xp-from: #ff3d8b;
+  --xp-to: #ff7a3d;
+}
+
+[data-business-type="OTRO"] {
+  --brand: #3d4fe0;
+  --brand-dark: #2f3db8;
+  --brand-soft: #eef0ff;
+  --accent: #eef0ff;
+  --accent-foreground: #2f3db8;
+  --xp-from: #3d4fe0;
+  --xp-to: #6c3ef5;
 }
 
 .dark {
