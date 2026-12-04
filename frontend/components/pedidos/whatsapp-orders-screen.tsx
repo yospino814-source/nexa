@@ -34,6 +34,7 @@ function ago(iso: string, now: number): string {
 }
 
 function payment(o: WaOrder): { label: string; tone: "ok" | "warn" | "mute" } {
+  if (o.payment_method === "POS") return { label: "Pagado en caja", tone: "ok" };
   if (o.payment_method === "LINK") {
     return o.payment_status === "PAGADO"
       ? { label: "Pagado por link", tone: "ok" }
@@ -153,7 +154,7 @@ export function WhatsappOrdersScreen() {
                         <span className="font-bold text-slate-500">{o.code}</span>
                         <span className="text-slate-400">{ago(o.created_at, now)}</span>
                       </span>
-                      <span className="text-[15px] font-semibold">{o.contact_name ?? o.wa_phone}</span>
+                      <span className="text-[15px] font-semibold">{o.contact_name ?? o.contact_phone ?? o.wa_phone ?? "Cliente"}</span>
                       <span className="flex items-baseline justify-between gap-2">
                         <span className="text-[13px] text-slate-500">
                           {units} {units === 1 ? "producto" : "productos"}
@@ -161,6 +162,11 @@ export function WhatsappOrdersScreen() {
                         <span className="font-bold tabular-nums">{formatCOP(Number(o.total))}</span>
                       </span>
                       <span className="flex flex-wrap gap-1.5">
+                        {o.channel === "POS" && (
+                          <span className="inline-flex h-[22px] items-center rounded-full bg-indigo-50 px-2 text-xs font-semibold text-indigo-700">
+                            Punto de venta
+                          </span>
+                        )}
                         <span className={cn("inline-flex h-[22px] items-center rounded-full px-2 text-xs font-semibold", BADGE[pay.tone])}>
                           {pay.label}
                         </span>
@@ -247,8 +253,10 @@ function OrderDetail({ orderId, onChanged, onClose }: { orderId: string; onChang
       <div className="flex items-start justify-between gap-4 pt-6 pr-14 pl-6">
         <div>
           <p className="text-xs font-bold text-slate-500 tabular-nums">{o.code}</p>
-          <DialogTitle className="text-xl font-semibold tracking-[-0.01em]">{o.contact_name ?? o.wa_phone}</DialogTitle>
-          <p className="mt-0.5 text-[13px] text-slate-500 tabular-nums">+{o.wa_phone}</p>
+          <DialogTitle className="text-xl font-semibold tracking-[-0.01em]">{o.contact_name ?? o.contact_phone ?? o.wa_phone ?? "Cliente"}</DialogTitle>
+          <p className="mt-0.5 text-[13px] text-slate-500 tabular-nums">
+            {o.wa_phone ? `+${o.wa_phone}` : o.contact_phone ? o.contact_phone : "Vendido en el punto de venta"}
+          </p>
         </div>
         <span className={cn("mt-1 inline-flex h-6 items-center rounded-full px-2.5 text-xs font-semibold", BADGE[payment(o).tone])}>
           {payment(o).label}
@@ -268,12 +276,20 @@ function OrderDetail({ orderId, onChanged, onClose }: { orderId: string; onChang
           </span>
         </div>
 
+        {o.note && (
+          <p className="rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">
+            <b>Observación:</b> {o.note}
+          </p>
+        )}
         <div className="overflow-hidden rounded-xl border border-slate-200">
           <table className="w-full text-sm">
             <tbody className="tabular-nums">
               {o.items.map((i, idx) => (
                 <tr key={idx} className="border-b border-slate-100 last:border-0">
-                  <td className="px-3.5 py-2.5">{i.name}</td>
+                  <td className="px-3.5 py-2.5">
+                    {i.name}
+                    {i.note && <span className="block text-xs text-slate-500 italic">“{i.note}”</span>}
+                  </td>
                   <td className="px-2 py-2.5 text-right text-slate-500">×{i.qty}</td>
                   <td className="px-3.5 py-2.5 text-right font-medium">{formatCOP(Number(i.unit_price) * i.qty)}</td>
                 </tr>

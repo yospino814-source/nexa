@@ -138,6 +138,7 @@ import {
 } from "./mock-invitations";
 import type {
   AuditEntry,
+  SaleDeliveryOrder,
   AuditFilter,
   BranchAccess,
   BranchSettings,
@@ -1052,6 +1053,7 @@ function mockCheckout(body: CheckoutRequest): CheckoutResponse {
     return previous.response;
   }
   if (!mockCash) throw new ApiError(409, "no open cash session for this cashier");
+  mockValidateNotesAndDelivery(body);
 
   const hasManualDiscount = body.items.some((i) => Number(i.discount_pct ?? 0) > 0);
   let pinAuthorized = false;
@@ -1108,6 +1110,7 @@ function mockCheckout(body: CheckoutRequest): CheckoutResponse {
       tax_amount: ql.tax_amount,
       station_id: null,
       status_id: null,
+      note: input.note?.trim() || null,
     };
   });
   const subtotal = items.reduce((s, i) => s + Number(i.line_total), 0);
@@ -1223,6 +1226,7 @@ function mockCheckout(body: CheckoutRequest): CheckoutResponse {
       tip_amount: dec(tip),
       refunded_amount: "0",
       total_amount: dec(total),
+      note: body.note?.trim() || null,
     },
     items,
     payments: body.payments.map((p) => ({
@@ -1237,6 +1241,7 @@ function mockCheckout(body: CheckoutRequest): CheckoutResponse {
     fiscal_status: "PENDIENTE",
   };
   mockSales.set(body.id, { body: key, response, at: new Date().toISOString() });
+  if (body.delivery) response.delivery = mockPosDelivery(body, response);
   if (pinAuthorized) {
     const manualTotal = items.reduce((sum, i) => sum + Number(i.discount_manual ?? 0), 0);
     const detailLines = body.items
@@ -1245,6 +1250,84 @@ function mockCheckout(body: CheckoutRequest): CheckoutResponse {
     mockRecordPinAuthorization(body.branch_id, orderId, dec(manualTotal), { lines: detailLines });
   }
   return response;
+}
+
+/** Mismas reglas que el backend: observaciones cortas y domicilio que cuadra con su línea. */
+function mockValidateNotesAndDelivery(body: CheckoutRequest) {
+  const tooLong = (n?: string | null) => (n ?? "").trim().length > 280;
+  const longItem = body.items.findIndex((i) => tooLong(i.note));
+  if (tooLong(body.note) || longItem >= 0) {
+    throw new ApiError(422, "La observación no puede pasar de 280 caracteres.", "NOTE_TOO_LONG", {
+      max: 280,
+      index: longItem >= 0 ? longItem : null,
+    });
+  }
+  const isFeeLine = (i: CheckoutRequest["items"][number]) =>
+    !i.product_id && (i.custom_name ?? "").toLowerCase() === "domicilio";
+  const d = body.delivery;
+  if (!d) return;
+  const address = d.address.trim();
+  const fee = Number(d.fee);
+  if (!address || address.length > 200 || (d.phone ?? "").length > 30 || !(fee >= 0) || body.items.every(isFeeLine)) {
+    throw new ApiError(422, "Revisá la dirección y el teléfono del domicilio.", "DELIVERY_INVALID");
+  }
+  const feeLines = body.items.filter(isFeeLine);
+  const charged = feeLines.reduce((s, i) => s + Number(i.unit_price_override) * Number(i.qty), 0);
+  if ((fee > 0 && (feeLines.length !== 1 || charged !== fee)) || (fee === 0 && feeLines.length > 0)) {
+    throw new ApiError(422, "El valor del domicilio no cuadra con la venta.", "DELIVERY_FEE_MISMATCH", {
+      fee: d.fee,
+      lines: feeLines.length,
+    });
+  }
+}
+
+/** El domicilio vendido en el POS entra al tablero de Domicilios y recogidas, ya pagado. */
+function mockPosDelivery(body: CheckoutRequest, response: CheckoutResponse): SaleDeliveryOrder {
+  const d = body.delivery!;
+  const board = mockWaOrders(body.branch_id);
+  const n = board.filter((o) => o.channel === "POS").length + 1;
+  const code = `D-${String(n).padStart(4, "0")}`;
+  const id = crypto.randomUUID();
+  const fee = Number(d.fee);
+  const at = new Date().toISOString();
+  const lines = response.items
+    .filter((i) => i.product_id)
+    .map((i) => ({
+      product_id: i.product_id!,
+      name: i.name ?? "Producto",
+      qty: Number(i.qty),
+      unit_price: String(i.unit_price),
+      note: i.note ?? null,
+    }));
+  const total = Number(response.order.total_amount);
+  board.unshift({
+    id,
+    branch_id: body.branch_id,
+    code,
+    customer_id: body.customer_id ?? null,
+    wa_phone: null,
+    contact_phone: d.phone?.trim() || null,
+    contact_name: response.order.customer_name ?? body.customer_alias ?? null,
+    items: lines,
+    subtotal: String(total - fee),
+    delivery_fee: String(fee),
+    total: String(total),
+    pickup: false,
+    address: d.address.trim(),
+    zone_name: null,
+    age_confirmed: true,
+    payment_method: "POS",
+    payment_status: "PAGADO",
+    payment_reference: response.receipt_number,
+    status: "NUEVO",
+    courier_name: null,
+    sale_id: response.order.id,
+    channel: "POS",
+    note: body.note ?? null,
+    created_at: at,
+    updated_at: at,
+  });
+  return { id, code, address: d.address.trim(), phone: d.phone?.trim() || null, fee: String(fee), status: "NUEVO" };
 }
 
 // ------------------------------------- historial, anulación y devoluciones (demo)

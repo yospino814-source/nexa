@@ -36,6 +36,15 @@ const ICONS = {
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
+  trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
+  pencil: (
+    <>
+      <path d="M4 20h4L19 9l-4-4L4 16z" />
+      <path d="m13 7 4 4" />
+    </>
+  ),
+  close: <path d="M6 6l12 12M18 6 6 18" />,
   bag: (
     <>
       <path d="M5 8h14l-1 13H6z" />
@@ -110,7 +119,10 @@ export function NxPage({
   subtitle,
   actions,
   children,
+  kind = "nx",
 }: {
+  /** Clase de la envoltura: `nx` (pantallas de gestión) o `pv` (punto de venta). */
+  kind?: "nx" | "pv";
   title: string;
   subtitle?: React.ReactNode;
   actions?: React.ReactNode;
@@ -120,7 +132,7 @@ export function NxPage({
   const branch = branches.find((b) => b.id === branchId) ?? branches[0];
   return (
     <div className="nxpage">
-      <div className="nx">
+      <div className={kind}>
         <div className="mxhead">
           <div>
             <div className="rcrumb">

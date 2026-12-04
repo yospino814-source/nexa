@@ -16,6 +16,7 @@ export function useLiveQuote(branchId: string) {
   const customer = useCart((s) => s.customer);
   const customerAlias = useCart((s) => s.customerAlias);
   const couponCode = useCart((s) => s.couponCode);
+  const delivery = useCart((s) => s.delivery);
   const setQuote = useCart((s) => s.setQuote);
   const setQuoteLoading = useCart((s) => s.setQuoteLoading);
   const setCouponError = useCart((s) => s.setCouponError);
@@ -33,7 +34,7 @@ export function useLiveQuote(branchId: string) {
       try {
         const quote = await api.sales.quote({
           branch_id: branchId,
-          items: toSaleItems(lines),
+          items: toSaleItems(lines, delivery),
           customer_id: customer?.id ?? null,
           customer_alias: customerAlias ?? null,
           coupon_code: couponCode ?? null,
@@ -51,5 +52,5 @@ export function useLiveQuote(branchId: string) {
       }
     }, 300);
     return () => clearTimeout(timer);
-  }, [branchId, lines, customer, customerAlias, couponCode, setQuote, setQuoteLoading, setCouponError, setCoupon]);
+  }, [branchId, lines, delivery, customer, customerAlias, couponCode, setQuote, setQuoteLoading, setCouponError, setCoupon]);
 }

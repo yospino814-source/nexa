@@ -9,7 +9,8 @@ import { svgDataUri } from "@/lib/svg";
 const METHOD_LABELS: Record<PaymentMethod, string> = {
   EFECTIVO: "Efectivo",
   DATAFONO: "Datáfono",
-  QR: "QR / Transferencia",
+  QR: "Nequi / QR",
+  TRANSFERENCIA: "Transferencia",
   CREDITO: "Crédito",
 };
 
@@ -26,6 +27,8 @@ type TicketLine = {
   unitPrice: number;
   gross: number;
   discounts: { label: string; amount: number }[];
+  /** Observación de la línea (va a la comanda). */
+  note?: string | null;
 };
 
 /** Todo lo que imprime la tirilla, ya calculado (F1.15). */
@@ -49,6 +52,10 @@ export type TicketModel = {
   fiscalAccepted: boolean;
   /** Documento electrónico ya validado: número, CUDE y QR de verificación. */
   fiscal?: { number: string; cude: string | null; qrSvg: string | null; simulated: boolean } | null;
+  /** Observación del pedido. */
+  note?: string | null;
+  /** Domicilio vendido en el POS: código del pedido, dirección y teléfono. */
+  delivery?: { code: string; address: string | null; phone: string | null } | null;
 };
 
 /** Suma al tiquete lo que devolvió la DIAN (GET /v1/fiscal/orders/{id}). */
@@ -130,6 +137,7 @@ export function ticketFromSale(sale: CheckoutResponse, meta: TicketMeta, date = 
         order: it.discount_order,
         coupon: it.discount_coupon,
       }),
+      note: it.note ?? null,
     };
   });
   const title = sale.receipt_number.startsWith("FE")
@@ -145,6 +153,10 @@ export function ticketFromSale(sale: CheckoutResponse, meta: TicketMeta, date = 
     taxes: taxesByRate(sale.items.map((it) => ({ rate: Number(it.tax_rate), amount: Number(it.tax_amount) }))),
     tip: Number(sale.order.tip_amount),
     total: Number(sale.order.total_amount),
+    note: sale.order.note ?? null,
+    delivery: sale.delivery
+      ? { code: sale.delivery.code, address: sale.delivery.address, phone: sale.delivery.phone }
+      : null,
     payments: sale.payments.map((p) => {
       let detail: string | null = null;
       if (p.method === "CREDITO") {
@@ -253,6 +265,17 @@ export function PrintTicket({
         <span>Cliente</span>
         <span>{model.customer}</span>
       </p>
+      {model.delivery && (
+        <>
+          <p className="t-row">
+            <span>Domicilio</span>
+            <span>{model.delivery.code}</span>
+          </p>
+          {model.delivery.address && <p>{model.delivery.address}</p>}
+          {model.delivery.phone && <p>Tel. {model.delivery.phone}</p>}
+        </>
+      )}
+      {model.note && <p>Obs.: {model.note}</p>}
       {model.waiter && (
         <p className="t-row">
           <span>Mesero</span>
@@ -269,6 +292,7 @@ export function PrintTicket({
             </span>
             <span>{formatCOP(line.gross)}</span>
           </p>
+          {line.note && <p>  * {line.note}</p>}
           {line.discounts.map((d) => (
             <p key={d.label} className="t-row">
               <span>  {d.label}</span>

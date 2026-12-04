@@ -49,6 +49,8 @@ export function holdCurrentSale(branchId: string): string | null {
       customer: state.customer,
       customerAlias: state.customerAlias,
       couponCode: state.couponCode,
+      orderNote: state.orderNote,
+      delivery: state.delivery,
     },
   });
   writeHeld(branchId, held);
@@ -92,11 +94,7 @@ export function HeldSales({ branchId }: { branchId: string }) {
 
   return (
     <>
-      <button
-        onClick={() => setOpen(true)}
-        disabled={held.length === 0}
-        className="flex h-8 items-center gap-1.5 rounded-lg bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:bg-transparent disabled:text-slate-400"
-      >
+      <button onClick={() => setOpen(true)} disabled={held.length === 0} className="pvlink">
         <PauseCircle className="size-4" /> En espera ({held.length})
       </button>
       <Dialog open={open} onOpenChange={setOpen}>

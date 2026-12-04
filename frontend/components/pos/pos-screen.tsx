@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronUp, X } from "lucide-react";
+import Link from "next/link";
 
-import { api, type BranchSettings, type CatalogItem, type OptionGroupDetail, type PaymentMethod } from "@/lib/api";
-import { useCurrentBranch, useSession } from "@/lib/stores/session";
+import { NxPage } from "@/components/nexa/nx";
+import { api, friendlyError, type BranchSettings, type CatalogItem, type OptionGroupDetail } from "@/lib/api";
 import { formatCOP } from "@/lib/format";
+import { useCashVersion } from "@/lib/stores/cash";
 import { useCart, type AddItemTier } from "@/lib/stores/cart";
-import { cn } from "@/lib/utils";
+import { useCurrentBranch, useSession } from "@/lib/stores/session";
 
 import { CartPanel } from "./cart-panel";
 import { CatalogPanel } from "./catalog-panel";
@@ -17,15 +18,20 @@ import { CustomizeDialog } from "./customize-dialog";
 import { holdCurrentSale } from "./held-sales";
 import { useLiveQuote } from "./use-live-quote";
 
-/** Pantalla 13: POS mostrador (catalogo 60% / carrito 40%). */
+type SettingsWithTables = BranchSettings & { features?: { uses_tables?: boolean; [k: string]: unknown } };
+
+const hour = (iso: string) => new Date(iso).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" });
+
+/** Punto de venta del diseño definitivo: catálogo a la izquierda y ticket "Venta directa" a la derecha. */
 export function PosScreen() {
-  const branchId = useCurrentBranch().id;
+  const branch = useCurrentBranch();
+  const branchId = branch.id;
+  const { can, businessType, usesTables, loadFeatures } = useSession();
+  const cashVersion = useCashVersion();
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [method, setMethod] = useState<PaymentMethod>("EFECTIVO");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [cartOpen, setCartOpen] = useState(false);
   const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
   const [customItemOpen, setCustomItemOpen] = useState(false);
   const [discountOpen, setDiscountOpen] = useState(false);
@@ -36,8 +42,9 @@ export function PosScreen() {
   } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [settings, setSettings] = useState<BranchSettings | null>(null);
+  const [cashOpenedAt, setCashOpenedAt] = useState<string | null | undefined>(undefined);
   const [registerName, setRegisterName] = useState<string | null>(null);
-  const can = useSession((s) => s.can);
+  const [savingTables, setSavingTables] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const lines = useCart((state) => state.lines);
@@ -45,6 +52,7 @@ export function PosScreen() {
   const clear = useCart((state) => state.clear);
   const quote = useCart((state) => state.quote);
   const units = lines.reduce((s, l) => s + l.qty, 0);
+  const canSeeCash = can("cash:open");
 
   // F1.14: cotización en vivo; los totales del POS salen solo de aquí.
   useLiveQuote(branchId);
@@ -61,21 +69,36 @@ export function PosScreen() {
   }, [branchId]);
 
   useEffect(() => {
-    // Ajustes de la sucursal: cambio de precio (F1.9) y propinas (F1.10).
+    // Ajustes de la sucursal: cambio de precio (F1.9), propinas (F1.10) y mesas.
     let alive = true;
     api.settings
       .get(branchId)
       .then((s) => alive && setSettings(s))
       .catch(() => alive && setSettings(null));
-    // Caja del turno abierto, para la tirilla (F1.15).
-    api.cash
-      .current(branchId)
-      .then((c) => alive && setRegisterName(c?.session.register_name ?? null))
-      .catch(() => alive && setRegisterName(null));
     return () => {
       alive = false;
     };
   }, [branchId]);
+
+  useEffect(() => {
+    // Caja del turno: estado en el encabezado y nombre para la tirilla (F1.15).
+    let alive = true;
+    api.cash
+      .current(branchId)
+      .then((c) => {
+        if (!alive) return;
+        setRegisterName(c?.session.register_name ?? null);
+        setCashOpenedAt(c?.session.opened_at ?? null);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setRegisterName(null);
+        setCashOpenedAt(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [branchId, cashVersion]);
 
   useEffect(() => {
     // Carga inicial del catalogo de la sucursal.
@@ -84,7 +107,13 @@ export function PosScreen() {
   }, [loadCatalog]);
 
   const openCheckout = useCallback(() => {
-    if (useCart.getState().lines.length > 0) setCheckoutOpen(true);
+    const { lines: current, delivery } = useCart.getState();
+    if (current.length === 0) return;
+    if (delivery.mode === "DOMICILIO" && !delivery.address.trim()) {
+      setNotice("Escribí la dirección de entrega antes de cobrar.");
+      return;
+    }
+    setCheckoutOpen(true);
   }, []);
 
   const handleCatalogAdd = useCallback(
@@ -103,11 +132,35 @@ export function PosScreen() {
     [add, branchId],
   );
 
+  /** El interruptor "Mesas" activa o desactiva la atención en mesas de la sede. */
+  async function toggleTables(on: boolean) {
+    if (!settings) return;
+    setSavingTables(true);
+    try {
+      const s = settings as SettingsWithTables;
+      const next = { ...s, features: { ...(s.features ?? {}), uses_tables: on } } as BranchSettings;
+      await api.settings.update(branchId, next);
+      setSettings(next);
+      window.dispatchEvent(new CustomEvent("nexa:settings-updated", { detail: next }));
+      await loadFeatures();
+      setNotice(on ? "Atención en mesas activada. Abrí las mesas desde «Mesas»." : "Atención en mesas desactivada.");
+    } catch (err) {
+      setNotice(friendlyError(err));
+    } finally {
+      setSavingTables(false);
+    }
+  }
+
   useEffect(() => {
     /** Atajos de F1.14; solo con el POS activo y sin otro diálogo abierto (salvo Esc). */
     function onKey(e: KeyboardEvent) {
       const fKey = /^F([1-9]|1[0-2])$/.test(e.key);
-      const dialogOpen = checkoutOpen || customerDialogOpen || customItemOpen || discountOpen;
+      const dialogOpen =
+        checkoutOpen ||
+        customerDialogOpen ||
+        customItemOpen ||
+        discountOpen ||
+        !!document.querySelector("dialog[open]");
       if (fKey) e.preventDefault(); // El navegador no actúa con F1–F12.
       if (dialogOpen) return; // Esc lo maneja cada diálogo; F10 lo maneja el cobro.
 
@@ -143,40 +196,62 @@ export function PosScreen() {
     return () => window.removeEventListener("keydown", onKey);
   }, [checkoutOpen, customerDialogOpen, customItemOpen, discountOpen, can, branchId, openCheckout]);
 
-  const cart = (
-    <CartPanel
-      method={method}
-      onMethodChange={setMethod}
-      onCharge={openCheckout}
-      customerDialogOpen={customerDialogOpen}
-      onCustomerDialogOpenChange={setCustomerDialogOpen}
-      discountDialogOpen={discountOpen}
-      onDiscountDialogOpenChange={setDiscountOpen}
-      allowPriceOverride={settings?.pos.allow_price_override ?? false}
-      maxDiscountPct={Number(settings?.pos.max_discount_pct ?? 0)}
-      ticketWidth={settings?.print.ticket_width_mm ?? 80}
-    />
+  const subtitle =
+    businessType === "TIENDA" || businessType === "BODEGA"
+      ? "Escaneá códigos, pesá productos y cobrá."
+      : businessType === "LICORERA"
+        ? "Venta rápida por botella, unidad y combo."
+        : "Venta rápida en mostrador o para llevar.";
+
+  const actions = (
+    <>
+      {canSeeCash && cashOpenedAt !== undefined && (
+        <Link
+          href="/caja"
+          className="pvswitch"
+          title={cashOpenedAt ? "Ver la caja del turno" : "Abrí la caja para vender"}
+        >
+          <span className={`pvcashdot${cashOpenedAt ? "" : " off"}`} aria-hidden="true" />
+          {cashOpenedAt ? `Caja abierta · ${hour(cashOpenedAt)}` : "Caja cerrada · abrir turno"}
+        </Link>
+      )}
+      {can("settings:write") && settings && (
+        <label className="pvswitch" title="Activar la atención en mesas">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={usesTables}
+            aria-checked={usesTables}
+            disabled={savingTables}
+            onChange={(e) => toggleTables(e.target.checked)}
+          />
+          <span className="pvsw" aria-hidden="true" />
+          <span>Mesas</span>
+        </label>
+      )}
+    </>
   );
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <div className="flex min-w-0 flex-1 flex-col lg:w-3/5 lg:flex-none">
-        {notice && (
-          <p className="mx-6 mt-4 flex items-center justify-between rounded-xl bg-amber-50 p-3 text-sm text-amber-700">
-            {notice}
-            <button onClick={() => setNotice(null)} aria-label="Cerrar aviso">
-              <X className="size-4" />
-            </button>
-          </p>
-        )}
-        {loadError && (
-          <p className="mx-6 mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-600">
-            {loadError}{" "}
-            <button className="font-semibold underline" onClick={loadCatalog}>
-              Reintentar
-            </button>
-          </p>
-        )}
+    <NxPage kind="pv" title="Punto de venta" subtitle={subtitle} actions={actions}>
+      {notice && (
+        <p className="pvwarn pvnotice" role="status">
+          <span>{notice}</span>
+          <button type="button" className="pvlink" onClick={() => setNotice(null)} aria-label="Cerrar aviso">
+            ×
+          </button>
+        </p>
+      )}
+      {loadError && (
+        <p className="pvwarn pvnotice" role="alert">
+          <span>{loadError}</span>
+          <button type="button" className="pvlink" onClick={loadCatalog}>
+            Reintentar
+          </button>
+        </p>
+      )}
+
+      <div className="pvsplit">
         <CatalogPanel
           items={catalog}
           loading={loading}
@@ -184,50 +259,30 @@ export function PosScreen() {
           searchRef={searchRef}
           onCustomItem={can("pos:custom_item") ? () => setCustomItemOpen(true) : undefined}
         />
+        <CartPanel
+          onCharge={openCheckout}
+          customerDialogOpen={customerDialogOpen}
+          onCustomerDialogOpenChange={setCustomerDialogOpen}
+          discountDialogOpen={discountOpen}
+          onDiscountDialogOpenChange={setDiscountOpen}
+          allowPriceOverride={settings?.pos.allow_price_override ?? false}
+          maxDiscountPct={Number(settings?.pos.max_discount_pct ?? 0)}
+          ticketWidth={settings?.print.ticket_width_mm ?? 80}
+        />
       </div>
 
-      {/* Escritorio / tablet horizontal: carrito fijo a la derecha */}
-      <aside aria-label="Venta actual" className="hidden w-[38%] min-w-[380px] shrink-0 py-4 pr-4 lg:block">
-        <div className="h-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">{cart}</div>
-      </aside>
-
-      {/* Celular / tablet vertical: barra inferior que se expande como hoja */}
-      <button
-        data-cart-target
-        onClick={() => setCartOpen(true)}
-        className="fixed inset-x-3 bottom-3 z-20 flex h-14 items-center justify-between rounded-2xl bg-carbon px-5 text-[15px] font-semibold text-white tabular-nums shadow-[0_16px_32px_-12px_rgb(20_22_28/0.6)] lg:hidden"
-      >
-        <span>
-          {units} productos · {formatCOP(Number(quote?.total ?? 0))}
-        </span>
-        <span className="flex items-center gap-1">
-          Ver carrito <ChevronUp className="size-4" />
-        </span>
-      </button>
-      <div
-        className={cn(
-          "fixed inset-0 z-40 bg-slate-900/40 transition-opacity lg:hidden",
-          cartOpen ? "opacity-100" : "pointer-events-none opacity-0",
-        )}
-        onClick={() => setCartOpen(false)}
-      >
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className={cn(
-            "absolute inset-x-0 bottom-0 h-[88vh] overflow-hidden rounded-t-3xl transition-transform",
-            cartOpen ? "translate-y-0" : "translate-y-full",
-          )}
-        >
+      {/* Celular y tablet vertical: barra fija que lleva al ticket. */}
+      {units > 0 && (
+        <div className="pvbar">
+          <span>Venta · {units === 1 ? "1 unidad" : `${units} unidades`}</span>
           <button
-            onClick={() => setCartOpen(false)}
-            aria-label="Cerrar carrito"
-            className="absolute top-3 right-3 z-10 flex size-8 items-center justify-center rounded-full bg-slate-100"
+            type="button"
+            onClick={() => document.getElementById("pvTicket")?.scrollIntoView({ behavior: "smooth", block: "start" })}
           >
-            <X className="size-4" />
+            Ver pedido · {formatCOP(Number(quote?.total ?? 0))}
           </button>
-          {cart}
         </div>
-      </div>
+      )}
 
       <CustomItemDialog open={customItemOpen} onOpenChange={setCustomItemOpen} />
 
@@ -235,15 +290,18 @@ export function PosScreen() {
         open={checkoutOpen}
         onOpenChange={setCheckoutOpen}
         lines={lines}
-        initialMethod={method}
+        initialMethod="EFECTIVO"
         branchId={branchId}
         tipsEnabled={settings?.tips.enabled ?? false}
         suggestedTipPct={Number(settings?.tips.suggested_pct ?? 0)}
         ticketWidth={settings?.print.ticket_width_mm ?? 80}
         registerName={registerName}
+        onRequestInvoice={() => {
+          setCheckoutOpen(false);
+          setCustomerDialogOpen(true);
+        }}
         onCompleted={() => {
           clear();
-          setCartOpen(false);
           loadCatalog();
           searchRef.current?.focus();
         }}
@@ -260,6 +318,6 @@ export function PosScreen() {
           }}
         />
       )}
-    </div>
+    </NxPage>
   );
 }

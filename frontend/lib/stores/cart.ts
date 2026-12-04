@@ -3,7 +3,7 @@
 import { productImageUrl } from "@/lib/product-image";
 import { create } from "zustand";
 
-import type { CatalogItem, Customer, CustomTax, QuoteItemInput, QuoteResponse } from "@/lib/api";
+import type { CatalogItem, Customer, CustomTax, QuoteItemInput, QuoteResponse, SaleDelivery } from "@/lib/api";
 import { toNumber } from "@/lib/format";
 
 /**
@@ -40,7 +40,34 @@ export type CartLine = {
   /** F2.4: modificadores y opciones elegidas. */
   optionIds?: string[];
   optionNames?: string[];
+  /** Observación de la línea (se imprime en la comanda). */
+  note?: string | null;
 };
+
+/** Para llevar (o mostrador) o a domicilio. */
+export type DeliveryMode = "LLEVAR" | "DOMICILIO";
+
+export type DeliveryDraft = {
+  mode: DeliveryMode;
+  address: string;
+  phone: string;
+  /** Valor del domicilio en COP. */
+  fee: number;
+};
+
+/** Nombre del ítem libre que lleva el cobro del domicilio (el backend lo valida). */
+export const DELIVERY_LINE_NAME = "Domicilio";
+const FEE_KEY = "nexa.deliveryFee";
+
+function lastDeliveryFee(): number {
+  if (typeof window === "undefined") return 0;
+  const n = Number(localStorage.getItem(FEE_KEY));
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+function emptyDelivery(): DeliveryDraft {
+  return { mode: "LLEVAR", address: "", phone: "", fee: lastDeliveryFee() };
+}
 
 export type AddItemTier = {
   tierId: string;
@@ -79,6 +106,8 @@ export type HeldCart = {
     customer: Customer | null;
     customerAlias: string | null;
     couponCode: string | null;
+    orderNote?: string | null;
+    delivery?: DeliveryDraft;
   };
 };
 
@@ -98,6 +127,12 @@ type CartState = {
   couponDiscount: number;
   couponError: string | null;
   pendingOwnerPin: string | null;
+  /** Observación del pedido. */
+  orderNote: string;
+  delivery: DeliveryDraft;
+  setLineNote: (key: string, note: string | null) => void;
+  setOrderNote: (note: string) => void;
+  setDelivery: (patch: Partial<DeliveryDraft>) => void;
   add: (item: CatalogItem, tier?: AddItemTier, options?: AddItemOptions) => void;
   addCustom: (item: CustomItemInput) => void;
   setQty: (key: string, qty: number) => void;
@@ -138,6 +173,18 @@ export const useCart = create<CartState>((set) => ({
   couponDiscount: 0,
   couponError: null,
   pendingOwnerPin: null,
+  orderNote: "",
+  delivery: emptyDelivery(),
+  setLineNote: (key, note) =>
+    set((state) => ({
+      lines: state.lines.map((line) => (line.key === key ? { ...line, note: note?.trim() || null } : line)),
+    })),
+  setOrderNote: (orderNote) => set({ orderNote }),
+  setDelivery: (patch) =>
+    set((state) => {
+      if (patch.fee != null && typeof window !== "undefined") localStorage.setItem(FEE_KEY, String(patch.fee));
+      return { delivery: { ...state.delivery, ...patch } };
+    }),
   setCoupon: (couponCode) => set({ couponCode }),
   setCouponDiscount: (couponDiscount) => set({ couponDiscount }),
   setCouponError: (couponError) => set({ couponError }),
@@ -178,6 +225,7 @@ export const useCart = create<CartState>((set) => ({
               line.productId === item.product_id &&
               (line.tierId ?? null) === (tier?.tierId ?? state.customer?.price_tier_id ?? null) &&
               line.priceOverride == null &&
+              !line.note &&
               (!line.optionIds || line.optionIds.length === 0),
           )
         : null;
@@ -292,6 +340,8 @@ export const useCart = create<CartState>((set) => ({
       customer: held.cart.customer,
       customerAlias: held.cart.customerAlias,
       couponCode: held.cart.couponCode,
+      orderNote: held.cart.orderNote ?? "",
+      delivery: held.cart.delivery ?? emptyDelivery(),
       couponDiscount: 0,
       couponError: null,
       quote: null,
@@ -310,6 +360,8 @@ export const useCart = create<CartState>((set) => ({
       couponDiscount: 0,
       couponError: null,
       pendingOwnerPin: null,
+      orderNote: "",
+      delivery: emptyDelivery(),
     }),
 }));
 
@@ -319,8 +371,8 @@ export function linePrice(line: CartLine): number {
 }
 
 /** Ítems para la API (cotización y venta), en el formato de `SaleItem`. */
-export function toSaleItems(lines: CartLine[]): QuoteItemInput[] {
-  return lines.map((line) =>
+export function toSaleItems(lines: CartLine[], delivery?: DeliveryDraft): QuoteItemInput[] {
+  const items: QuoteItemInput[] = lines.map((line) =>
     line.productId === null
       ? {
           product_id: null,
@@ -328,6 +380,7 @@ export function toSaleItems(lines: CartLine[]): QuoteItemInput[] {
           custom_tax: line.customTax ?? "EXENTO",
           qty: String(line.qty),
           unit_price_override: String(line.unitPrice),
+          note: line.note ?? null,
         }
       : {
           product_id: line.productId,
@@ -337,8 +390,27 @@ export function toSaleItems(lines: CartLine[]): QuoteItemInput[] {
           price_override_reason: line.priceOverride != null ? line.overrideReason ?? null : null,
           discount_pct: line.discountPct != null ? String(line.discountPct) : null,
           option_ids: line.optionIds ?? [],
+          note: line.note ?? null,
         },
   );
+  // El domicilio se cobra como un ítem libre más: así cuadran cotización, total y DIAN.
+  // TODO(contador): confirmar el impuesto del cobro del domicilio; por ahora va exento.
+  if (delivery?.mode === "DOMICILIO" && delivery.fee > 0 && lines.length > 0) {
+    items.push({
+      product_id: null,
+      custom_name: DELIVERY_LINE_NAME,
+      custom_tax: "EXENTO",
+      qty: "1",
+      unit_price_override: String(delivery.fee),
+    });
+  }
+  return items;
+}
+
+/** Datos de entrega para el cobro, o null si la venta es para llevar. */
+export function toSaleDelivery(delivery: DeliveryDraft): SaleDelivery | null {
+  if (delivery.mode !== "DOMICILIO") return null;
+  return { address: delivery.address.trim(), phone: delivery.phone.trim() || null, fee: String(delivery.fee) };
 }
 
 export type CartTotals = { subtotal: number; tax: number; total: number; units: number; discountTotal: number };

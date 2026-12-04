@@ -27,6 +27,7 @@ const METHOD_LABELS: Record<PaymentMethod, string> = {
   EFECTIVO: "Efectivo",
   DATAFONO: "Datáfono",
   QR: "QR",
+  TRANSFERENCIA: "Transferencia",
   CREDITO: "Crédito",
 };
 

@@ -1,21 +1,35 @@
 "use client";
 
 import { useMemo, useRef, useState, type RefObject } from "react";
-import { Plus, Search } from "lucide-react";
 
+import { NxIcon } from "@/components/nexa/nx";
 import type { CatalogItem } from "@/lib/api";
-import { formatCOP, toNumber } from "@/lib/format";
+import { formatCOP, formatQty, toNumber } from "@/lib/format";
 import { useCart, type AddItemTier } from "@/lib/stores/cart";
-import { cn } from "@/lib/utils";
 
-import { flyToCart } from "@/lib/fly-to-cart";
 import { productImageUrl } from "@/lib/product-image";
 
 import { ProductArt } from "./product-art";
 
 const LOW_STOCK = 10;
 
-/** Componente compartido "Catálogo": buscador + categorias + grilla. */
+function ScanIcon() {
+  return (
+    <svg
+      width={14}
+      height={14}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      aria-hidden="true"
+    >
+      <path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M21 6v12" />
+    </svg>
+  );
+}
+
+/** Catálogo del POS (diseño definitivo): buscador con lector, categorías y tarjetas. */
 export function CatalogPanel({
   items,
   loading,
@@ -107,76 +121,68 @@ export function CatalogPanel({
   }
 
   return (
-    <section aria-label="Catálogo" className="flex min-h-0 flex-1 flex-col gap-4 px-4 pt-5 lg:px-6">
-      <div className="flex flex-wrap items-center gap-2.5">
-        <label className="flex h-14 min-w-0 flex-[1_1_320px] items-center gap-2 rounded-[14px] border-2 border-indigo-600 bg-white px-4 text-indigo-600 shadow-[0_0_0_4px_rgb(61_79_224/0.14)]">
-          <Search className="size-[22px] shrink-0" strokeWidth={2} aria-hidden />
-          <span className="sr-only">Buscar producto</span>
-          <input
-            ref={searchRef}
-            autoFocus
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") handleEnter();
-              else if (e.key.length === 1) keyTimes.current = [...keyTimes.current.slice(-40), performance.now()];
-            }}
-            placeholder="Buscar o escanear código de barras (F2)"
-            className="h-full min-w-0 flex-1 bg-transparent text-base text-slate-900 outline-none placeholder:text-slate-400"
-          />
-          <kbd className="hidden rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500 sm:block">F2</kbd>
-        </label>
-        <span className="hidden h-8 items-center gap-1.5 rounded-full bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 sm:inline-flex">
-          <span className="size-[7px] rounded-full bg-emerald-500" />
-          Lector activo
+    <section className="pvcat" aria-label="Catálogo">
+      <div className="pvsearch">
+        <NxIcon name="search" size={18} />
+        <input
+          ref={searchRef}
+          autoFocus
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") handleEnter();
+            else if (e.key.length === 1) keyTimes.current = [...keyTimes.current.slice(-40), performance.now()];
+          }}
+          placeholder="Buscar o escanear código"
+          aria-label="Buscar producto o escanear código de barras (F2)"
+          autoComplete="off"
+        />
+        <span className="pvscan">
+          <ScanIcon /> Escáner
         </span>
-        {onCustomItem && (
-          <button
-            type="button"
-            onClick={onCustomItem}
-            className="h-12 shrink-0 rounded-xl border border-slate-300 bg-white px-5 text-[15px] font-semibold text-slate-900 shadow-xs transition-transform hover:bg-slate-50 active:scale-[0.97]"
-          >
-            Ítem libre
-          </button>
-        )}
       </div>
 
       {scanMessage && (
-        <p className="flex items-center justify-between rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-700">
-          {scanMessage}
-          <button onClick={() => setScanMessage(null)} className="text-xs font-semibold underline">
+        <p className="pvwarn" role="status">
+          {scanMessage}{" "}
+          <button type="button" className="pvlink" onClick={() => setScanMessage(null)}>
             Cerrar
           </button>
         </p>
       )}
 
-      <div role="group" aria-label="Categorías" className="-mx-1 flex gap-2 overflow-x-auto px-1 py-0.5 [scrollbar-width:none]">
+      <div className="pvchips" role="group" aria-label="Categorías">
         {[null, ...categories].map((name) => (
           <button
             key={name ?? "all"}
-            onClick={() => setCategory(name)}
+            type="button"
+            className={category === name ? "on" : ""}
             aria-pressed={category === name}
-            className={cn(
-              "h-10 shrink-0 rounded-full border px-4 text-[13px] whitespace-nowrap transition-colors",
-              category === name
-                ? "border-carbon bg-carbon font-semibold text-white"
-                : "border-slate-200 bg-white font-medium text-slate-700 hover:bg-slate-50",
-            )}
+            onClick={() => setCategory(name)}
           >
-            {name ?? "Todas"}
+            {name ?? "Todos"}
           </button>
         ))}
+        {onCustomItem && (
+          <button type="button" onClick={onCustomItem}>
+            + Ítem libre
+          </button>
+        )}
       </div>
 
-      <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(172px,1fr))] gap-3 overflow-y-auto pb-24 lg:pb-4">
+      <div className="pvgrid">
         {loading &&
           Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="h-[236px] animate-pulse rounded-[22px] bg-slate-200/60" />
+            <div key={i} className="pvcard" aria-hidden style={{ height: 176, background: "#f3f4f8" }} />
           ))}
         {!loading && visible.length === 0 && (
-          <p className="col-span-full py-12 text-center text-sm text-slate-500">
-            No hay productos que coincidan con “{query}”.
-          </p>
+          <div className="pvempty">
+            <NxIcon name="search" size={28} />
+            <b>Sin resultados</b>
+            <span>
+              {query ? `No hay productos que coincidan con “${query}”.` : "No hay productos en esta categoría."}
+            </span>
+          </div>
         )}
         {!loading && visible.map((item) => <ProductCard key={item.product_id} item={item} onAdd={onAdd} />)}
       </div>
@@ -189,30 +195,18 @@ function ProductCard({ item, onAdd }: { item: CatalogItem; onAdd: (item: Catalog
   const soldOut = available != null && available <= 0;
   const low = available != null && available > 0 && available <= LOW_STOCK;
   const photo = productImageUrl(item.product_id, item.image_version);
-  const artRef = useRef<HTMLSpanElement>(null);
-  const inCart = useCart((st) =>
-    st.lines.reduce((n, l) => n + (l.productId === item.product_id ? l.qty : 0), 0),
-  );
-  const [pressed, setPressed] = useState(0);
+  const price = toNumber(item.price) ?? 0;
+  const inCart = useCart((st) => st.lines.reduce((n, l) => n + (l.productId === item.product_id ? l.qty : 0), 0));
 
   return (
     <button
       type="button"
+      className={`pvcard${inCart > 0 ? " in" : ""}`}
       disabled={soldOut}
-      onClick={() => {
-        onAdd(item);
-        flyToCart(artRef.current);
-        setPressed((n) => n + 1);
-      }}
-      className={cn(
-        "group relative flex flex-col gap-2 rounded-[22px] bg-white p-2 pb-3 text-left shadow-[0_1px_2px_rgb(20_22_28/0.04),0_14px_32px_-22px_rgb(20_22_28/0.35)] ring-1 ring-slate-200/70 transition-[transform,box-shadow] duration-200 ease-[cubic-bezier(.2,.7,.2,1)]",
-        inCart > 0 && "ring-2 ring-indigo-600",
-        soldOut
-          ? "cursor-not-allowed opacity-55"
-          : "hover:-translate-y-1 hover:shadow-[0_2px_4px_rgb(20_22_28/0.05),0_24px_40px_-20px_rgb(61_79_224/0.35)] active:scale-[0.97]",
-      )}
+      onClick={() => onAdd(item)}
+      aria-label={`Agregar ${item.name}, ${formatCOP(price)}`}
     >
-      <span ref={artRef} className="relative grid h-[168px] place-items-center overflow-hidden rounded-[18px] bg-[radial-gradient(circle_at_50%_32%,#FFFFFF_0%,#F3F4F8_62%,#E9EBF1_100%)]">
+      <span className="pvimg">
         {photo ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -220,59 +214,20 @@ function ProductCard({ item, onAdd }: { item: CatalogItem; onAdd: (item: Catalog
             alt=""
             loading="lazy"
             decoding="async"
-            className={cn(
-              "absolute inset-0 size-full object-contain px-3 pt-2.5 pb-4 mix-blend-multiply transition-transform duration-300 group-hover:scale-[1.06]",
-              soldOut && "grayscale",
-            )}
+            style={soldOut ? { filter: "grayscale(1)" } : undefined}
           />
         ) : (
-          <span className="transition-transform duration-300 group-hover:scale-[1.06]">
-            <ProductArt name={item.name} category={item.category} muted={soldOut} height={130} bare />
-          </span>
+          <ProductArt name={item.name} category={item.category} muted={soldOut} height={96} bare />
         )}
-        <span aria-hidden data-fly-skip className="absolute inset-x-14 bottom-3 h-2 rounded-full bg-slate-900/10 blur-sm" />
-        {inCart > 0 && (
-          <span
-            key={inCart}
-            data-fly-skip
-            className="nx-pop absolute top-2 right-2 grid h-7 min-w-7 place-items-center rounded-full bg-indigo-600 px-2 text-[13px] font-bold text-white tabular-nums shadow-[0_6px_14px_-4px_rgb(61_79_224/0.6)]"
-          >
-            ×{inCart}
-          </span>
-        )}
-        {(soldOut || low) && (
-          <span
-            data-fly-skip
-            className={cn(
-              "absolute top-2 left-2 inline-flex h-[22px] items-center rounded-full px-2 text-[11px] font-semibold whitespace-nowrap backdrop-blur",
-              soldOut ? "bg-rose-50/90 text-rose-700" : "bg-amber-50/90 text-amber-700",
-            )}
-          >
-            {soldOut ? "Sin existencias" : `Quedan ${available}`}
-          </span>
-        )}
+        {inCart > 0 && <span className="pvbadge">{inCart}</span>}
       </span>
-      <span className="line-clamp-2 min-h-[38px] px-1.5 text-sm leading-[1.35] font-medium text-slate-900">{item.name}</span>
-      <span className="mt-auto flex items-center justify-between gap-2 px-1.5">
-        <span
-          className={cn(
-            "text-lg font-bold tracking-[-0.02em] tabular-nums",
-            soldOut ? "text-slate-400 line-through" : "text-slate-900",
-          )}
-        >
-          {formatCOP(toNumber(item.price) ?? 0)}
-        </span>
-        {!soldOut && (
-          <span
-            key={pressed}
-            aria-hidden
-            className={cn(
-              "grid size-8 shrink-0 place-items-center rounded-full bg-carbon text-white transition-transform group-hover:scale-110 group-active:scale-95",
-              pressed > 0 && "nx-pop",
-            )}
-          >
-            <Plus className="size-4" strokeWidth={2.4} />
-          </span>
+      <span className="pvname">{item.name}</span>
+      <span className="pvfoot">
+        <b>{formatCOP(price)}</b>
+        {available != null && (
+          <small className={soldOut ? "out" : low ? "low" : ""}>
+            {soldOut ? "Agotado" : `${formatQty(available)} und`}
+          </small>
         )}
       </span>
     </button>

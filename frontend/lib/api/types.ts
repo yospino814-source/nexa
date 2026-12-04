@@ -61,6 +61,8 @@ export type Order = {
   refunded_amount?: Decimal;
   /** F1.12: motivo de anulación. */
   void_reason?: string | null;
+  /** Observación del pedido (se imprime en la comanda). */
+  note?: string | null;
 };
 
 /** src/orders.rs::OrderItem */
@@ -87,6 +89,8 @@ export type OrderItem = {
   tax_amount: Decimal;
   station_id: number | null;
   status_id: number | null;
+  /** Observación de la línea. */
+  note?: string | null;
 };
 
 export type Role =
@@ -120,7 +124,7 @@ export type BranchAccess = {
 
 // ------------------------------------------------------ venta de mostrador
 
-export type PaymentMethod = "EFECTIVO" | "DATAFONO" | "QR" | "CREDITO";
+export type PaymentMethod = "EFECTIVO" | "DATAFONO" | "QR" | "TRANSFERENCIA" | "CREDITO";
 
 export type CreditFrequency = "SEMANAL" | "QUINCENAL" | "MENSUAL";
 export type CreditInterestType = "SIMPLE" | "CUOTA_FIJA";
@@ -170,6 +174,16 @@ export type QuoteItemInput = {
   price_override_reason?: string | null;
   /** Impuesto del ítem libre (F1.9). */
   custom_tax?: CustomTax | null;
+  /** Observación de la línea; se imprime en la comanda. Máx. 140 caracteres. */
+  note?: string | null;
+};
+
+/** Datos de entrega de una venta a domicilio hecha en el POS. */
+export type SaleDelivery = {
+  address: string;
+  phone?: string | null;
+  /** Valor del domicilio; también viaja como ítem libre "Domicilio". */
+  fee: Decimal;
 };
 
 export type CustomTax = "IVA19" | "IVA5" | "INC8" | "EXENTO";
@@ -263,6 +277,10 @@ export type CheckoutRequest = {
   credit_plan?: CreditPlan | null;
   credit_override_reason?: string | null;
   discount_owner_pin?: string | null;
+  /** Observación del pedido. Máx. 140 caracteres. */
+  note?: string | null;
+  /** Si viene, la venta es a domicilio y aparece en Domicilios y recogidas. */
+  delivery?: SaleDelivery | null;
 };
 
 export type SaleRequest = CheckoutRequest;
@@ -290,6 +308,19 @@ export type CheckoutResponse = {
   change_due: Decimal;
   /** Documento equivalente electronico DIAN; PENDIENTE hasta que se transmita. */
   fiscal_status: FiscalStatus;
+  /** Domicilio vendido desde el POS: el pedido que quedó en el tablero de domicilios. */
+  delivery?: SaleDeliveryOrder | null;
+};
+
+/** Pedido de domicilio que crea la venta (POST /v1/sales con `delivery`). */
+export type SaleDeliveryOrder = {
+  id: Uuid;
+  /** "D-0001": consecutivo propio por sede. */
+  code: string;
+  address: string | null;
+  phone: string | null;
+  fee: Decimal;
+  status: string;
 };
 
 // ------------------------------------------------------------------- cuentas abiertas (M23)
@@ -2308,7 +2339,7 @@ export type FiscalTestResult = { ok: boolean; provider: FiscalProvider; message:
 /** Estados de un pedido por WhatsApp (src/whatsapp/engine.rs::OrderStatus). */
 export type WaOrderStatus = "NUEVO" | "PREPARANDO" | "EN_CAMINO" | "ENTREGADO" | "CANCELADO";
 
-export type WaOrderItem = { product_id: Uuid; name: string; qty: number; unit_price: Decimal };
+export type WaOrderItem = { product_id: Uuid; name: string; qty: number; unit_price: Decimal; note?: string | null };
 
 /** GET /v1/whatsapp/orders */
 export type WaOrder = {
@@ -2316,7 +2347,10 @@ export type WaOrder = {
   branch_id: Uuid;
   code: string;
   customer_id: Uuid | null;
-  wa_phone: string;
+  /** Número de WhatsApp; null en los pedidos del POS. */
+  wa_phone: string | null;
+  /** Teléfono que anota el cajero en un domicilio del POS. */
+  contact_phone?: string | null;
   contact_name: string | null;
   items: WaOrderItem[];
   subtotal: Decimal;
@@ -2326,13 +2360,17 @@ export type WaOrder = {
   address: string | null;
   zone_name: string | null;
   age_confirmed: boolean;
-  /** LINK (pago adelantado), EFECTIVO o DATAFONO al recibir. */
-  payment_method: "LINK" | "EFECTIVO" | "DATAFONO" | string;
+  /** LINK (pago adelantado), EFECTIVO o DATAFONO al recibir; POS si ya se cobró en mostrador. */
+  payment_method: "LINK" | "EFECTIVO" | "DATAFONO" | "POS" | string;
   payment_status: "PENDIENTE" | "PAGADO" | string;
   payment_reference: string | null;
   status: WaOrderStatus;
   courier_name: string | null;
   sale_id: Uuid | null;
+  /** WHATSAPP (llegó por el bot) o POS (domicilio vendido en mostrador). */
+  channel?: "WHATSAPP" | "POS";
+  /** Observación del pedido. */
+  note?: string | null;
   created_at: string;
   updated_at: string;
 };

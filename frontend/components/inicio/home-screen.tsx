@@ -14,6 +14,7 @@ const METHOD: Record<PaymentMethod, string> = {
   EFECTIVO: "Efectivo",
   DATAFONO: "Datáfono",
   QR: "Nequi / QR",
+  TRANSFERENCIA: "Transferencia",
   CREDITO: "Fiado",
 };
 
@@ -134,7 +135,7 @@ export function HomeScreen() {
     ...late.map((o) => ({
       tone: "red" as const,
       title: `${o.code} lleva ${minutesSince(o.created_at)} min`,
-      detail: `${o.pickup ? "Recogida" : "Domicilio"} · ${o.contact_name ?? o.wa_phone}`,
+      detail: `${o.pickup ? "Recogida" : "Domicilio"} · ${o.contact_name ?? o.contact_phone ?? o.wa_phone ?? "Cliente"}`,
       href: "/pedidos",
       action: "Ver",
     })),

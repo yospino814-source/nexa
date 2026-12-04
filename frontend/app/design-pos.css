@@ -1,0 +1,350 @@
+/*
+ * Punto de venta y cobro del diseño definitivo (clases .pv*, .pvmodal y
+ * .fastpay del prototipo nexa/diseno-final/index.html). Reglas copiadas
+ * del prototipo en su mismo orden; las de mesas y salón llegan con esa
+ * pantalla. No editar a mano sin revisar el diseño.
+ */
+
+/* Base de los diálogos del prototipo (<dialog id="edit">). */
+dialog.pvmodal {
+  border: 1px solid #dce0ea;
+  border-radius: 14px;
+  padding: 22px;
+  max-width: 95vw;
+  color: #171a25;
+  font: 14px/1.4 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+dialog.pvmodal[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 90vh;
+  overflow: auto;
+}
+.pvmodal .opshead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+dialog.pvmodal::backdrop {
+  background: #0005;
+}
+dialog.pvmodal[open],
+dialog.fastpay[open] {
+  animation: nxModal 220ms var(--nx-ease);
+}
+@keyframes nxModal {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.pvmodal[open],
+  dialog.fastpay[open] {
+    animation: none;
+  }
+}
+
+.fastpay{width:min(960px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);padding:0;border:1px solid #e5e7ef;border-radius:18px;background:#fff;color:#171b29;color-scheme:light;box-shadow:0 22px 75px #10152540;overflow:auto;font:14px/1.45 system-ui,sans-serif}
+.fastpay::backdrop{background:#15192775}
+.fastpay *{box-sizing:border-box}
+.fastpay button{font:inherit;cursor:pointer}
+.fastpay button:disabled{opacity:.45;cursor:not-allowed}
+.fastpay input,.fastpay select{width:100%;border:1px solid #dfe2e9;background:#fff;color:#171b29;border-radius:9px;padding:11px 12px;font:inherit;min-width:0}
+.fastpay input:focus,.fastpay select:focus{outline:2px solid #4c53dd;outline-offset:1px}
+.fastpay .fphead{display:flex;justify-content:space-between;align-items:center;padding:20px 24px;border-bottom:1px solid #e9ebf0;gap:12px}
+.fastpay h2{margin:0;font-size:20px}
+.fastpay h3{margin:0;font-size:15px}
+.fastpay .fpsub{color:#687184;font-size:12px}
+.fastpay .fpclose{border:0;background:#f4f5f8;color:#475065;width:36px;height:36px;border-radius:9px;font-size:21px}
+.fastpay .fpgrid{display:grid;grid-template-columns:1fr 1.1fr}
+.fastpay .fpleft,.fastpay .fpright{padding:22px 24px;min-width:0}
+.fastpay .fpleft{background:#fafbfc;border-right:1px solid #e9ebf0}
+.fastpay .fprow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #e9ebf0}
+.fastpay .fprow:last-child{border-bottom:0}
+.fastpay .fpitems{margin:12px 0;max-height:190px;overflow:auto}
+.fastpay .fpbig{font-size:27px;font-weight:750;letter-spacing:-.6px}
+.fastpay .fpsum{padding:14px 16px;background:#eef0ff;border-radius:12px;color:#292e94;margin:14px 0}
+.fastpay .fpsum .fprow{padding:0;border:0}
+.fastpay .fpdoc{border:1px solid #e2e5eb;border-radius:12px;background:white;padding:13px;margin-top:13px}
+.fastpay .fpdoc button{background:white;border:1px solid #e0e3eb;border-radius:8px;color:#424bd7;padding:9px 11px;width:100%;text-align:left;margin-top:8px}
+.fastpay .fpdoc button[aria-expanded=true]{background:#eef0ff;border-color:#9ca4f4}
+.fastpay .fpdocfields{display:grid;gap:8px;margin-top:12px}
+.fastpay label{display:grid;gap:5px;font-size:12px;font-weight:600;color:#3e4658}
+.fastpay .fpmethods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0 18px}
+.fastpay .fpmethod{display:flex;align-items:center;gap:9px;text-align:left;padding:12px 11px;border:1px solid #e0e3eb;border-radius:10px;background:#fff;color:#23283a;font-weight:650;min-height:48px}
+.fastpay .fpmethod.on{background:#eef0ff;color:#343ac2;border:1.5px solid #4c53dd}
+.fastpay .fpmethod svg{width:20px;height:20px;flex:none}
+.fastpay .fpquick{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0 12px}
+.fastpay .fpquick button{background:#fff;border:1px solid #dfe2e9;color:#30394b;border-radius:99px;padding:7px 11px;font-size:12px}
+.fastpay .fpquick button:last-child{color:#3d44ca;border-color:#7b83e8}
+.fastpay .fppaid{display:flex;justify-content:space-between;gap:8px;color:#626c80;font-size:12px}
+.fastpay .fpbar{height:6px;background:#eaecf2;border-radius:8px;margin:7px 0 15px;overflow:hidden}
+.fastpay .fpbar i{display:block;height:100%;background:#3d4fe0;border-radius:8px}
+.fastpay .fpchange{display:flex;justify-content:space-between;align-items:center;background:#e9f8f2;color:#13764e;padding:12px 14px;border-radius:9px;margin:12px 0}
+.fastpay .fpchange b{font-size:19px}
+.fastpay .fpconfirm{display:block;background:#109b69;border:0;color:white;font-weight:700;border-radius:11px;width:100%;padding:14px 12px;margin-top:14px}
+.fastpay .fpconfirm:hover:not(:disabled){background:#087c53}
+.fastpay .fperror{color:#a33524;font-size:12px;min-height:16px;margin-top:8px}
+.fastpay .fpmixedrow{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:10px;margin:8px 0}
+.fastpay .fpmixedrow span{font-size:13px}
+.fastpay .fpmutedbox{background:#f5f6f9;padding:13px;border-radius:9px;color:#5d6678;font-size:12px}
+.fastpay .fpfoot{padding:10px 24px;border-top:1px solid #e9ebf0;color:#747d8d;font-size:11px}
+.fastpay .fpback{background:transparent;border:0;color:#616b7d;font-size:12px;padding:8px 0;width:100%}
+.fastpay .fptip{display:flex;gap:7px;align-items:center;margin:9px 0}
+.fastpay .fptip button{border:1px solid #dfe2e9;background:#fff;color:#30394b;border-radius:99px;padding:6px 10px;font-size:12px}
+.fastpay .fptip button.on{background:#eef0ff;border-color:#4c53dd;color:#343ac2}
+@media(max-width:700px){.fastpay{width:calc(100vw - 16px);max-height:calc(100dvh - 16px);border-radius:13px}}
+@media(max-width:700px){.fastpay .fpgrid{grid-template-columns:1fr}}
+@media(max-width:700px){.fastpay .fpleft,.fastpay .fpright{padding:15px 16px}}
+@media(max-width:700px){.fastpay .fpleft{border-right:0;border-bottom:1px solid #e9ebf0}}
+@media(max-width:700px){.fastpay .fphead{padding:13px 16px}}
+@media(max-width:700px){.fastpay .fpitems{max-height:120px}}
+@media(max-width:700px){.fastpay .fpbig{font-size:24px}}
+@media(max-width:700px){.fastpay .fpfoot{padding:10px 16px}}
+.pv{--pv:#3d4fe0;--pvd:#2f3fc4;--pvt:#eef0fd;--ink:#171a25;--mut:#5b6170;--line:#e3e6ee;--bg2:#f7f8fb;color:var(--ink);font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif}
+.pv *{box-sizing:border-box;min-width:0}
+.pv button{font:inherit;cursor:pointer;color:inherit;margin:0}
+.pv button:focus-visible,.pvmodal button:focus-visible,.pv input:focus-visible,.pv textarea:focus-visible{outline:3px solid rgba(61,79,224,.35);outline-offset:2px}
+.pv button:disabled{cursor:not-allowed;opacity:.5}
+.mxactions .pvmode,.pvmode{display:inline-flex;gap:4px;padding:4px;background:#e9ebf3;border-radius:12px}
+.pvmode button{white-space:nowrap;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:0;border-radius:9px;background:transparent;color:#3d4250;font-weight:600;font-size:14px;cursor:pointer}
+.pvmode button.on{background:#fff;color:var(--pv,#3d4fe0);box-shadow:0 1px 3px rgba(23,26,37,.12)}
+.pvmode em{font-style:normal;font-size:12px;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:#3d4fe0;color:#fff;display:inline-flex;align-items:center;justify-content:center}
+.pvsplit{display:grid;grid-template-columns:minmax(0,1fr) 392px;gap:20px;align-items:start}
+.pvcat{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.pvsearch{position:relative;display:flex;align-items:center}
+.pvsearch>svg{position:absolute;left:14px;color:var(--mut)}
+.pvsearch input{width:100%;height:50px;border:1px solid #d5d8e0;border-radius:12px;background:var(--bg2);padding:0 118px 0 44px;font:16px Inter,system-ui,sans-serif;color:var(--ink)}
+.pvsearch input:focus{background:#fff;border-color:var(--pv)}
+.pvscan{position:absolute;right:8px;display:flex;align-items:center;gap:6px;height:34px;padding:0 10px;border-radius:8px;background:#eceef4;color:#3d4250;font-size:12px;font-weight:600}
+.pvchips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+.pv .pvchips button{flex:none;min-height:40px;padding:0 14px;border:1px solid #d5d8e0;border-radius:999px;background:#fff;font-size:14px;font-weight:600;color:#2a2e3b}
+.pv .pvchips button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.pvgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:12px}
+.pv .pvcard{position:relative;display:flex;flex-direction:column;text-align:left;padding:0;border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden;transition:border-color .15s,box-shadow .15s,transform .1s}
+.pv .pvcard:hover:not(:disabled){border-color:#b9bfd0;box-shadow:0 4px 14px rgba(23,26,37,.08)}
+.pv .pvcard:active:not(:disabled){transform:scale(.98)}
+.pv .pvcard.in{border-color:var(--pv);box-shadow:0 0 0 1px var(--pv) inset}
+.pvimg{position:relative;height:112px;background:#f3f4f8;display:flex;align-items:center;justify-content:center}
+.pvimg img{width:100%;height:100%;object-fit:contain;padding:6px;mix-blend-mode:multiply}
+.pvimg>svg{color:#b5b0d8}
+.pvbadge{position:absolute;top:8px;right:8px;min-width:26px;height:26px;padding:0 7px;border-radius:999px;background:var(--pv);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.pvname{padding:10px 12px 4px;font-size:14px;font-weight:600;line-height:1.3;min-height:44px}
+.pvfoot{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 8px;padding:0 12px 12px}
+.pvfoot b{font-size:16px;white-space:nowrap}
+.pvfoot b small{font-weight:500;color:var(--mut)}
+.pvfoot>small{font-size:12px;color:var(--mut);white-space:nowrap}
+.pvfoot>small.low{color:#93370d;font-weight:600}
+.pvfoot>small.out{color:#b42318;font-weight:600}
+.pvempty{display:flex;flex-direction:column;align-items:center;gap:4px;padding:36px 16px;text-align:center;color:var(--mut);grid-column:1/-1}
+.pvempty svg{color:#a3a9b8;margin-bottom:6px}
+.pvempty b{color:var(--ink)}
+.pvticket{position:sticky;top:16px;background:#fff;border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column;max-height:calc(100dvh - 32px);overflow:hidden}
+.pvth{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:16px 18px 12px;border-bottom:1px solid #eef0f4}
+.pvth h2{margin:0;font-size:20px;font-weight:700}
+.pvth p{margin:2px 0 0;font-size:13px;color:var(--mut)}
+.pvtrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pv .pvlink{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--pv);font-weight:600;font-size:14px}
+.pv .pvlink:hover{background:var(--pvt)}
+.pv .pvlink.danger{color:#b42318;align-self:center}
+.pvst{font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px}
+.pvst.ocupada{background:#e6ebff;color:#2c3aa8}
+.pvst.pendiente{background:#fef0c7;color:#7a2e0e}
+.pvst.cuenta{background:#f1e6ff;color:#5b21a6}
+.pvst.libre{background:#dcfae6;color:#085d3a}
+.pvmeta{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 18px;flex-wrap:wrap}
+.pv .pvchipbtn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid #d5d8e0;border-radius:999px;background:#fff;font-size:13px;font-weight:600}
+.pvguests{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut)}
+.pvstep{display:inline-flex;align-items:center;border:1px solid #d5d8e0;border-radius:10px;background:#fff}
+.pv .pvstep button,.pvmodal .pvstep button{width:40px;height:40px;border:0;background:transparent;display:flex;align-items:center;justify-content:center;border-radius:9px}
+.pv .pvstep button:hover{background:#f1f2f6}
+.pvstep span{min-width:28px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.pvstep.sm button{width:36px;height:36px}
+.pvtools{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:0 18px 12px}
+.pv .pvtools button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:60px;padding:6px 2px;border:1px solid var(--line);border-radius:10px;background:var(--bg2);font-size:11.5px;font-weight:600;line-height:1.15;text-align:center;color:#2a2e3b}
+.pv .pvtools button:hover{border-color:#b9bfd0;background:#fff}
+.pvtools svg{color:var(--pv)}
+.pvscroll{overflow:auto;flex:1 1 auto;padding:0 18px;border-top:1px solid #eef0f4}
+.pvticket>.pvlines,.pvticket>.pvempty{overflow:auto;flex:1 1 auto;padding:0 18px}
+.pvgroup{display:flex;align-items:center;gap:8px;margin:14px 0 2px;font-size:12px;font-weight:700;color:#93370d;text-transform:none}
+.pvgroup::before{content:'';width:8px;height:8px;border-radius:50%;background:#f79009}
+.pvgroup.ok{color:#085d3a}
+.pvgroup.ok::before{background:#17b26a}
+.pvlines{list-style:none;margin:0;padding:0}
+.pvline{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"main step tot" "act act act";gap:6px 10px;align-items:center;padding:12px 0;border-bottom:1px solid #eef0f4}
+.pvline:last-child{border-bottom:0}
+.pvlmain{grid-area:main}
+.pvline .pvstep,.pvqtyro{grid-area:step}
+.pvltot{grid-area:tot;font-size:15px;white-space:nowrap;text-align:right;min-width:78px;font-variant-numeric:tabular-nums}
+.pvlname{display:flex;align-items:center;gap:6px;font-size:14px;line-height:1.3}
+.pvnote{display:flex;align-items:flex-start;gap:4px;margin-top:3px;font-size:12.5px;color:#7a2e0e;background:#fffaeb;border-radius:6px;padding:3px 6px;width:fit-content;max-width:100%}
+.pvnote svg{flex:none;margin-top:2px}
+.pvlsub{font-size:12px;color:var(--mut);margin-top:2px}
+.pvqtyro{font-weight:700;color:var(--mut);padding:0 6px}
+.pvlact{grid-area:act;display:flex;gap:6px;justify-content:flex-end;margin-top:-4px}
+.pv .pvlact button{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:0 9px;border:0;border-radius:7px;background:transparent;color:var(--mut);font-size:12.5px;font-weight:600}
+.pv .pvlact button:hover{background:#f1f2f6;color:var(--ink)}
+.pvordernote{display:flex;flex-direction:column;gap:6px;margin:14px 0 16px;font-size:13px;font-weight:600;color:#3d4250}
+.pvordernote textarea{width:100%;border:1px solid #d5d8e0;border-radius:10px;padding:10px;font:14px Inter,system-ui,sans-serif;resize:vertical;background:var(--bg2)}
+.pvtf{padding:14px 18px 18px;border-top:1px solid #eef0f4;display:flex;flex-direction:column;gap:8px;background:#fff}
+.pvrow{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:#3d4250}
+.pvtot{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.pvtot span{font-weight:600}
+.pvtot b{font-size:28px;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.pvtaxnote,.pvhint{font-size:12px;color:var(--mut);margin-top:-4px}
+.pv .pvpay{display:flex;align-items:center;justify-content:center;gap:8px;min-height:54px;border:0;border-radius:12px;background:var(--pv);color:#fff;font-size:17px;font-weight:700}
+.pv .pvpay:hover:not(:disabled){background:var(--pvd)}
+.pv .pvpay.send{background:#1d2030}
+.pv .pvpay.send:hover{background:#000}
+.pvsec{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.pv .pvsec button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border:1px solid #d5d8e0;border-radius:10px;background:#fff;font-size:14px;font-weight:600}
+.pv .pvsec button:hover:not(:disabled){border-color:#9aa1b3}
+.pvtn{font-size:28px;font-weight:800;line-height:1;letter-spacing:-.02em}
+.pvtinfo{display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--mut);margin-top:auto}
+.pvtamt{font-size:17px;font-variant-numeric:tabular-nums}
+.pvtopen{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;color:var(--pv)}
+.pvbar{display:none}
+.pv .pvback{flex:none;width:40px;height:40px;margin:2px 4px 0 -6px;border:0;border-radius:10px;background:transparent;color:#171a25;display:flex;align-items:center;justify-content:center}
+.pv .pvback:hover{background:#f1f2f6}
+.pv .pvth{align-items:center}
+.pv .pvth .pvtrow{flex-wrap:nowrap}
+.pv .pvth p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv .pvth .pvlink{flex:none}
+.pvordernote textarea{color:#171a25;background:#f7f8fb}
+.pv ~ .rnexi:not([open]){width:fit-content;margin:18px auto 0 0;padding:6px;font-size:0}
+.pv ~ .rnexi:not([open]) summary span{display:none}
+.pv ~ .rnexi:not([open]) summary img{width:40px;height:40px}
+.pv .pvth,.pv .pvtf{background:#fff;color:inherit}
+.pvmodal{width:min(560px,calc(100vw - 24px))!important;max-width:none!important}
+.pvmodal .opshead h2{margin:0;font-size:19px}
+.pvmodal .opshead button{width:40px;height:40px;border:0;border-radius:8px;background:#f1f2f6;font-size:20px;cursor:pointer}
+.pvmbody{display:flex;flex-direction:column;gap:12px;font-size:14px}
+.pvmfoot{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding-top:4px}
+.pvmfoot button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #d5d8e0;background:#fff;font:600 14px Inter,system-ui,sans-serif;cursor:pointer}
+.pvmfoot button.primary{background:#3d4fe0;border-color:#3d4fe0;color:#fff}
+.pvmfoot button.danger{background:#b42318;border-color:#b42318}
+.pvmfoot button:disabled{opacity:.5;cursor:not-allowed}
+.pvmuted{margin:0;color:#5b6170;font-size:13.5px}
+.pvwarn{margin:0;padding:10px 12px;border-radius:10px;background:#fffaeb;color:#7a2e0e;font-size:13.5px}
+.pvquick{display:flex;flex-wrap:wrap;gap:8px}
+.pvquick button{min-height:38px;padding:0 12px;border:1px solid #d5d8e0;border-radius:999px;background:#fff;font:600 13px Inter,system-ui,sans-serif;cursor:pointer}
+.pvquick button:hover{border-color:#3d4fe0;color:#2f3fc4}
+.pvfield{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:13px}
+.pvfield textarea,.pvfield select{width:100%;border:1px solid #d5d8e0;border-radius:10px;padding:10px;font:15px Inter,system-ui,sans-serif;background:#fff}
+.pvcheck{display:flex;align-items:center;gap:8px;font-size:14px}
+.pvcheck input,.pvchk input{width:18px;height:18px;accent-color:#3d4fe0;flex:none}
+.pvpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.pvpick button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:64px;padding:10px 12px;border:1px solid #d5d8e0;border-radius:12px;background:#fff;text-align:left;cursor:pointer;font:14px Inter,system-ui,sans-serif}
+.pvpick button b{font-size:20px}
+.pvpick button small{font-size:12px;color:#5b6170}
+.pvpick button:hover,.pvpick button.on{border-color:#3d4fe0;background:#eef0fd}
+.pvpick button.busy{background:#f4f6ff}
+.pvseg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;background:#eceef4;border-radius:12px}
+.pvseg button{min-height:40px;border:0;border-radius:9px;background:transparent;font:600 13.5px Inter,system-ui,sans-serif;color:#3d4250;cursor:pointer}
+.pvseg button.on{background:#fff;color:#2f3fc4;box-shadow:0 1px 3px rgba(23,26,37,.12)}
+.pvpeople{display:flex;flex-direction:column;gap:8px}
+.pvperson{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:10px 12px;border:1px solid #e3e6ee;border-radius:12px}
+.pvperson small{display:block;color:#5b6170;font-size:12.5px;margin-top:2px}
+.pvperson button{min-height:40px;padding:0 14px;border:0;border-radius:9px;background:#3d4fe0;color:#fff;font:600 13.5px Inter,system-ui,sans-serif;cursor:pointer}
+.pvperson button:disabled{background:#c9cdd6;cursor:not-allowed}
+.pvchk{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;max-height:46vh;overflow:auto}
+.pvchk label{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid #eef0f4;cursor:pointer}
+.pvchk small{display:block;color:#7a2e0e;font-size:12px}
+.pvequal{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:600}
+.pvsharebox{display:flex;flex-direction:column;align-items:center;gap:2px;padding:16px;border-radius:12px;background:#f4f6ff}
+.pvsharebox b{font-size:30px}
+.pvsharebox span,.pvsharebox small{color:#5b6170;font-size:13px}
+.pvslip{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;background:#fbfbf8;border:1px dashed #c9cdd6;border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:4px}
+.pvslip hr{border:0;border-top:1px dashed #c9cdd6;width:100%;margin:6px 0}
+.pvslip .pvrow{font-size:13px}
+@media(max-width:1180px){.pvsplit{grid-template-columns:minmax(0,1fr) 352px}}
+@media(max-width:1180px){.pvtools{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:900px){.pvsplit{grid-template-columns:1fr}}
+@media(max-width:900px){.pvticket{position:static;max-height:none}}
+@media(max-width:900px){.pvbar{display:flex;position:fixed;left:12px;right:12px;bottom:12px;z-index:30;align-items:center;justify-content:space-between;gap:10px;padding:8px 8px 8px 16px;border-radius:14px;background:#1d2030;color:#fff;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.25)}}
+@media(max-width:900px){.pv .pvbar button{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#3d4fe0;color:#fff;font-weight:700;white-space:nowrap}}
+@media(max-width:900px){.pv{padding-bottom:76px}}
+@media(max-width:600px){.pvgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+@media(max-width:600px){.pvimg{height:92px}}
+@media(max-width:600px){.pvtools{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.pvcat{padding:12px}}
+@media(max-width:600px){.pvsearch input{padding-right:12px}}
+@media(max-width:600px){.pvscan{display:none}}
+@media(max-width:600px){.mxactions .pvmode{width:100%}}
+@media(max-width:600px){.pvmode button{flex:1;justify-content:center;padding:0 8px}}
+.pvscroll,.pvticket>.pvlines{scrollbar-width:thin;scrollbar-color:#c9cdd6 transparent}
+.pvtools{grid-template-columns:repeat(5,minmax(0,1fr))!important}
+.pv .pvtools button{min-height:58px;font-size:11.5px}
+@media(max-width:600px){.pvtools{grid-template-columns:repeat(5,minmax(0,1fr))!important}}
+@media(max-width:600px){.pv .pvtools button{font-size:10.5px;padding:6px 0}}
+.pvmodal .tfrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pvmodal .pvfield input{width:100%;height:44px;border:1px solid #d5d8e0;border-radius:10px;padding:0 10px;font:15px Inter,system-ui,sans-serif}
+.nxdetail .pvrow b{font-variant-numeric:tabular-nums}
+.pvident{padding:12px 18px 4px;border-top:1px solid #eef0f4;display:flex;flex-direction:column;gap:10px;background:#fafbfc}
+.pvident .pvfield span{font-size:13px}
+.pvidrow{display:flex;gap:8px}
+.pvidrow input{flex:1;min-width:0}
+.pv .pvident input,.pv .pvident textarea{width:100%;min-height:44px;border:1px solid #d5d8e0;border-radius:10px;padding:10px 12px;font:15px Inter,system-ui,sans-serif;background:#fff;color:#171a25}
+.pv .pvident textarea{min-height:64px;resize:vertical}
+.pv .pvidrow .pvchipbtn{flex:none;min-height:44px;border-radius:10px;white-space:nowrap}
+.pvsepask{margin:0 18px 12px;padding:12px;border:1px solid #c7cffb;background:#f4f6ff;border-radius:12px;display:flex;flex-direction:column;gap:4px;font-size:13.5px}
+.pvsepask span{color:#5b6170}
+.pvsepask>div{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.pvseprow{display:flex;align-items:center;gap:10px;padding:0 18px 12px;font-size:13px;color:#5b6170}
+.pv .pvseprow .pvchipbtn{min-height:40px}
+.pv .pvseg button{cursor:pointer}
+.pvsepsum{padding:10px 18px;border-top:1px solid #eef0f4;display:flex;flex-direction:column;gap:4px;background:#fafbfc;font-size:13.5px}
+.pvsepsum>b{font-size:12.5px;color:#5b6170;font-weight:600}
+.pv .delmode{margin-bottom:2px}
+.pv .delmode button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.delform .pvfield input,.delform .pvfield select{width:100%;min-height:44px;border:1px solid #d5d8e0;border-radius:10px;padding:10px 12px;font:15px Inter,system-ui,sans-serif;color:#171a25;background-color:#fff}
+@media(max-width:600px){.pvmodal .tfrow{grid-template-columns:1fr}}
+.pvswitch{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 14px 0 10px;border:1px solid #d5d8e0;border-radius:12px;background:#fff;font:600 14px Inter,system-ui,sans-serif;color:#171a25;cursor:pointer;user-select:none}
+.pvswitch input{position:absolute;opacity:0;width:1px;height:1px}
+.pvsw{position:relative;width:40px;height:24px;border-radius:999px;background:#c9cdd6;transition:background-color 160ms ease;flex:none}
+.pvsw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform 200ms cubic-bezier(.23,1,.32,1)}
+.pvswitch input:checked+.pvsw{background:#3d4fe0}
+.pvswitch input:checked+.pvsw::after{transform:translateX(16px)}
+.pvswitch input:focus-visible+.pvsw{outline:3px solid rgba(61,79,224,.35);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.pvsw,.pvsw::after{transition:none}}
+
+/* Agregados de Nexa: funciones del POS actual que el prototipo no dibuja
+   (cliente, cupón, en espera, precuenta, descuentos). Mismo lenguaje visual. */
+.pvbody{overflow:auto;flex:1 1 auto;min-height:0;scrollbar-width:thin;scrollbar-color:#c9cdd6 transparent}
+.pvbody>.pvlines,.pvbody>.pvempty{padding:0 18px}
+.pvline{cursor:default}
+.pvlsub s{margin-right:2px}
+.pvldisc{color:#067647;font-weight:600}
+.pvlnote{color:#5b6170;font-style:italic}
+.pvbox{flex:1;min-width:0;min-height:44px;display:flex;flex-direction:column;justify-content:center;padding:6px 12px;border:1px solid #d5d8e0;border-radius:10px;background:#fff;font-weight:400}
+.pvbox b{font-size:14.5px;font-weight:600;color:#171a25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pvbox small{font-size:12px;color:var(--mut)}
+.pvtfacts{display:flex;justify-content:center;flex-wrap:wrap;gap:4px}
+.pv .pvlink:disabled,.pv .pvchipbtn:disabled{opacity:.45;cursor:not-allowed}
+.pv a.pvswitch{text-decoration:none;color:#171a25}
+.pvcashdot{width:8px;height:8px;border-radius:50%;background:#12b76a;flex:none}
+.pvcashdot.off{background:#f79009}
+.pvnotice{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px}
+.pvnotice .pvlink{min-height:32px}
+/* Cobro: piezas del POS actual (verificación, fiado, propina, comprobante). */
+.fastpay .fpcheck{display:flex;align-items:center;gap:8px;margin:12px 0;font-size:13px}
+.fastpay .fpcheck input{width:18px;height:18px;padding:0;flex:none;accent-color:#3d4fe0}
+.fastpay .fpfield{margin-top:8px}
+.fastpay .fpcredit{margin-top:12px;padding:12px;border:1px solid #e0e3eb;border-radius:10px;background:#fff}
+.fastpay .fpschedule{max-height:150px;overflow:auto;margin-top:8px;font-size:12px}
+.fastpay .fperror p{margin:0 0 6px}
+.fastpay .fpreceipt{padding:24px;max-width:560px;margin:0 auto}
+.fastpay .fpleft>input{margin:4px 0 8px}
+/* Tailwind deja los svg en bloque; en el prototipo van en línea con el texto. */
+.pv .pvseg button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.pv svg{flex:none}
+/* El reset de Tailwind quita el centrado y las negritas que el prototipo toma del navegador. */
+dialog.pvmodal,dialog.fastpay{margin:auto}
+.pvmodal h2,.fastpay h2,.fastpay h3{font-weight:700}
+.fastpay .fpreceipt button{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border-radius:12px;font-weight:600}
+.fastpay .fpreceipt .fpprint{height:48px;border:1px solid #d5d8e0;background:#fff;color:#171a25}
+.fastpay .fpreceipt .fpnew{height:56px;border:0;background:#3d4fe0;color:#fff;font-size:16px}
+.fastpay .fpreceipt .fpnew:hover{background:#2f3fc4}

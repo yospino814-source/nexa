@@ -2,21 +2,24 @@ import { Suspense } from "react";
 
 import { RouteGuard } from "@/components/auth/route-guard";
 import { SessionGate } from "@/components/auth/session-gate";
-import { OperationTopbar } from "@/components/nexa/operation-topbar";
+import { DesignShell } from "@/components/nexa/design-shell";
+
+import "../design-shell.css";
+import "../design-nx.css";
+import "../design-pos.css";
 
 /** Depende de la sesión del navegador: ver app/(admin)/layout.tsx. */
 export const instant = false;
 
-/** Layout de operacion: pantalla completa, barra minima de 56px, sin sidebar. */
+/** Layout de operación (POS, cuentas y caja): el mismo menú lateral del diseño definitivo. */
 export default function OperationLayout({ children }: { children: React.ReactNode }) {
   return (
     <Suspense fallback={null}>
       <SessionGate>
         <RouteGuard>
-          <div className="flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-900">
-            <OperationTopbar />
-            {children}
-          </div>
+          <DesignShell>
+            <main className="nx-admin flex h-full min-h-0 min-w-0 flex-col">{children}</main>
+          </DesignShell>
         </RouteGuard>
       </SessionGate>
     </Suspense>

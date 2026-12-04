@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Banknote, Check, Loader2, PlusCircle, Printer, ShoppingBag, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Banknote, Check, PlusCircle, Printer } from "lucide-react";
 
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   api,
   ApiError,
@@ -18,16 +17,15 @@ import {
   type SchedulePreview,
   type Waiter,
 } from "@/lib/api";
-import { useCurrentBranch, useSession } from "@/lib/stores/session";
+import { USE_MOCKS } from "@/lib/api/client";
 import { useApi } from "@/lib/api/use-api";
-import { formatCOP } from "@/lib/format";
-import { toSaleItems, useCart, type CartLine } from "@/lib/stores/cart";
-import { cn } from "@/lib/utils";
-
-import { getPaymentMethods, PAYMENT_METHODS } from "./payment-methods";
-import { PrintTicket, ticketFromSale, withFiscal, type TicketMeta } from "./print-ticket";
-import { FiscalStatusPanel, useOrderFiscal } from "@/components/fiscal/fiscal-status";
 import { useBusinessInfo } from "@/lib/api/use-business";
+import { formatCOP } from "@/lib/format";
+import { DELIVERY_LINE_NAME, toSaleDelivery, toSaleItems, useCart, type CartLine } from "@/lib/stores/cart";
+import { useCurrentBranch, useSession } from "@/lib/stores/session";
+import { FiscalStatusPanel, useOrderFiscal } from "@/components/fiscal/fiscal-status";
+
+import { PrintTicket, ticketFromSale, withFiscal, type TicketMeta } from "./print-ticket";
 
 /**
  * Efectivo rápido (F1.14): el total exacto y ceil(total / d) * d para
@@ -43,16 +41,85 @@ export function quickAmounts(total: number): number[] {
 }
 
 function formatDecimalCOP(amount: number): string {
-  return new Intl.NumberFormat("es-CO", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
+  return new Intl.NumberFormat("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
 }
 
-type PaymentLine = {
-  id: string;
-  method: PaymentMethod;
-  amount: number;
+/** Medio elegido en el cobro: uno de los de la API o "Mixto" (varios a la vez). */
+type Mode = PaymentMethod | "MIXTO";
+
+/** Íconos de los medios de pago (trazos del prototipo). */
+const MODE_ICON: Record<Mode, ReactNode> = {
+  EFECTIVO: (
+    <>
+      <rect x="2" y="5" width="20" height="14" rx="2" />
+      <circle cx="12" cy="12" r="3" />
+      <path d="M5 12h1m12 0h1" />
+    </>
+  ),
+  DATAFONO: (
+    <>
+      <rect x="2" y="5" width="20" height="14" rx="2" />
+      <path d="M2 10h20m-16 5h4" />
+    </>
+  ),
+  QR: (
+    <>
+      <rect x="6" y="2" width="12" height="20" rx="3" />
+      <path d="M10 18h4m-5-9 2 2 4-4" />
+    </>
+  ),
+  TRANSFERENCIA: <path d="M4 7h15l-4-4m4 4-4 4M20 17H5l4-4m-4 4 4 4" />,
+  CREDITO: (
+    <>
+      <path d="M6 2h12v20l-3-2-3 2-3-2-3 2z" />
+      <path d="M9 7h6M9 11h6M9 15h4" />
+    </>
+  ),
+  MIXTO: (
+    <>
+      <rect x="3" y="3" width="8" height="8" rx="2" />
+      <rect x="13" y="13" width="8" height="8" rx="2" />
+      <path d="M16 3h5v5M3 16v5h5" />
+    </>
+  ),
+};
+
+const MODE_LABEL: Record<Mode, string> = {
+  EFECTIVO: "Efectivo",
+  DATAFONO: "Datáfono",
+  QR: "Nequi",
+  TRANSFERENCIA: "Transferencia",
+  CREDITO: "Fiado",
+  MIXTO: "Mixto",
+};
+
+const VERIFY_TITLE: Partial<Record<Mode, string>> = {
+  DATAFONO: "Cobro por datáfono",
+  QR: "Pago por Nequi",
+  TRANSFERENCIA: "Transferencia bancaria",
+};
+
+function ModeIcon({ mode }: { mode: Mode }) {
+  return (
+    <svg
+      width={20}
+      height={20}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {MODE_ICON[mode]}
+    </svg>
+  );
+}
+
+const digitsOf = (v: string) => {
+  const d = v.replace(/\D/g, "");
+  return d ? Number(d) : 0;
 };
 
 type Receipt = {
@@ -70,7 +137,7 @@ type FeaturesHolder = {
   };
 };
 
-/** Pantalla 14: modal de cobro rápido + comprobante + crédito (F3.2). */
+/** Pantalla 14: cobro rápido (diseño `fastpay`) + comprobante + fiado (F3.2). */
 export function CheckoutDialog({
   open,
   onOpenChange,
@@ -82,6 +149,7 @@ export function CheckoutDialog({
   ticketWidth = 80,
   registerName = null,
   usesCredit: propUsesCredit,
+  onRequestInvoice,
   onCompleted,
 }: {
   open: boolean;
@@ -99,10 +167,15 @@ export function CheckoutDialog({
   registerName?: string | null;
   /** Bandera `features.uses_credit` de la sucursal (R5.4). */
   usesCredit?: boolean;
+  /** "El cliente solicita factura electrónica": abre la búsqueda de cliente. */
+  onRequestInvoice?: () => void;
   onCompleted: () => void;
 }) {
-  const [payments, setPayments] = useState<PaymentLine[]>([]);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [mode, setMode] = useState<Mode>("EFECTIVO");
   const [received, setReceived] = useState<number | null>(null);
+  const [verified, setVerified] = useState(false);
+  const [parts, setParts] = useState<Partial<Record<PaymentMethod, number>>>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -112,12 +185,15 @@ export function CheckoutDialog({
   const saleId = useCart((s) => s.saleId);
   const quote = useCart((s) => s.quote);
   const setQuote = useCart((s) => s.setQuote);
-  const cashierName = useSession((s) => s.name);
   const customer = useCart((s) => s.customer);
   const customerAlias = useCart((s) => s.customerAlias);
   const couponCode = useCart((s) => s.couponCode);
   const pendingOwnerPin = useCart((s) => s.pendingOwnerPin);
   const setPendingOwnerPin = useCart((s) => s.setPendingOwnerPin);
+  const delivery = useCart((s) => s.delivery);
+  const orderNote = useCart((s) => s.orderNote);
+  const cashierName = useSession((s) => s.name);
+  const branch = useCurrentBranch();
 
   const branches = useSession((s) => s.branches);
   const currentBranch = branches.find((b) => b.id === branchId);
@@ -129,13 +205,14 @@ export function CheckoutDialog({
     propUsesCredit ??
     Boolean(
       (currentBranch as FeaturesHolder | undefined)?.features?.uses_credit ??
-      (branchSettings as FeaturesHolder | null)?.features?.uses_credit
+      (branchSettings as FeaturesHolder | null)?.features?.uses_credit,
     );
 
   const can = useSession((s) => s.can);
   const canCreditSell = can("credit:sell");
   const canCreditOverride = can("credit:override");
   const hasCustomer = Boolean(customer?.id);
+  const creditAllowed = usesCredit && hasCustomer && canCreditSell;
 
   const [customerDetail, setCustomerDetail] = useState<CustomerDetail | null>(null);
   const [pinRetryError, setPinRetryError] = useState(false);
@@ -169,6 +246,14 @@ export function CheckoutDialog({
 
   const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
+  // Diálogo nativo del diseño: se abre y se cierra con la prop `open`.
+  useEffect(() => {
+    const d = dialogRef.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+
   useEffect(() => {
     if (!open || !tipsEnabled) return;
     let alive = true;
@@ -187,12 +272,8 @@ export function CheckoutDialog({
     let alive = true;
     api.customers
       .get(customer.id)
-      .then((c) => {
-        if (alive) setCustomerDetail(c);
-      })
-      .catch(() => {
-        if (alive) setCustomerDetail(null);
-      });
+      .then((c) => alive && setCustomerDetail(c))
+      .catch(() => alive && setCustomerDetail(null));
     return () => {
       alive = false;
     };
@@ -203,24 +284,18 @@ export function CheckoutDialog({
   const subtotal = Number(quote?.subtotal ?? 0);
   const units = lines.reduce((s, l) => s + l.qty, 0);
   const suggestedTip = Math.round((subtotal * suggestedTipPct) / 100);
-  const tip = !tipsEnabled
-    ? 0
-    : tipMode === "SUGGESTED"
-      ? suggestedTip
-      : tipMode === "CUSTOM"
-        ? customTip
-        : 0;
+  const tip = !tipsEnabled ? 0 : tipMode === "SUGGESTED" ? suggestedTip : tipMode === "CUSTOM" ? customTip : 0;
   const total = saleTotal + tip;
 
-  // Al abrir el modal se reinicia con el método elegido en el carrito.
+  // Al abrir se reinicia con el método inicial.
   const [lastOpen, setLastOpen] = useState(open);
   if (open !== lastOpen) {
     setLastOpen(open);
     if (open) {
-      const allowedInit =
-        initialMethod === "CREDITO" && (!usesCredit || !hasCustomer || !canCreditSell) ? "EFECTIVO" : initialMethod;
-      setPayments([{ id: crypto.randomUUID(), method: allowedInit, amount: total }]);
+      setMode(initialMethod === "CREDITO" && !creditAllowed ? "EFECTIVO" : initialMethod);
       setReceived(null);
+      setVerified(false);
+      setParts({});
       setError(null);
       setReceipt(null);
       setTipMode("NONE");
@@ -238,26 +313,42 @@ export function CheckoutDialog({
     }
   }
 
-  // Si solo hay una línea y el total cambia por propina/cotización, sincronizar
-  const [lastTotal, setLastTotal] = useState(total);
-  if (total !== lastTotal) {
-    setLastTotal(total);
-    if (payments.length === 1 && payments[0].amount !== total) {
-      setPayments([{ ...payments[0], amount: total }]);
-    }
-  }
+  // Medios disponibles: fiado solo con cliente, permiso y la función activa.
+  const modes: Mode[] = [
+    "EFECTIVO",
+    "DATAFONO",
+    "QR",
+    "TRANSFERENCIA",
+    ...(creditAllowed ? ["CREDITO" as const] : []),
+    "MIXTO",
+  ];
+  const mixedMethods: PaymentMethod[] = [
+    "EFECTIVO",
+    "DATAFONO",
+    "QR",
+    "TRANSFERENCIA",
+    ...(creditAllowed ? ["CREDITO" as const] : []),
+  ];
+
+  // Líneas de pago que se envían según el medio elegido.
+  const payments: { method: PaymentMethod; amount: number }[] =
+    mode === "MIXTO"
+      ? mixedMethods.filter((m) => (parts[m] ?? 0) > 0).map((m) => ({ method: m, amount: parts[m] ?? 0 }))
+      : [{ method: mode, amount: total }];
+
+  const creditAmount = payments.find((p) => p.method === "CREDITO")?.amount ?? 0;
+  const activeCustomerDetail = open && customer?.id ? customerDetail : null;
+  const creditLimit = Number(activeCustomerDetail?.credit_limit ?? 0);
+  const creditAvailable = Number(activeCustomerDetail?.credit_available ?? 0);
+  const activeSchedulePreview = hasInstallments && creditAmount > 0 ? schedulePreview : null;
 
   // Recalcular vista previa de cronograma (400 ms debounce)
   useEffect(() => {
-    const creditLine = payments.find((p) => p.method === "CREDITO");
-    if (!hasInstallments || !creditLine || creditLine.amount <= 0) {
-      return;
-    }
-
+    if (!hasInstallments || creditAmount <= 0) return;
     const timer = setTimeout(() => {
       api.credit
         .schedulePreview({
-          principal: String(creditLine.amount),
+          principal: String(creditAmount),
           installments,
           frequency,
           first_due_date: firstDueDate,
@@ -267,73 +358,47 @@ export function CheckoutDialog({
         .then(setSchedulePreview)
         .catch(() => setSchedulePreview(null));
     }, 400);
-
     return () => clearTimeout(timer);
-  }, [hasInstallments, installments, frequency, firstDueDate, payments]);
+  }, [hasInstallments, installments, frequency, firstDueDate, creditAmount]);
 
-  const creditLine = payments.find((p) => p.method === "CREDITO");
-  const activeCustomerDetail = open && customer?.id ? customerDetail : null;
-  const creditLimit = Number(activeCustomerDetail?.credit_limit ?? 0);
-  const creditAvailable = Number(activeCustomerDetail?.credit_available ?? 0);
-  const activeSchedulePreview = hasInstallments && creditLine && creditLine.amount > 0 ? schedulePreview : null;
+  const cashReceived = received ?? 0;
+  const mixedSum = payments.reduce((s, p) => s + p.amount, 0);
+  const applied =
+    mode === "EFECTIVO"
+      ? Math.min(total, cashReceived)
+      : mode === "MIXTO"
+        ? mixedSum
+        : mode === "CREDITO"
+          ? total
+          : verified
+            ? total
+            : 0;
+  const cashChange = mode === "EFECTIVO" ? Math.max(0, cashReceived - total) : 0;
+  const creditOk = creditAmount === 0 || creditLimit > 0;
+  const paymentValid =
+    mode === "EFECTIVO"
+      ? cashReceived >= total
+      : mode === "MIXTO"
+        ? mixedSum === total && payments.length >= 2
+        : mode === "CREDITO"
+          ? true
+          : verified;
+  const canConfirm = !submitting && total > 0 && paymentValid && creditOk;
+  const mixedError =
+    mode === "MIXTO" && mixedSum > total
+      ? "El total distribuido supera el valor a cobrar."
+      : mode === "MIXTO" && mixedSum === total && payments.length < 2
+        ? "Elegí al menos dos medios para el pago mixto."
+        : null;
 
-  // Lista de métodos disponibles
-  const availablePaymentMethods = getPaymentMethods({ usesCredit }).filter((m) => {
-    if (m.id === "CREDITO") {
-      return hasCustomer && canCreditSell;
-    }
-    return true;
-  });
-
-  const coveredAmount = payments.reduce((acc, p) => acc + p.amount, 0);
-  const remainingToCover = total - coveredAmount;
-  const cashLine = payments.find((p) => p.method === "EFECTIVO");
-
-  const cashAmount = cashLine ? cashLine.amount : 0;
-  const cashReceived = cashLine ? (received ?? cashAmount) : 0;
-  const cashChange = Math.max(0, cashReceived - cashAmount);
-
-  const canConfirm =
-    !submitting &&
-    total > 0 &&
-    coveredAmount === total &&
-    payments.every((p) => p.amount > 0) &&
-    (!cashLine || (cashReceived >= cashAmount && cashAmount > 0)) &&
-    (!creditLine || (creditLimit > 0 && creditLine.amount > 0));
-
-  function selectOrAddMethod(m: PaymentMethod) {
-    if (m === "CREDITO" && !usesCredit) {
-      return;
-    }
+  function chooseMode(m: Mode) {
+    setMode(m);
+    setReceived(null);
+    setVerified(false);
+    setParts({});
     setError(null);
     setCreditErrorData(null);
     setShowOverrideForm(false);
-
-    if (payments.length === 1 && payments[0].amount === total) {
-      setPayments([{ ...payments[0], method: m }]);
-      return;
-    }
-
-    if (m === "CREDITO" && payments.some((p) => p.method === "CREDITO")) {
-      return;
-    }
-
-    const remaining = Math.max(0, remainingToCover);
-    setPayments((prev) => [...prev, { id: crypto.randomUUID(), method: m, amount: remaining }]);
-  }
-
-  function removePaymentLine(id: string) {
-    if (payments.length <= 1) return;
-    setPayments((prev) => prev.filter((p) => p.id !== id));
-  }
-
-  function updatePaymentAmount(id: string, newAmount: number) {
-    setError(null);
-    setCreditErrorData(null);
-    setShowOverrideForm(false);
-    setPayments((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, amount: Math.max(0, newAmount) } : p)),
-    );
   }
 
   async function confirm(overrideReasonParam?: string) {
@@ -343,7 +408,7 @@ export function CheckoutDialog({
     setOverrideError(null);
 
     const creditPlanPayload: CreditPlan | null =
-      creditLine && hasInstallments
+      creditAmount > 0 && hasInstallments
         ? {
             installments,
             frequency,
@@ -356,10 +421,11 @@ export function CheckoutDialog({
     const requestBody: CheckoutRequest = {
       id: saleId,
       branch_id: branchId,
-      items: toSaleItems(lines),
+      items: toSaleItems(lines, delivery),
+      // En efectivo solo se envía lo recibido: el servidor calcula la devuelta.
       payments: payments.map((p) => ({
         method: p.method,
-        amount: p.method === "EFECTIVO" ? String(cashReceived) : String(p.amount),
+        amount: mode === "EFECTIVO" ? String(cashReceived) : String(p.amount),
       })),
       quoted_total: String(total),
       tip_amount: tip > 0 ? String(tip) : null,
@@ -370,18 +436,19 @@ export function CheckoutDialog({
       credit_plan: creditPlanPayload,
       credit_override_reason: overrideReasonParam ?? null,
       discount_owner_pin: needsOwnerPin && pendingOwnerPin ? pendingOwnerPin : null,
+      note: orderNote.trim() || null,
+      delivery: toSaleDelivery(delivery),
     };
 
     try {
       const response = await api.sales.checkout(requestBody);
       setPendingOwnerPin(null);
       setPinRetryError(false);
-      const primaryMethod = payments[0]?.method ?? initialMethod;
       setReceipt({
         response,
         lines,
-        received: cashLine ? cashReceived : total,
-        method: primaryMethod,
+        received: mode === "EFECTIVO" ? cashReceived : total,
+        method: payments[0]?.method ?? "EFECTIVO",
         creditPlan: creditPlanPayload,
       });
       setCreditErrorData(null);
@@ -401,19 +468,12 @@ export function CheckoutDialog({
         let msg = friendlyError(e);
         if (
           e.code === "CREDIT_LIMIT_EXCEEDED" &&
-          e.data &&
-          (e.data as { available?: string | number }).available != null
+          (e.data as { available?: string | number } | undefined)?.available != null
         ) {
-          const avail = Number((e.data as { available: string | number }).available);
-          msg += ` Disponible: ${formatCOP(avail)}`;
+          msg += ` Disponible: ${formatCOP(Number((e.data as { available: string | number }).available))}`;
           setCreditErrorData({ code: e.code, data: e.data });
-        } else if (
-          e.code === "CREDIT_BLOCKED_OVERDUE" &&
-          e.data &&
-          (e.data as { days?: number }).days != null
-        ) {
-          const days = (e.data as { days: number }).days;
-          msg += ` Días de mora: ${days}`;
+        } else if (e.code === "CREDIT_BLOCKED_OVERDUE" && (e.data as { days?: number } | undefined)?.days != null) {
+          msg += ` Días de mora: ${(e.data as { days: number }).days}`;
           setCreditErrorData({ code: e.code, data: e.data });
         } else {
           setCreditErrorData(null);
@@ -435,26 +495,44 @@ export function CheckoutDialog({
     onOpenChange(false);
   }
 
+  function close() {
+    if (receipt) finish();
+    else onOpenChange(false);
+  }
+
+  const quoteLines = quote?.lines ?? [];
+  const discount = Number(quote?.discount_total ?? 0);
+  const tax = Number(quote?.tax_total ?? 0);
+
   return (
-    <Dialog open={open} onOpenChange={(next) => (receipt && !next ? finish() : onOpenChange(next))}>
-      <DialogContent
-        className="max-h-[95vh] gap-0 overflow-y-auto rounded-[20px] p-6 shadow-pop sm:max-w-[720px] sm:p-7"
-        onKeyDown={(e) => {
-          if (e.key === "F10") {
-            e.preventDefault();
-            if (!receipt) {
-              setPayments([{ id: crypto.randomUUID(), method: "EFECTIVO", amount: total }]);
-              setReceived(total);
-            }
-            return;
-          }
-          if (e.key !== "Enter") return;
+    <dialog
+      ref={dialogRef}
+      className="fastpay"
+      aria-label={receipt ? "Venta registrada" : "Cobrar venta"}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "F10") {
           e.preventDefault();
-          if (receipt) finish();
-          else if (!showOverrideForm) confirm();
-        }}
-      >
-        {receipt ? (
+          if (!receipt) {
+            setMode("EFECTIVO");
+            setParts({});
+            setReceived(total);
+          }
+          return;
+        }
+        if (e.key !== "Enter") return;
+        const tag = (e.target as HTMLElement).tagName;
+        if (tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
+        e.preventDefault();
+        if (receipt) finish();
+        else if (!showOverrideForm) confirm();
+      }}
+    >
+      {open && receipt && (
+        <div className="fpreceipt">
           <ReceiptView
             receipt={receipt}
             meta={{
@@ -467,437 +545,334 @@ export function CheckoutDialog({
             widthMm={ticketWidth}
             onNewSale={finish}
           />
-        ) : (
-          <div className="space-y-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <p className="text-sm font-medium text-slate-500">Total a cobrar</p>
-                <DialogTitle className="text-[40px] leading-[1.15] font-bold tracking-[-0.035em] tabular-nums">
-                  {formatCOP(total)}
-                </DialogTitle>
-              </div>
-              <p className="flex items-center gap-2 rounded-xl bg-slate-50 py-2 pr-3 pl-2 text-sm font-semibold">
-                <span className="flex size-8 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
-                  <ShoppingBag className="size-4" aria-hidden />
-                </span>
-                {units} artículos
-              </p>
-            </div>
+        </div>
+      )}
 
+      {open && !receipt && (
+        <>
+          <div className="fphead">
             <div>
-              <div className="mb-2 flex items-center justify-between">
-                <p className="text-[13px] font-medium text-slate-700">
-                  {payments.length > 1 ? "Agregar método" : "Medio de pago"}
-                </p>
-                {remainingToCover > 0 && (
-                  <span className="text-xs font-bold text-amber-600">
-                    Faltan {formatCOP(remainingToCover)}
-                  </span>
-                )}
-              </div>
-              <div
-                className={cn(
-                  "grid gap-2",
-                  availablePaymentMethods.length === 4 ? "grid-cols-4" : "grid-cols-3",
-                )}
-              >
-                {availablePaymentMethods.map(({ id, label, icon: Icon }) => {
-                  const hasThisCredit = id === "CREDITO" && payments.some((p) => p.method === "CREDITO");
-                  const isDisabled = hasThisCredit && payments.length > 1;
-                  const isSelected = payments.some((p) => p.method === id);
-
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      disabled={isDisabled}
-                      onClick={() => selectOrAddMethod(id)}
-                      className={cn(
-                        "flex h-14 items-center justify-center gap-2.5 rounded-xl text-[15px] font-semibold transition-colors",
-                        isSelected
-                          ? "border-[1.5px] border-indigo-600 bg-indigo-50 text-indigo-600"
-                          : "border border-slate-300 bg-white text-slate-900 hover:bg-slate-50",
-                        isDisabled && "cursor-not-allowed border-dashed bg-slate-50 text-slate-400 hover:bg-slate-50",
-                      )}
-                    >
-                      <Icon className="size-5" aria-hidden />
-                      <span className="hidden sm:inline">{label}</span>
-                      <span className="sm:hidden">{label.split(" ")[0]}</span>
-                    </button>
-                  );
-                })}
+              <h2>Cobrar venta</h2>
+              <div className="fpsub">
+                {units === 1 ? "1 unidad" : `${units} unidades`} · {branch.name}
+                {delivery.mode === "DOMICILIO" ? " · a domicilio" : ""}
               </div>
             </div>
+            <button type="button" className="fpclose" aria-label="Cerrar cobro" onClick={close}>
+              ×
+            </button>
+          </div>
 
-            {tipsEnabled && (
-              <div className="space-y-3">
-                <p className="text-xs font-semibold tracking-wider text-slate-500 uppercase">Propina</p>
-                <div className="grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      ["NONE", "Sin propina"],
-                      ["SUGGESTED", `Sugerida (${suggestedTipPct} %)`],
-                      ["CUSTOM", "Otro valor"],
-                    ] as const
-                  ).map(([mode, label]) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setTipMode(mode)}
-                      className={cn(
-                        "h-11 rounded-full border text-sm font-medium",
-                        tipMode === mode ? "border-brand bg-teal-50 text-brand" : "border-slate-200 hover:bg-slate-50",
-                      )}
-                    >
-                      {label}
-                    </button>
-                  ))}
+          <div className="fpgrid">
+            <section className="fpleft">
+              <h3>Resumen de la venta</h3>
+              <div className="fpitems">
+                {quoteLines.map((ql, i) => (
+                  <div key={i} className="fprow">
+                    <div>
+                      <b>{lines[i]?.name ?? ql.name ?? DELIVERY_LINE_NAME}</b>
+                      <div className="fpsub">
+                        {Number(ql.qty)} × {formatCOP(Number(ql.unit_price))}
+                        {lines[i]?.note ? ` · “${lines[i]?.note}”` : ""}
+                      </div>
+                    </div>
+                    <b>{formatCOP(Number(ql.line_total))}</b>
+                  </div>
+                ))}
+              </div>
+              {discount > 0 && (
+                <div className="fprow">
+                  <span>Descuentos</span>
+                  <b>−{formatCOP(discount)}</b>
                 </div>
-                {tipMode === "CUSTOM" && (
-                  <div className="flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-2">
-                    <span className="font-bold text-slate-400">$</span>
+              )}
+              <div className="fprow">
+                <span>Subtotal</span>
+                <b>{formatCOP(subtotal)}</b>
+              </div>
+              {tax > 0 && (
+                <div className="fprow">
+                  <span>Impuestos</span>
+                  <b>{formatCOP(tax)}</b>
+                </div>
+              )}
+
+              {tipsEnabled && (
+                <>
+                  <div className="fprow">
+                    <span>Propina voluntaria</span>
+                    <b>{formatCOP(tip)}</b>
+                  </div>
+                  <div className="fptip">
+                    {(
+                      [
+                        ["NONE", "Sin propina"],
+                        ["SUGGESTED", `${suggestedTipPct} %`],
+                        ["CUSTOM", "Otro valor"],
+                      ] as const
+                    ).map(([m, label]) => (
+                      <button
+                        key={m}
+                        type="button"
+                        className={tipMode === m ? "on" : ""}
+                        onClick={() => {
+                          setTipMode(m);
+                          setReceived(null);
+                          setParts({});
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {tipMode === "CUSTOM" && (
                     <input
-                      type="text"
                       inputMode="numeric"
+                      aria-label="Valor de la propina"
                       value={customTip ? customTip.toLocaleString("es-CO") : ""}
                       placeholder="0"
-                      onChange={(e) => {
-                        const digits = e.target.value.replace(/\D/g, "");
-                        setCustomTip(digits ? Number(digits) : 0);
-                      }}
-                      className="w-full font-bold tabular-nums outline-none"
+                      onChange={(e) => setCustomTip(digitsOf(e.target.value))}
                     />
-                  </div>
-                )}
-                {tip > 0 && (
-                  <div className="flex items-center justify-between gap-3 text-sm">
-                    <span className="text-slate-500">Propina {formatCOP(tip)} · Mesero</span>
-                    <select
-                      value={waiterId ?? ""}
-                      onChange={(e) => setWaiterId(e.target.value || null)}
-                      className="h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3"
-                    >
-                      <option value="">Sin mesero</option>
-                      {waiters.map((w) => (
-                        <option key={w.user_id} value={w.user_id}>
-                          {w.full_name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  )}
+                  {tip > 0 && (
+                    <label className="fpfield">
+                      Mesero
+                      <select value={waiterId ?? ""} onChange={(e) => setWaiterId(e.target.value || null)}>
+                        <option value="">Sin mesero</option>
+                        {waiters.map((w) => (
+                          <option key={w.user_id} value={w.user_id}>
+                            {w.full_name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <div className="fpsub">Solo si el cliente acepta.</div>
+                </>
+              )}
+
+              <div className="fpsum">
+                <div className="fprow">
+                  <b>Total a cobrar</b>
+                  <span className="fpbig">{formatCOP(total)}</span>
+                </div>
+              </div>
+
+              <div className="fpdoc">
+                <div className="fpsub">Documento de la venta</div>
+                <b>{customer ? `A nombre de ${customer.name}` : "Consumidor final"}</b>
+                {orderNote.trim() && <div className="fpsub">Observación: {orderNote.trim()}</div>}
+                {onRequestInvoice && (
+                  <button type="button" aria-expanded={!!customer} onClick={onRequestInvoice}>
+                    {customer ? "✓ Cliente asignado · Cambiar" : "＋ El cliente solicita factura electrónica"}
+                  </button>
                 )}
               </div>
-            )}
+            </section>
 
-            {/* Líneas de pago */}
-            <div className="space-y-4">
-              {payments.map((p) => {
-                const isCred = p.method === "CREDITO";
-                const isCash = p.method === "EFECTIVO";
-                const methodMeta = PAYMENT_METHODS.find((m) => m.id === p.method);
+            <section className="fpright">
+              <h3>Método de pago</h3>
+              <div className="fpmethods">
+                {modes.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`fpmethod${mode === m ? " on" : ""}`}
+                    aria-pressed={mode === m}
+                    onClick={() => chooseMode(m)}
+                  >
+                    <ModeIcon mode={m} />
+                    <span>{MODE_LABEL[m]}</span>
+                  </button>
+                ))}
+              </div>
 
-                return (
-                  <div key={p.id} className="space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 font-semibold text-slate-700">
-                        {methodMeta?.icon && <methodMeta.icon className="size-4 text-brand" />}
-                        <span>{methodMeta?.label ?? p.method}</span>
-                      </div>
-                      {payments.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => removePaymentLine(p.id)}
-                          className="flex size-7 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200 hover:text-slate-600"
-                          title="Eliminar método"
-                        >
-                          <X className="size-4" />
+              <div className="fppaid">
+                <span>Aplicado {formatCOP(applied)}</span>
+                <b>
+                  {applied > total ? `Exceso: ${formatCOP(applied - total)}` : `Saldo: ${formatCOP(total - applied)}`}
+                </b>
+              </div>
+              <div className="fpbar">
+                <i style={{ width: `${total ? Math.min(100, (applied / total) * 100) : 100}%` }} />
+              </div>
+
+              {mode === "EFECTIVO" && (
+                <>
+                  <label htmlFor="fpReceived">Efectivo recibido (COP)</label>
+                  <div className="fpquick">
+                    {quickAmounts(total)
+                      .slice(1, 4)
+                      .map((n) => (
+                        <button key={n} type="button" onClick={() => setReceived(n)}>
+                          {formatCOP(n)}
                         </button>
-                      )}
-                    </div>
+                      ))}
+                    <button type="button" onClick={() => setReceived(total)}>
+                      Exacto
+                    </button>
+                  </div>
+                  <input
+                    id="fpReceived"
+                    autoFocus
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={received == null ? "" : received.toLocaleString("es-CO")}
+                    onChange={(e) => setReceived(e.target.value.trim() ? digitsOf(e.target.value) : null)}
+                  />
+                  <div className="fpchange">
+                    <span>Devuelta</span>
+                    <b>{formatCOP(cashChange)}</b>
+                  </div>
+                </>
+              )}
 
-                    {isCred ? (
-                      <div className="space-y-3">
-                        <div className="space-y-1">
-                          <label className="text-xs font-semibold text-slate-500 uppercase">Monto a crédito</label>
-                          <label
-                            className={cn(
-                              "flex items-center gap-2 rounded-2xl border-2 bg-white px-4 py-3",
-                              creditLimit === 0
-                                ? "border-slate-200 opacity-60 cursor-not-allowed"
-                                : "border-brand",
-                            )}
-                          >
-                            <span className="text-2xl font-bold text-slate-400">$</span>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              disabled={creditLimit === 0}
-                              value={p.amount ? p.amount.toLocaleString("es-CO") : ""}
-                              placeholder="0"
-                              onChange={(e) => {
-                                const digits = e.target.value.replace(/\D/g, "");
-                                updatePaymentAmount(p.id, digits ? Number(digits) : 0);
-                              }}
-                              className="w-full bg-transparent text-3xl font-bold tabular-nums outline-none disabled:cursor-not-allowed"
-                            />
-                          </label>
-                          <div>
-                            {creditLimit === 0 ? (
-                              <p className="text-xs font-medium text-rose-600">
-                                Este cliente no tiene cupo de crédito.
-                              </p>
-                            ) : (
-                              <p className="text-xs text-slate-500">
-                                Cupo disponible: {formatCOP(creditAvailable)}
-                              </p>
-                            )}
-                          </div>
-                        </div>
+              {(mode === "DATAFONO" || mode === "QR" || mode === "TRANSFERENCIA") && (
+                <>
+                  <div className="fpmutedbox">
+                    <b>{VERIFY_TITLE[mode]}</b>
+                    <br />
+                    Verificá que el pago se haya recibido antes de confirmar.
+                  </div>
+                  <label className="fpcheck">
+                    <input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} />
+                    Confirmo que recibí el pago
+                  </label>
+                </>
+              )}
 
-                        {/* Interruptor En cuotas */}
-                        {creditLimit > 0 && (
-                          <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                            <div className="flex items-center justify-between">
-                              <span className="text-sm font-bold text-slate-800">En cuotas</span>
-                              <label className="relative inline-flex cursor-pointer items-center">
-                                <input
-                                  type="checkbox"
-                                  checked={hasInstallments}
-                                  onChange={(e) => setHasInstallments(e.target.checked)}
-                                  className="peer sr-only"
-                                />
-                                <div className="peer h-6 w-11 rounded-full bg-slate-200 after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-slate-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-brand peer-checked:after:translate-x-full peer-checked:after:border-white" />
-                              </label>
-                            </div>
+              {mode === "MIXTO" && (
+                <>
+                  <div className="fpmutedbox">
+                    Repartí el total entre dos o más medios. Registrá el valor aplicado a la venta, no el billete
+                    recibido.
+                  </div>
+                  {mixedMethods.map((m) => (
+                    <label key={m} className="fpmixedrow">
+                      <span>{MODE_LABEL[m]}</span>
+                      <input
+                        inputMode="numeric"
+                        aria-label={`Valor ${MODE_LABEL[m]}`}
+                        placeholder="0"
+                        value={parts[m] ? (parts[m] ?? 0).toLocaleString("es-CO") : ""}
+                        onChange={(e) => setParts((p) => ({ ...p, [m]: digitsOf(e.target.value) }))}
+                      />
+                    </label>
+                  ))}
+                  <div className="fpchange">
+                    <span>Saldo por distribuir</span>
+                    <b>{formatCOP(Math.abs(total - mixedSum))}</b>
+                  </div>
+                </>
+              )}
 
-                            {hasInstallments && (
-                              <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
-                                <div className="grid grid-cols-3 gap-3">
-                                  <div>
-                                    <label className="text-xs font-semibold text-slate-500 uppercase">Cuotas</label>
-                                    <input
-                                      type="number"
-                                      min={1}
-                                      max={60}
-                                      value={installments}
-                                      onChange={(e) => {
-                                        const v = parseInt(e.target.value, 10);
-                                        setInstallments(Number.isNaN(v) ? 1 : Math.max(1, Math.min(60, v)));
-                                      }}
-                                      className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold"
-                                    />
-                                  </div>
-                                  <div>
-                                    <label className="text-xs font-semibold text-slate-500 uppercase">Frecuencia</label>
-                                    <select
-                                      value={frequency}
-                                      onChange={(e) => setFrequency(e.target.value as CreditFrequency)}
-                                      className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold"
-                                    >
-                                      <option value="SEMANAL">Semanal</option>
-                                      <option value="QUINCENAL">Quincenal</option>
-                                      <option value="MENSUAL">Mensual</option>
-                                    </select>
-                                  </div>
-                                  <div>
-                                    <label className="text-xs font-semibold text-slate-500 uppercase">
-                                      Primera cuota
-                                    </label>
-                                    <input
-                                      type="date"
-                                      min={todayStr}
-                                      value={firstDueDate}
-                                      onChange={(e) => setFirstDueDate(e.target.value)}
-                                      className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-2 text-sm font-semibold"
-                                    />
-                                  </div>
-                                </div>
-
-                                {activeSchedulePreview && activeSchedulePreview.installments.length > 0 && (
-                                  <div className="mt-2 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
-                                    <table className="w-full text-left text-xs">
-                                      <thead className="sticky top-0 border-b border-slate-100 bg-slate-50 font-semibold text-slate-600">
-                                        <tr>
-                                          <th className="px-3 py-2">Cuota</th>
-                                          <th className="px-3 py-2">Vence</th>
-                                          <th className="px-3 py-2 text-right">Valor</th>
-                                        </tr>
-                                      </thead>
-                                      <tbody className="divide-y divide-slate-100 font-mono">
-                                        {activeSchedulePreview.installments.map((inst) => (
-                                          <tr key={inst.n}>
-                                            <td className="px-3 py-2 font-medium text-slate-700">Cuota {inst.n}</td>
-                                            <td className="px-3 py-2 text-slate-500">{inst.due_date}</td>
-                                            <td className="px-3 py-2 text-right font-bold text-slate-800">
-                                              ${formatDecimalCOP(Number(inst.amount))}
-                                            </td>
-                                          </tr>
-                                        ))}
-                                      </tbody>
-                                    </table>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        )}
+              {creditAmount > 0 && (
+                <div className="fpcredit">
+                  {creditLimit === 0 ? (
+                    <p className="fperror">Este cliente no tiene cupo de fiado.</p>
+                  ) : (
+                    <>
+                      <div className="fpsub">
+                        Fiado {formatCOP(creditAmount)} · cupo disponible {formatCOP(creditAvailable)}
                       </div>
-                    ) : isCash ? (
-                      <div className="space-y-3">
-                        {payments.length > 1 && (
-                          <div className="space-y-1">
-                            <label className="text-xs font-semibold text-slate-500 uppercase">Monto a pagar en efectivo</label>
-                            <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3">
-                              <span className="text-2xl font-bold text-slate-400">$</span>
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                value={p.amount ? p.amount.toLocaleString("es-CO") : ""}
-                                placeholder="0"
-                                onChange={(e) => {
-                                  const digits = e.target.value.replace(/\D/g, "");
-                                  updatePaymentAmount(p.id, digits ? Number(digits) : 0);
-                                }}
-                                className="w-full bg-transparent text-2xl font-bold tabular-nums outline-none"
-                              />
-                            </div>
-                          </div>
-                        )}
-
-                        <div className="space-y-1">
-                          <label className="text-xs font-semibold text-slate-500 uppercase">
-                            Monto recibido en efectivo
-                          </label>
-                          <label className="flex h-14 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 focus-within:border-indigo-600 focus-within:ring-4 focus-within:ring-indigo-600/18">
-                            <span className="text-2xl font-bold text-slate-400">$</span>
+                      <label className="fpcheck">
+                        <input
+                          type="checkbox"
+                          checked={hasInstallments}
+                          onChange={(e) => setHasInstallments(e.target.checked)}
+                        />
+                        En cuotas
+                      </label>
+                      {hasInstallments && (
+                        <div className="fpdocfields">
+                          <label>
+                            Cuotas
                             <input
-                              autoFocus
-                              inputMode="numeric"
-                              value={received == null ? "" : received.toLocaleString("es-CO")}
-                              placeholder={p.amount.toLocaleString("es-CO")}
+                              type="number"
+                              min={1}
+                              max={60}
+                              value={installments}
                               onChange={(e) => {
-                                const digits = e.target.value.replace(/\D/g, "");
-                                setReceived(digits ? Number(digits) : null);
+                                const v = parseInt(e.target.value, 10);
+                                setInstallments(Number.isNaN(v) ? 1 : Math.max(1, Math.min(60, v)));
                               }}
-                              className="w-full bg-transparent text-3xl font-bold tabular-nums outline-none"
+                            />
+                          </label>
+                          <label>
+                            Frecuencia
+                            <select value={frequency} onChange={(e) => setFrequency(e.target.value as CreditFrequency)}>
+                              <option value="SEMANAL">Semanal</option>
+                              <option value="QUINCENAL">Quincenal</option>
+                              <option value="MENSUAL">Mensual</option>
+                            </select>
+                          </label>
+                          <label>
+                            Primera cuota
+                            <input
+                              type="date"
+                              min={todayStr}
+                              value={firstDueDate}
+                              onChange={(e) => setFirstDueDate(e.target.value)}
                             />
                           </label>
                         </div>
-
-                        <div className="grid grid-cols-3 gap-2">
-                          {quickAmounts(p.amount).map((quickAmt, i) => (
-                            <button
-                              key={quickAmt}
-                              type="button"
-                              onClick={() => setReceived(quickAmt)}
-                              className={cn(
-                                "h-12 rounded-xl border text-[15px] font-semibold tabular-nums shadow-xs transition-transform active:scale-[0.97]",
-                                cashReceived === quickAmt
-                                  ? "border-indigo-600 bg-indigo-50 text-indigo-700"
-                                  : "border-slate-300 bg-white text-slate-900 hover:bg-slate-50",
-                              )}
-                            >
-                              {i === 0 ? "Exacto" : formatCOP(quickAmt)}
-                            </button>
+                      )}
+                      {activeSchedulePreview && activeSchedulePreview.installments.length > 0 && (
+                        <div className="fpschedule">
+                          {activeSchedulePreview.installments.map((inst) => (
+                            <div key={inst.n} className="fprow">
+                              <span>
+                                Cuota {inst.n} · {inst.due_date}
+                              </span>
+                              <b>${formatDecimalCOP(Number(inst.amount))}</b>
+                            </div>
                           ))}
                         </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
 
-                        <div
-                          className={cn(
-                            "flex items-center justify-between rounded-[14px] px-[18px] py-4",
-                            cashReceived >= p.amount
-                              ? "bg-emerald-50 shadow-[inset_0_0_0_1px_#BFE8CF]"
-                              : "bg-rose-50 shadow-[inset_0_0_0_1px_#F7C6C6]",
-                          )}
-                        >
-                          {cashReceived >= p.amount ? (
-                            <>
-                              <p className="text-[15px] font-semibold text-emerald-800">Cambio a entregar</p>
-                              <p className="text-[28px] font-bold tracking-[-0.02em] text-emerald-700 tabular-nums">
-                                {formatCOP(cashChange)}
-                              </p>
-                            </>
-                          ) : (
-                            <p className="text-sm font-medium text-rose-600">
-                              Faltan {formatCOP(p.amount - cashReceived)}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-1">
-                        <label className="text-xs font-semibold text-slate-500 uppercase">Monto a pagar</label>
-                        <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3">
-                          <span className="text-2xl font-bold text-slate-400">$</span>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            value={p.amount ? p.amount.toLocaleString("es-CO") : ""}
-                            placeholder="0"
-                            onChange={(e) => {
-                              const digits = e.target.value.replace(/\D/g, "");
-                              updatePaymentAmount(p.id, digits ? Number(digits) : 0);
-                            }}
-                            className="w-full bg-transparent text-2xl font-bold tabular-nums outline-none"
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Error y flujo de autorización */}
-            {error && (
-              <div className="space-y-3 rounded-2xl bg-rose-50 p-4 text-sm text-rose-700">
-                <p className="font-medium">{error}</p>
-                {pinRetryError && needsOwnerPin && (
-                  <div className="space-y-2 rounded-xl border border-rose-200 bg-white p-3 text-slate-800">
-                    <p className="text-xs font-semibold">
-                      Pedile al dueño que digite su PIN para aplicar este descuento:
-                    </p>
+              <div className="fperror" role="status">
+                {mixedError}
+                {error && <p>{error}</p>}
+                {error && pinRetryError && needsOwnerPin && (
+                  <label className="fpfield">
+                    Pedile al dueño que digite su PIN para aplicar este descuento
                     <input
                       type="password"
                       inputMode="numeric"
                       maxLength={6}
                       value={pendingOwnerPin ?? ""}
-                      onChange={(e) =>
-                        setPendingOwnerPin(e.target.value.replace(/\D/g, "").slice(0, 6) || null)
-                      }
+                      onChange={(e) => setPendingOwnerPin(e.target.value.replace(/\D/g, "").slice(0, 6) || null)}
                       placeholder="PIN de 4 a 6 números"
-                      className="h-9 w-full rounded-xl border border-slate-200 px-3 text-sm font-semibold tracking-widest outline-none focus:border-indigo-600"
                     />
-                  </div>
+                  </label>
                 )}
-
-                {creditErrorData && (
-                  canCreditOverride ? (
+                {error &&
+                  creditErrorData &&
+                  (canCreditOverride ? (
                     !showOverrideForm ? (
-                      <button
-                        type="button"
-                        onClick={() => setShowOverrideForm(true)}
-                        className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700"
-                      >
+                      <button type="button" className="fpback" onClick={() => setShowOverrideForm(true)}>
                         Autorizar igual
                       </button>
                     ) : (
-                      <div className="space-y-3 border-t border-rose-200 pt-3">
-                        <label className="text-xs font-bold text-rose-800 uppercase">Motivo de la autorización</label>
+                      <label className="fpfield">
+                        Motivo de la autorización
                         <input
                           type="text"
                           autoFocus
-                          placeholder="Motivo de la autorización"
                           value={overrideReason}
                           onChange={(e) => {
                             setOverrideReason(e.target.value);
                             setOverrideError(null);
                           }}
-                          className="h-11 w-full rounded-xl border border-rose-300 bg-white px-3 text-sm font-medium text-slate-800 outline-none focus:border-rose-500"
                         />
-                        {overrideError && <p className="text-xs font-semibold text-rose-600">{overrideError}</p>}
+                        {overrideError && <span>{overrideError}</span>}
                         <button
                           type="button"
+                          className="fpconfirm"
                           disabled={submitting}
                           onClick={() => {
                             const trimmed = overrideReason.trim();
@@ -907,40 +882,32 @@ export function CheckoutDialog({
                             }
                             confirm(trimmed);
                           }}
-                          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-50"
                         >
-                          {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
                           Autorizar y cobrar
                         </button>
-                      </div>
+                      </label>
                     )
                   ) : (
-                    <p className="text-xs font-medium text-rose-800">
-                      Pedile a un supervisor que autorice la venta.
-                    </p>
-                  )
-                )}
+                    <p>Pedile a un supervisor que autorice la venta.</p>
+                  ))}
               </div>
-            )}
 
-            <button
-              onClick={() => confirm()}
-              disabled={!canConfirm}
-              className="btn-cobrar flex h-14 w-full items-center justify-center gap-3 rounded-[14px] text-base font-semibold disabled:cursor-not-allowed"
-            >
-              {submitting ? <Loader2 className="size-5 animate-spin" /> : <Check className="size-5" />}
-              Confirmar cobro (Enter)
-            </button>
-            <p className="flex justify-between text-[13px] text-slate-500">
-              <span>
-                Presioná <kbd className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-700">Esc</kbd> para volver
-              </span>
-              <span>Cajero en turno: {cashierName}</span>
-            </p>
+              <button type="button" className="fpconfirm" onClick={() => confirm()} disabled={!canConfirm}>
+                {submitting ? "Cobrando…" : `Cobrar ${formatCOP(total)}`}
+              </button>
+              <button type="button" className="fpback" onClick={close}>
+                Cancelar y volver a la venta
+              </button>
+            </section>
           </div>
-        )}
-      </DialogContent>
-    </Dialog>
+
+          <div className="fpfoot">
+            {USE_MOCKS ? "Modo demo · no procesa dinero ni emite documentos fiscales reales. " : ""}
+            Cajero en turno: {cashierName} · Enter cobra · F10 efectivo exacto · Esc vuelve
+          </div>
+        </>
+      )}
+    </dialog>
   );
 }
 
@@ -976,7 +943,9 @@ function ReceiptView({
   const model = withFiscal(ticketFromSale(response, meta), fiscal.doc);
   const change = Number(response.change_due);
   const waitingDian =
-    fiscal.doc != null && fiscal.doc.provider !== "SIMULADO" && ["PENDIENTE", "ENVIADO", "EN_PROCESO"].includes(fiscal.doc.status);
+    fiscal.doc != null &&
+    fiscal.doc.provider !== "SIMULADO" &&
+    ["PENDIENTE", "ENVIADO", "EN_PROCESO"].includes(fiscal.doc.status);
 
   const creditPayment = response.payments.find((p) => p.method === "CREDITO");
 
@@ -997,10 +966,17 @@ function ReceiptView({
           <Check className="size-[38px]" strokeWidth={2.6} aria-hidden />
         </span>
         <div>
-          <DialogTitle className="text-[26px] font-semibold tracking-[-0.022em]">¡Venta registrada con éxito!</DialogTitle>
+          <h2 className="text-[26px] font-semibold tracking-[-0.022em]">¡Venta registrada con éxito!</h2>
           <p className="mt-1 text-sm text-slate-500">El inventario se actualizó en tiempo real</p>
         </div>
       </div>
+
+      {response.delivery && (
+        <p className="rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-800">
+          Domicilio <b>{response.delivery.code}</b> enviado a Domicilios y recogidas
+          {response.delivery.address ? ` · ${response.delivery.address}` : ""}.
+        </p>
+      )}
 
       {method === "EFECTIVO" && change > 0 && (
         <div className="flex items-center gap-3 rounded-2xl bg-emerald-50 p-[18px] shadow-[inset_0_0_0_1px_#BFE8CF]">
@@ -1057,13 +1033,11 @@ function ReceiptView({
         {creditPayment && (
           <div className="mt-3 border-t border-dashed border-slate-300 pt-2 font-sans text-xs">
             <div className="flex justify-between font-bold text-amber-800">
-              <span>Crédito</span>
+              <span>Fiado</span>
               <span>{formatCOP(Number(creditPayment.amount))}</span>
             </div>
             {model.payments?.find((p) => p.label === "Crédito")?.detail && (
-              <p className="mt-0.5 text-slate-500">
-                {model.payments.find((p) => p.label === "Crédito")?.detail}
-              </p>
+              <p className="mt-0.5 text-slate-500">{model.payments.find((p) => p.label === "Crédito")?.detail}</p>
             )}
           </div>
         )}
@@ -1073,14 +1047,16 @@ function ReceiptView({
         <FiscalStatusPanel doc={fiscal.doc} canRetry={false} onRetried={fiscal.reload} />
       )}
       <button
+        type="button"
         onClick={() => window.print()}
-        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white text-[15px] font-semibold shadow-xs hover:bg-slate-50"
+        className="fpprint"
       >
         <Printer className="size-4" /> {waitingDian ? "Imprimir sin esperar el QR" : "Imprimir"}
       </button>
       <button
+        type="button"
         onClick={onNewSale}
-        className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 text-base font-semibold text-white shadow-[0_1px_2px_rgb(20_22_28/0.12),inset_0_1px_0_rgb(255_255_255/0.14)] hover:bg-indigo-700"
+        className="fpnew"
       >
         <PlusCircle className="size-5" /> Nueva venta (Enter)
       </button>
