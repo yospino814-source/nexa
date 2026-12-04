@@ -148,6 +148,7 @@ export function designNav({ businessType, usesTables }: NavContext): NavSection[
           icon: "chart",
           children: [
             { href: "/ventas", label: "Reportes", match: ["/ventas"] },
+            { href: "/ventas/indicadores", label: "Indicadores del negocio" },
             { href: "/ordenes/devoluciones", label: "Devoluciones" },
             { href: "/configuracion/auditoria", label: "Auditoría" },
           ],

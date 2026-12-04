@@ -5,6 +5,7 @@ import { SessionGate } from "@/components/auth/session-gate";
 import { DesignShell } from "@/components/nexa/design-shell";
 
 import "../design-shell.css";
+import "../design-nx.css";
 
 /**
  * Las pantallas del panel dependen de la sesión del navegador (Supabase y
