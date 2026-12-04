@@ -19,7 +19,8 @@ import { activeHref, BUSINESS_LABEL, designNav, type NavIconKey, type NavSection
 import { canOpen } from "@/lib/route-permissions";
 import { AUTH_ENABLED } from "@/lib/supabase/config";
 import { homeFor, ROLE_LABELS, useSession } from "@/lib/stores/session";
-import { USE_MOCKS } from "@/lib/api";
+import { api, USE_MOCKS, type BusinessType } from "@/lib/api";
+import { DEMO_BUSINESS_KEY } from "@/lib/api/mock-platform";
 
 /** Trazos de los íconos del menú, copiados del diseño. */
 const PATHS: Record<NavIconKey, React.ReactNode> = {
@@ -173,6 +174,64 @@ function AccountLink() {
   );
 }
 
+/** Tipos de negocio que se pueden probar en el demo (selector del prototipo). */
+const DEMO_BUSINESSES: { value: BusinessType; label: string }[] = [
+  { value: "TIENDA", label: "Tienda" },
+  { value: "LICORERA", label: "Licorería" },
+  { value: "BODEGA", label: "Mercado" },
+  { value: "RESTAURANTE", label: "Restaurante" },
+];
+
+/**
+ * Solo en modo demo: cambia el tipo de negocio de la sede (como el selector
+ * «Negocio de demostración» del prototipo) para ver el menú y las pantallas
+ * de cada negocio. Guarda en los ajustes mock y recarga las funciones.
+ */
+function DemoBusinessPick() {
+  const { branchId, businessType, loadFeatures } = useSession();
+  const [busy, setBusy] = useState(false);
+  if (!USE_MOCKS || !branchId) return null;
+
+  async function change(value: BusinessType) {
+    if (!branchId) return;
+    setBusy(true);
+    try {
+      const demo = {
+        business_type: value,
+        uses_tables: value === "RESTAURANTE",
+        uses_alcohol: value === "LICORERA" || value === "RESTAURANTE",
+      };
+      localStorage.setItem(DEMO_BUSINESS_KEY, JSON.stringify(demo));
+      const current = await api.settings.get(branchId);
+      await api.settings.update(branchId, { ...current, features: { ...current.features, ...demo } });
+      await loadFeatures();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="bizselect">
+      <label htmlFor="businessPick">Negocio de demostración</label>
+      <select
+        id="businessPick"
+        value={businessType}
+        disabled={busy}
+        onChange={(e) => void change(e.target.value as BusinessType)}
+      >
+        {DEMO_BUSINESSES.map((b) => (
+          <option key={b.value} value={b.value}>
+            {b.label}
+          </option>
+        ))}
+        {!DEMO_BUSINESSES.some((b) => b.value === businessType) && (
+          <option value={businessType}>{BUSINESS_LABEL[businessType]}</option>
+        )}
+      </select>
+    </div>
+  );
+}
+
 /** Armazón del panel: menú lateral de 220 px (cajón en celular) + área de trabajo. */
 export function DesignShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -216,6 +275,7 @@ export function DesignShell({ children }: { children: React.ReactNode }) {
             ×
           </button>
         </div>
+        <DemoBusinessPick />
         <BranchBox />
         <nav id="nav" aria-label="Navegación principal">
           {nav.map((s) => (

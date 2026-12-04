@@ -462,9 +462,21 @@ export function mockUpdateRolePermissions(role: Role, input: UpdateRolePermissio
   return mockRolePermissions(role);
 }
 
+/** Clave del tipo de negocio elegido en el selector del demo (ver DemoBusinessPick). */
+export const DEMO_BUSINESS_KEY = "nexa.demo.business";
+
 export function mockGetSettings(branchId: Uuid): BranchSettings {
-  const current = mockBranchSettings[branchId] ?? mockBranchSettings[BRANCH_CENTRO];
-  return structuredClone(current);
+  const current = structuredClone(mockBranchSettings[branchId] ?? mockBranchSettings[BRANCH_CENTRO]);
+  // El tipo de negocio elegido en el demo sobrevive a recargar la página.
+  if (typeof window !== "undefined") {
+    try {
+      const saved = JSON.parse(localStorage.getItem(DEMO_BUSINESS_KEY) ?? "null");
+      if (saved && typeof saved === "object") current.features = { ...current.features, ...saved };
+    } catch {
+      // Valor dañado: se usan los ajustes de siempre.
+    }
+  }
+  return current;
 }
 
 export function mockUpdateSettings(branchId: Uuid, settings: BranchSettings): BranchSettings {

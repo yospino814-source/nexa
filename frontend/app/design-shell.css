@@ -282,3 +282,28 @@
     font-size: 24px;
   }
 }
+
+/* Selector de tipo de negocio del demo (.bizselect del prototipo). */
+.bizselect {
+  padding: 0 14px 12px;
+}
+.bizselect label {
+  display: block;
+  font-size: 10px;
+  color: #a9b1c6;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+#businessPick {
+  width: 100%;
+  color: #f1f3fc;
+  background: #2a2e40;
+  border: 1px solid #454a5e;
+  border-radius: 8px;
+  padding: 8px;
+  font: inherit;
+  font-size: 12px;
+  margin-top: 8px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
