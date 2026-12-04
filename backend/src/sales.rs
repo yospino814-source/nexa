@@ -31,6 +31,8 @@ pub enum PaymentMethod {
     Efectivo,
     Datafono,
     Qr,
+    /// Transferencia bancaria. Medio digital como QR: no es efectivo.
+    Transferencia,
     Credito,
 }
 
@@ -40,6 +42,7 @@ impl PaymentMethod {
             PaymentMethod::Efectivo => "EFECTIVO",
             PaymentMethod::Datafono => "DATAFONO",
             PaymentMethod::Qr => "QR",
+            PaymentMethod::Transferencia => "TRANSFERENCIA",
             PaymentMethod::Credito => "CREDITO",
         }
     }
@@ -68,6 +71,9 @@ pub struct SaleItem {
     /// Opciones y modificadores elegidos (F2.4).
     #[serde(default)]
     pub option_ids: Vec<Uuid>,
+    /// Observación de la línea para la comanda ("sin hielo"). No cambia el precio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -106,7 +112,28 @@ pub struct SaleRequest {
     pub credit_override_reason: Option<String>,
     #[serde(default, skip_serializing)]
     pub discount_owner_pin: Option<String>,
+    /// Observación del pedido (ticket y comanda). No cambia el precio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// Domicilio pedido desde el POS. El cargo viaja como una línea libre
+    /// "Domicilio"; aquí solo van los datos de la entrega.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery: Option<SaleDelivery>,
 }
+
+/// Datos de entrega de un domicilio cobrado en el POS.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SaleDelivery {
+    pub address: String,
+    #[serde(default)]
+    pub phone: Option<String>,
+    pub fee: Decimal,
+}
+
+/// Máximo de caracteres de una observación (pedido o línea).
+pub const NOTE_MAX_CHARS: usize = 280;
+/// Nombre de la línea libre que lleva el cargo del domicilio.
+pub const DELIVERY_LINE_NAME: &str = "Domicilio";
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct QuoteRequest {
@@ -177,6 +204,20 @@ pub struct SaleResponse {
     pub change_due: Decimal,
     /// Estado del documento equivalente electronico (`PENDIENTE` al vender).
     pub fiscal_status: String,
+    /// Domicilio de la venta (si se pidió desde el POS), para el ticket.
+    pub delivery: Option<SaleDeliveryInfo>,
+}
+
+/// Domicilio de una venta tal como quedó en el tablero de domicilios.
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct SaleDeliveryInfo {
+    /// Id del pedido en el tablero (`/v1/whatsapp/orders/{id}`).
+    pub id: Uuid,
+    pub code: String,
+    pub address: Option<String>,
+    pub phone: Option<String>,
+    pub fee: Decimal,
+    pub status: String,
 }
 
 /// Resultado de un checkout: venta nueva o reintento de una ya registrada.
@@ -242,6 +283,122 @@ pub(crate) fn validate(req: &SaleRequest) -> Result<(), ApiError> {
         {
             return Err(validation("discount_pct must be between 0 and 100"));
         }
+    }
+    validate_notes(req)?;
+    validate_delivery(req)?;
+    Ok(())
+}
+
+/// Observación sin espacios sobrantes; vacía cuenta como ausente.
+pub(crate) fn clean_note(note: Option<&str>) -> Option<String> {
+    note.map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(str::to_string)
+}
+
+fn note_too_long(index: Option<usize>) -> ApiError {
+    let message = match index {
+        Some(_) => {
+            format!("La observación de la línea no puede superar {NOTE_MAX_CHARS} caracteres")
+        }
+        None => format!("La observación del pedido no puede superar {NOTE_MAX_CHARS} caracteres"),
+    };
+    error::coded(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "NOTE_TOO_LONG",
+        message,
+        Some(serde_json::json!({ "max": NOTE_MAX_CHARS, "index": index })),
+    )
+}
+
+fn validate_notes(req: &SaleRequest) -> Result<(), ApiError> {
+    let too_long = |n: &Option<String>| {
+        clean_note(n.as_deref()).is_some_and(|n| n.chars().count() > NOTE_MAX_CHARS)
+    };
+    if too_long(&req.note) {
+        return Err(note_too_long(None));
+    }
+    if let Some(i) = req.items.iter().position(|it| too_long(&it.note)) {
+        return Err(note_too_long(Some(i)));
+    }
+    Ok(())
+}
+
+/// ¿La línea es el cargo del domicilio? Ítem libre llamado "Domicilio".
+fn is_delivery_line(item: &SaleItem) -> bool {
+    item.product_id.is_none()
+        && item
+            .custom_name
+            .as_deref()
+            .is_some_and(|n| n.trim().eq_ignore_ascii_case(DELIVERY_LINE_NAME))
+}
+
+/// Índice de la línea "Domicilio" de una venta con domicilio (si la hay).
+fn delivery_line_index(req: &SaleRequest) -> Option<usize> {
+    req.delivery.as_ref()?;
+    req.items.iter().position(is_delivery_line)
+}
+
+fn delivery_invalid(message: impl Into<String>) -> ApiError {
+    error::coded(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "DELIVERY_INVALID",
+        message.into(),
+        None,
+    )
+}
+
+/// Domicilio desde el POS: dirección obligatoria y el cargo cuadrado con
+/// exactamente una línea libre "Domicilio" (cantidad × precio = cargo).
+fn validate_delivery(req: &SaleRequest) -> Result<(), ApiError> {
+    let Some(d) = &req.delivery else {
+        return Ok(());
+    };
+    let address = d.address.trim();
+    if address.is_empty() {
+        return Err(delivery_invalid("El domicilio necesita una dirección"));
+    }
+    if address.chars().count() > 200 {
+        return Err(delivery_invalid(
+            "La dirección no puede superar 200 caracteres",
+        ));
+    }
+    if clean_note(d.phone.as_deref()).is_some_and(|p| p.chars().count() > 30) {
+        return Err(delivery_invalid(
+            "El teléfono no puede superar 30 caracteres",
+        ));
+    }
+    if d.fee < Decimal::ZERO {
+        return Err(delivery_invalid(
+            "El valor del domicilio no puede ser negativo",
+        ));
+    }
+    if req.items.iter().all(is_delivery_line) {
+        return Err(delivery_invalid(
+            "El domicilio necesita al menos un producto además del cargo",
+        ));
+    }
+    let lines: Vec<&SaleItem> = req.items.iter().filter(|i| is_delivery_line(i)).collect();
+    let fee = crate::money::money(d.fee);
+    let matches = match lines.as_slice() {
+        [] => fee == Decimal::ZERO,
+        [line] => {
+            fee > Decimal::ZERO
+                && line
+                    .unit_price_override
+                    .is_some_and(|p| crate::money::money(line.qty * p) == fee)
+        }
+        _ => false,
+    };
+    if !matches {
+        return Err(error::coded(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "DELIVERY_FEE_MISMATCH",
+            format!(
+                "El valor del domicilio no cuadra: mandá una sola línea libre \"{DELIVERY_LINE_NAME}\" por {fee}"
+            ),
+            Some(serde_json::json!({ "fee": fee, "lines": lines.len() })),
+        ));
     }
     Ok(())
 }
@@ -1222,8 +1379,8 @@ async fn checkout_with_session_and_pin_tx(
             "insert into order_items
                (tenant_id, branch_id, order_id, product_id, custom_name, tier_id, units_per_package,
                 qty, unit_price, list_price, discount_manual, discount_promotion, discount_order,
-                discount_coupon, promotion_id, price_override_reason, tax_rate)
-             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+                discount_coupon, promotion_id, price_override_reason, tax_rate, notes)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
              returning id",
         )
         .bind(scope.tenant)
@@ -1243,6 +1400,7 @@ async fn checkout_with_session_and_pin_tx(
         .bind(pl.promotion_id)
         .bind(&prep_infos[i].price_override_reason)
         .bind(price_lines[i].tax_rate)
+        .bind(clean_note(req.items[i].note.as_deref()))
         .fetch_one(&mut **tx)
         .await?;
         item_ids.push(item_id);
@@ -1323,13 +1481,15 @@ async fn checkout_with_session_and_pin_tx(
         "update orders
             set tip_amount = $2,
                 customer_id = $3,
-                customer_alias = $4
+                customer_alias = $4,
+                notes = $5
           where id = $1",
     )
     .bind(req.id)
     .bind(tip)
     .bind(customer_id)
     .bind(customer_alias)
+    .bind(clean_note(req.note.as_deref()))
     .execute(&mut **tx)
     .await?;
     orders::recalc_totals(tx, req.id).await?;
@@ -1661,7 +1821,10 @@ async fn checkout_with_session_and_pin_tx(
                 }));
             }
         }
-        if total_manual_disc > Decimal::ZERO || !detail_lines.is_empty() || price_lines.iter().any(|l| l.tier_id.is_some()) {
+        if total_manual_disc > Decimal::ZERO
+            || !detail_lines.is_empty()
+            || price_lines.iter().any(|l| l.tier_id.is_some())
+        {
             crate::pin::record_authorization_tx(
                 tx,
                 scope,
@@ -1676,7 +1839,131 @@ async fn checkout_with_session_and_pin_tx(
         }
     }
 
+    // 13. Domicilio desde el POS: entra al tablero de domicilios en la misma
+    //     transacción (si la venta falla, no queda pedido suelto).
+    if let Some(delivery) = &req.delivery {
+        let lines: Vec<DeliveryItem> = priced_cart
+            .lines
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| Some(*i) != delivery_line_index(req))
+            .map(|(i, pl)| DeliveryItem {
+                product_id: prep_infos[i].product_id,
+                name: prep_infos[i].name.clone(),
+                qty: price_lines[i].qty,
+                unit_price: crate::money::money(
+                    (pl.line_total + pl.tax_amount) / price_lines[i].qty,
+                ),
+                note: clean_note(req.items[i].note.as_deref()),
+            })
+            .collect();
+        // Lo que de verdad se cobró por el domicilio (con impuesto, si la
+        // línea lo lleva); sin línea, el cargo es 0.
+        let fee_charged = delivery_line_index(req)
+            .map(|i| priced_cart.lines[i].line_total + priced_cart.lines[i].tax_amount)
+            .unwrap_or(Decimal::ZERO);
+        insert_pos_delivery_tx(
+            tx,
+            scope,
+            branch,
+            req.id,
+            delivery,
+            &lines,
+            total,
+            fee_charged,
+            customer_id,
+            customer_alias,
+            clean_note(req.note.as_deref()),
+            &format_receipt(&prefix, number),
+        )
+        .await?;
+    }
+
     Ok(Checkout::Created(load_response(tx, req.id).await?))
+}
+
+/// Línea de un pedido de domicilio en `whatsapp_orders.items`, con el precio
+/// unitario ya con impuesto (el mismo formato que usa el bot).
+#[derive(Debug, Serialize)]
+struct DeliveryItem {
+    product_id: Option<Uuid>,
+    name: String,
+    qty: Decimal,
+    unit_price: Decimal,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
+}
+
+/// Siguiente código de domicilio del POS en la sede (`D-0001`, `D-0002`...).
+/// Mismo formato que los pedidos del bot (`W-0001`), con su propia letra para
+/// no chocar con su contador. El candado por sede serializa dos cobros a la vez.
+async fn next_pos_delivery_code(tx: &mut Tx<'_>, branch: Uuid) -> Result<String, ApiError> {
+    sqlx::query("select pg_advisory_xact_lock(hashtextextended('pos-delivery:' || $1::text, 0))")
+        .bind(branch)
+        .execute(&mut **tx)
+        .await?;
+    let last: i32 = sqlx::query_scalar(
+        "select coalesce(max(substring(code from 3)::int), 0)
+           from whatsapp_orders
+          where branch_id = $1 and code ~ '^D-[0-9]{1,9}$'",
+    )
+    .bind(branch)
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(format!("D-{:04}", last + 1))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn insert_pos_delivery_tx(
+    tx: &mut Tx<'_>,
+    scope: &Scope,
+    branch: Uuid,
+    order_id: Uuid,
+    delivery: &SaleDelivery,
+    lines: &[DeliveryItem],
+    total: Decimal,
+    fee: Decimal,
+    customer_id: Option<Uuid>,
+    customer_alias: Option<&str>,
+    note: Option<String>,
+    receipt: &str,
+) -> Result<(), ApiError> {
+    let code = next_pos_delivery_code(tx, branch).await?;
+    // Nombre: el cliente elegido o el alias de la venta.
+    let contact_name: Option<String> = match customer_id {
+        Some(cid) => {
+            sqlx::query_scalar("select name from customers where id = $1")
+                .bind(cid)
+                .fetch_optional(&mut **tx)
+                .await?
+        }
+        None => customer_alias.map(str::to_string),
+    };
+    sqlx::query(
+        "insert into whatsapp_orders
+           (tenant_id, branch_id, code, channel, customer_id, contact_name, contact_phone,
+            items, subtotal, delivery_fee, total, pickup, address, payment_method,
+            payment_status, payment_reference, status, sale_id, note)
+         values ($1, $2, $3, 'POS', $4, $5, $6, $7, $8, $9, $10, false, $11, 'POS',
+                 'PAGADO', $12, 'NUEVO', $13, $14)",
+    )
+    .bind(scope.tenant)
+    .bind(branch)
+    .bind(&code)
+    .bind(customer_id)
+    .bind(contact_name)
+    .bind(clean_note(delivery.phone.as_deref()))
+    .bind(serde_json::to_value(lines).map_err(anyhow::Error::from)?)
+    .bind(total - fee)
+    .bind(fee)
+    .bind(total)
+    .bind(delivery.address.trim())
+    .bind(receipt)
+    .bind(order_id)
+    .bind(note)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 /// Cotiza una venta calculando descuentos y totales sin tocar inventario ni caja.
@@ -1850,6 +2137,14 @@ pub(crate) async fn load_response(
         .bind(order_id)
         .fetch_one(&mut **tx)
         .await?;
+    let delivery = sqlx::query_as::<_, SaleDeliveryInfo>(
+        "select id, code, address, contact_phone as phone, delivery_fee as fee, status
+           from whatsapp_orders
+          where sale_id = $1 and channel = 'POS'",
+    )
+    .bind(order_id)
+    .fetch_optional(&mut **tx)
+    .await?;
 
     Ok(SaleResponse {
         order,
@@ -1858,6 +2153,7 @@ pub(crate) async fn load_response(
         receipt_number: format_receipt(&prefix, number),
         change_due,
         fiscal_status,
+        delivery,
     })
 }
 
@@ -2170,6 +2466,7 @@ mod tests {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![pay(PaymentMethod::Efectivo, 1000)],
             quoted_total: Decimal::from(1000),
@@ -2193,6 +2490,189 @@ mod tests {
         let mut zero_qty = base;
         zero_qty.items[0].qty = Decimal::ZERO;
         assert!(validate(&zero_qty).is_err());
+    }
+
+    fn code_of(r: Result<(), ApiError>) -> &'static str {
+        match r {
+            Err(ApiError::Domain(DomainError::Coded { code, .. })) => code,
+            other => panic!("se esperaba un error con código, llegó {other:?}"),
+        }
+    }
+
+    fn product_line() -> SaleItem {
+        SaleItem {
+            product_id: Some(Uuid::new_v4()),
+            custom_name: None,
+            qty: Decimal::from(2),
+            unit_price_override: None,
+            discount_pct: None,
+            tier_id: None,
+            price_override_reason: None,
+            custom_tax: None,
+            option_ids: vec![],
+            note: None,
+        }
+    }
+
+    fn custom_line(name: &str, qty: i64, price: i64) -> SaleItem {
+        SaleItem {
+            product_id: None,
+            custom_name: Some(name.into()),
+            qty: Decimal::from(qty),
+            unit_price_override: Some(Decimal::from(price)),
+            custom_tax: Some("EXENTO".into()),
+            ..product_line()
+        }
+    }
+
+    fn with_delivery(items: Vec<SaleItem>, address: &str, fee: i64) -> SaleRequest {
+        SaleRequest {
+            id: Uuid::new_v4(),
+            branch_id: Uuid::new_v4(),
+            items,
+            payments: vec![pay(PaymentMethod::Transferencia, 1000)],
+            quoted_total: Decimal::from(1000),
+            delivery: Some(SaleDelivery {
+                address: address.into(),
+                phone: None,
+                fee: Decimal::from(fee),
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn transferencia_is_a_digital_method() {
+        let m: PaymentMethod = serde_json::from_str("\"TRANSFERENCIA\"").unwrap();
+        assert_eq!(m, PaymentMethod::Transferencia);
+        assert_eq!(m.as_db(), "TRANSFERENCIA");
+        // Como QR: no da vuelto ni puede pasarse del total.
+        let total = Decimal::from(1000);
+        assert!(settle(total, &[pay(PaymentMethod::Transferencia, 1500)]).is_err());
+        let s = settle(
+            total,
+            &[
+                pay(PaymentMethod::Transferencia, 600),
+                pay(PaymentMethod::Efectivo, 500),
+            ],
+        )
+        .unwrap();
+        assert_eq!(s.cash_applied, Decimal::from(400));
+        assert_eq!(s.change_due, Decimal::from(100));
+    }
+
+    #[test]
+    fn notes_have_a_max_length() {
+        let mut req = with_delivery(vec![product_line()], "Calle 1", 0);
+        req.delivery = None;
+        req.note = Some("a".repeat(NOTE_MAX_CHARS));
+        req.items[0].note = Some(format!("  {}  ", "ñ".repeat(NOTE_MAX_CHARS)));
+        assert!(validate(&req).is_ok(), "280 caracteres (con tildes) caben");
+
+        let mut long_order = req.clone();
+        long_order.note = Some("a".repeat(NOTE_MAX_CHARS + 1));
+        assert_eq!(code_of(validate(&long_order)), "NOTE_TOO_LONG");
+
+        let mut long_line = req;
+        long_line.items[0].note = Some("b".repeat(NOTE_MAX_CHARS + 1));
+        assert_eq!(code_of(validate(&long_line)), "NOTE_TOO_LONG");
+
+        assert_eq!(clean_note(Some("   ")), None);
+        assert_eq!(
+            clean_note(Some(" sin hielo ")).as_deref(),
+            Some("sin hielo")
+        );
+    }
+
+    #[test]
+    fn delivery_requires_an_address() {
+        let req = with_delivery(
+            vec![product_line(), custom_line("Domicilio", 1, 3000)],
+            "   ",
+            3000,
+        );
+        assert_eq!(code_of(validate(&req)), "DELIVERY_INVALID");
+
+        let ok = with_delivery(
+            vec![product_line(), custom_line("Domicilio", 1, 3000)],
+            "Calle 10 # 5-20",
+            3000,
+        );
+        assert!(validate(&ok).is_ok());
+        assert_eq!(delivery_line_index(&ok), Some(1));
+
+        let negative = with_delivery(vec![product_line()], "Calle 10", -1);
+        assert_eq!(code_of(validate(&negative)), "DELIVERY_INVALID");
+
+        // Solo el cargo, sin productos: no es un pedido.
+        let only_fee = with_delivery(vec![custom_line("Domicilio", 1, 3000)], "Calle 10", 3000);
+        assert_eq!(code_of(validate(&only_fee)), "DELIVERY_INVALID");
+    }
+
+    #[test]
+    fn delivery_fee_must_match_one_domicilio_line() {
+        // Precio distinto al cargo.
+        let wrong = with_delivery(
+            vec![product_line(), custom_line("Domicilio", 1, 4000)],
+            "Calle 1",
+            5000,
+        );
+        assert_eq!(code_of(validate(&wrong)), "DELIVERY_FEE_MISMATCH");
+        // Falta la línea.
+        let missing = with_delivery(vec![product_line()], "Calle 1", 5000);
+        assert_eq!(code_of(validate(&missing)), "DELIVERY_FEE_MISMATCH");
+        // Dos líneas de domicilio.
+        let twice = with_delivery(
+            vec![
+                product_line(),
+                custom_line("Domicilio", 1, 2500),
+                custom_line("domicilio", 1, 2500),
+            ],
+            "Calle 1",
+            5000,
+        );
+        assert_eq!(code_of(validate(&twice)), "DELIVERY_FEE_MISMATCH");
+        // Cargo 0 con línea cobrada.
+        let free_but_charged = with_delivery(
+            vec![product_line(), custom_line("Domicilio", 1, 2000)],
+            "Calle 1",
+            0,
+        );
+        assert_eq!(
+            code_of(validate(&free_but_charged)),
+            "DELIVERY_FEE_MISMATCH"
+        );
+        // Cantidad × precio = cargo, y el nombre no distingue mayúsculas.
+        let qty_two = with_delivery(
+            vec![product_line(), custom_line(" DOMICILIO ", 2, 2500)],
+            "Calle 1",
+            5000,
+        );
+        assert!(validate(&qty_two).is_ok());
+        // Domicilio gratis: sin línea.
+        let free = with_delivery(vec![product_line()], "Calle 1", 0);
+        assert!(validate(&free).is_ok());
+        // Sin `delivery`, una línea "Domicilio" es un ítem libre cualquiera.
+        let mut plain = with_delivery(
+            vec![product_line(), custom_line("Domicilio", 1, 2000)],
+            "Calle 1",
+            0,
+        );
+        plain.delivery = None;
+        assert!(validate(&plain).is_ok());
+        assert_eq!(delivery_line_index(&plain), None);
+    }
+
+    #[test]
+    fn new_fields_do_not_change_old_idempotency_bodies() {
+        // Una venta sin nota ni domicilio se serializa igual que antes, para
+        // que los reintentos de ventas viejas sigan coincidiendo.
+        let mut req = with_delivery(vec![product_line()], "Calle 1", 0);
+        req.delivery = None;
+        let body = serde_json::to_value(&req).unwrap();
+        assert!(body.get("note").is_none());
+        assert!(body.get("delivery").is_none());
+        assert!(body["items"][0].get("note").is_none());
     }
 
     #[test]

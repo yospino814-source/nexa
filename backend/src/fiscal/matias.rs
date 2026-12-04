@@ -53,6 +53,8 @@ fn means_of(method: &str) -> (u8, u8) {
         "EFECTIVO" => (1, 10),
         "DATAFONO" => (1, 49),
         "QR" => (1, 47),
+        // Transferencia: mismo trato que QR/Nequi (47, transferencia débito bancaria).
+        "TRANSFERENCIA" => (1, 47),
         "CREDITO" => (2, 1),
         _ => (1, 1),
     }

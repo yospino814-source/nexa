@@ -93,7 +93,7 @@ impl Serialize for SaleDetail {
         S: serde::Serializer,
     {
         use serde::ser::SerializeStruct;
-        let mut s = serializer.serialize_struct("SaleDetail", 11)?;
+        let mut s = serializer.serialize_struct("SaleDetail", 12)?;
         s.serialize_field("order", &self.sale.order)?;
 
         let items: Vec<SaleDetailItem<'_>> = self
@@ -124,6 +124,7 @@ impl Serialize for SaleDetail {
         s.serialize_field("cashier_name", &self.cashier_name)?;
         s.serialize_field("register_name", &self.register_name)?;
         s.serialize_field("waiter_name", &self.waiter_name)?;
+        s.serialize_field("delivery", &self.sale.delivery)?;
         s.end()
     }
 }
@@ -173,9 +174,11 @@ pub async fn list(
     scope.require_permission("cash:history")?;
 
     if let Some(m) = &q.method
-        && !matches!(m.as_str(), "EFECTIVO" | "DATAFONO" | "QR")
+        && !matches!(m.as_str(), "EFECTIVO" | "DATAFONO" | "QR" | "TRANSFERENCIA")
     {
-        return Err(validation("method must be EFECTIVO, DATAFONO or QR"));
+        return Err(validation(
+            "method must be EFECTIVO, DATAFONO, QR or TRANSFERENCIA",
+        ));
     }
     if let Some(s) = &q.status
         && !matches!(s.as_str(), "COBRADA" | "CANCELADA")

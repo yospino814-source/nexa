@@ -296,7 +296,7 @@ pub async fn create_tx(
             ));
         }
         let m = methods[0].clone();
-        if m == "DATAFONO" || m == "QR" {
+        if matches!(m.as_str(), "DATAFONO" | "QR" | "TRANSFERENCIA") {
             reversal_reference = Some(
                 req.reversal_reference
                     .as_deref()

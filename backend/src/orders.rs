@@ -86,6 +86,8 @@ pub struct Order {
     pub customer_id: Option<Uuid>,
     pub customer_alias: Option<String>,
     pub customer_name: Option<String>,
+    /// Observación del pedido (ticket y comanda).
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -112,11 +114,13 @@ pub struct OrderItem {
     pub price_override_reason: Option<String>,
     pub station_id: Option<i32>,
     pub status_id: Option<i32>,
+    /// Observación de la línea ("sin hielo").
+    pub note: Option<String>,
 }
 
 const ORDER_COLS: &str = "o.id, st.tima_codigo as sale_type, os.tima_codigo as status, \
      o.table_id, o.branch_id, o.waiter_id, o.subtotal, o.inc_amount, o.discount_total, o.tip_amount, o.total_amount, \
-     o.customer_id, o.customer_alias, c.name as customer_name";
+     o.customer_id, o.customer_alias, c.name as customer_name, o.notes as note";
 const ORDER_FROM: &str = "orders o \
      join tbl_tipos_maestra st on st.tima_id = o.sale_type_id \
      join tbl_tipos_maestra os on os.tima_id = o.status_id \
@@ -125,7 +129,7 @@ pub(crate) const ITEM_COLS: &str = "oi.id, oi.product_id, oi.custom_name, coales
      oi.tier_id, oi.units_per_package, oi.qty, oi.unit_price, oi.list_price, \
      oi.discount_manual, oi.discount_promotion, oi.discount_order, oi.discount_coupon, \
      oi.line_discount, oi.line_total, oi.tax_rate, oi.tax_amount, oi.promotion_id, \
-     oi.price_override_reason, oi.station_id, oi.status_id";
+     oi.price_override_reason, oi.station_id, oi.status_id, oi.notes as note";
 pub(crate) const ITEM_FROM: &str = "order_items oi left join products p on p.id = oi.product_id";
 
 /// Estado, sucursal y mesa de una orden, bloqueando su fila hasta el commit.

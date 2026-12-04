@@ -403,9 +403,16 @@ pub struct WaOrder {
     pub id: Uuid,
     pub branch_id: Uuid,
     pub code: String,
+    /// `WHATSAPP` (bot Nexi) o `POS` (domicilio cobrado en caja).
+    pub channel: String,
     pub customer_id: Option<Uuid>,
-    pub wa_phone: String,
+    /// Número de WhatsApp del cliente; `null` en los pedidos del POS.
+    pub wa_phone: Option<String>,
+    /// Teléfono que anotó el cajero (solo pedidos del POS).
+    pub contact_phone: Option<String>,
     pub contact_name: Option<String>,
+    /// Observación del pedido.
+    pub note: Option<String>,
     pub items: serde_json::Value,
     pub subtotal: Decimal,
     pub delivery_fee: Decimal,
@@ -424,7 +431,8 @@ pub struct WaOrder {
     pub updated_at: DateTime<Utc>,
 }
 
-const ORDER_SELECT: &str = "select o.id, o.branch_id, o.code, o.customer_id, o.wa_phone, o.contact_name, o.items,
+const ORDER_SELECT: &str = "select o.id, o.branch_id, o.code, o.channel, o.customer_id, o.wa_phone, o.contact_phone,
+       o.contact_name, o.note, o.items,
        o.subtotal, o.delivery_fee, o.total, o.pickup, o.address, z.name as zone_name, o.age_confirmed,
        o.payment_method, o.payment_status, o.payment_reference, o.status, o.courier_name, o.sale_id,
        o.created_at, o.updated_at
@@ -507,7 +515,7 @@ async fn notify(tx: &mut Tx<'_>, order_id: Uuid, text: String) -> ApiResult<Noti
     let row: Option<(Uuid, Uuid, String, String)> = sqlx::query_as(
         "select o.tenant_id, o.conversation_id, o.wa_phone, b.phone_number_id
            from whatsapp_orders o join whatsapp_bots b on b.branch_id = o.branch_id
-          where o.id = $1 and b.active",
+          where o.id = $1 and b.active and o.channel = 'WHATSAPP'",
     )
     .bind(order_id)
     .fetch_optional(&mut **tx)

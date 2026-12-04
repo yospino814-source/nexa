@@ -86,6 +86,7 @@ pub fn method_label(code: &str) -> &str {
         "EFECTIVO" => "Efectivo",
         "DATAFONO" => "Datáfono",
         "QR" => "QR",
+        "TRANSFERENCIA" => "Transferencia",
         "CREDITO" => "Crédito",
         other => other,
     }
@@ -1501,6 +1502,7 @@ mod tests {
         assert_eq!(method_label("EFECTIVO"), "Efectivo");
         assert_eq!(method_label("DATAFONO"), "Datáfono");
         assert_eq!(method_label("QR"), "QR");
+        assert_eq!(method_label("TRANSFERENCIA"), "Transferencia");
     }
 
     #[test]

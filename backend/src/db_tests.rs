@@ -1133,6 +1133,7 @@ fn sale(
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             })
             .collect(),
         payments: payments
@@ -2040,6 +2041,7 @@ async fn platform_checks(app: &PgPool, admin: &PgPool) {
             price_override_reason: None,
             custom_tax: None,
             option_ids: vec![],
+            note: None,
         }],
         payments: vec![SalePayment {
             method: PaymentMethod::Efectivo,
@@ -2071,6 +2073,7 @@ async fn platform_checks(app: &PgPool, admin: &PgPool) {
             price_override_reason: None,
             custom_tax: None,
             option_ids: vec![],
+            note: None,
         }],
         payments: vec![SalePayment {
             method: PaymentMethod::Efectivo,
@@ -2117,6 +2120,7 @@ async fn platform_checks(app: &PgPool, admin: &PgPool) {
             price_override_reason: None,
             custom_tax: None,
             option_ids: vec![],
+            note: None,
         }],
         payments: vec![SalePayment {
             method: PaymentMethod::Efectivo,
@@ -3089,6 +3093,7 @@ async fn f1_pricing_db(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -3121,6 +3126,7 @@ async fn f1_pricing_db(app: &PgPool, admin: &PgPool) {
             price_override_reason: None,
             custom_tax: None,
             option_ids: vec![],
+            note: None,
         }],
         payments: vec![SalePayment {
             method: PaymentMethod::Efectivo,
@@ -3166,6 +3172,7 @@ async fn f1_pricing_db(app: &PgPool, admin: &PgPool) {
             price_override_reason: None,
             custom_tax: None,
             option_ids: vec![],
+            note: None,
         }],
         payments: vec![SalePayment {
             method: PaymentMethod::Efectivo,
@@ -3231,6 +3238,7 @@ async fn f1_pricing_db(app: &PgPool, admin: &PgPool) {
             price_override_reason: None,
             custom_tax: None,
             option_ids: vec![],
+            note: None,
         }],
         payments: vec![SalePayment {
             method: PaymentMethod::Efectivo,
@@ -3382,6 +3390,7 @@ async fn f1_tiers(app: &PgPool, admin: &PgPool) {
             price_override_reason: None,
             custom_tax: None,
             option_ids: vec![],
+            note: None,
         }],
         payments: vec![SalePayment {
             method: PaymentMethod::Efectivo,
@@ -3446,6 +3455,7 @@ async fn f1_tiers(app: &PgPool, admin: &PgPool) {
             price_override_reason: None,
             custom_tax: None,
             option_ids: vec![],
+            note: None,
         }],
         payments: vec![SalePayment {
             method: PaymentMethod::Efectivo,
@@ -3494,6 +3504,7 @@ async fn f1_tiers(app: &PgPool, admin: &PgPool) {
             price_override_reason: None,
             custom_tax: None,
             option_ids: vec![],
+            note: None,
         }],
         payments: vec![SalePayment {
             method: PaymentMethod::Efectivo,
@@ -3645,6 +3656,7 @@ async fn f1_promotions(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -3703,6 +3715,7 @@ async fn f1_promotions(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -3730,6 +3743,7 @@ async fn f1_promotions(app: &PgPool, admin: &PgPool) {
             price_override_reason: None,
             custom_tax: None,
             option_ids: vec![],
+            note: None,
         }],
         payments: vec![SalePayment {
             method: PaymentMethod::Efectivo,
@@ -3762,6 +3776,7 @@ async fn f1_promotions(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -3821,6 +3836,7 @@ async fn f1_promotions(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -3884,6 +3900,7 @@ async fn f1_promotions(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -3911,6 +3928,7 @@ async fn f1_promotions(app: &PgPool, admin: &PgPool) {
             price_override_reason: None,
             custom_tax: None,
             option_ids: vec![],
+            note: None,
         }],
         payments: vec![SalePayment {
             method: PaymentMethod::Efectivo,
@@ -3943,6 +3961,7 @@ async fn f1_promotions(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -3972,6 +3991,7 @@ async fn f1_promotions(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -4031,6 +4051,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -4088,6 +4109,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -4143,6 +4165,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -4198,6 +4221,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -4254,6 +4278,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -4284,6 +4309,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![SalePayment {
                 method: PaymentMethod::Efectivo,
@@ -4317,6 +4343,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -4373,6 +4400,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -4422,6 +4450,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -4451,6 +4480,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![SalePayment {
                 method: PaymentMethod::Efectivo,
@@ -4484,6 +4514,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -4540,6 +4571,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -4596,6 +4628,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -4680,6 +4713,7 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             tip_amount: None,
             tip_waiter_id: None,
@@ -4739,6 +4773,7 @@ fn line_item(
         price_override_reason: reason.map(str::to_string),
         custom_tax: custom_tax.map(str::to_string),
         option_ids: vec![],
+        note: None,
     }
 }
 
@@ -5003,6 +5038,7 @@ async fn f1_tips(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             },
             total,
         );
@@ -5803,6 +5839,7 @@ async fn f2_products(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Efectivo,
@@ -5842,6 +5879,7 @@ async fn f2_products(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Efectivo,
@@ -5984,6 +6022,7 @@ async fn f2_products(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Efectivo,
@@ -6211,6 +6250,7 @@ async fn f2_options(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Efectivo,
@@ -6260,6 +6300,7 @@ async fn f2_options(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![opt_bien_cocido, opt_extra_queso],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Efectivo,
@@ -10289,6 +10330,7 @@ async fn f3_customers(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Efectivo,
@@ -10365,6 +10407,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Credito,
@@ -10444,6 +10487,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Credito,
@@ -10497,6 +10541,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Credito,
@@ -10549,6 +10594,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Credito,
@@ -10665,6 +10711,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Credito,
@@ -10748,6 +10795,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![
                 sales::SalePayment {
@@ -10901,6 +10949,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: Some("EXENTO".into()),
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Credito,
@@ -10949,6 +10998,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Credito,
@@ -11004,6 +11054,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Credito,
@@ -11058,6 +11109,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Efectivo,
@@ -11140,6 +11192,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Credito,
@@ -11223,6 +11276,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Credito,
@@ -11326,6 +11380,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![
                 sales::SalePayment {
@@ -11430,6 +11485,7 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Credito,
@@ -11542,6 +11598,7 @@ async fn f3_payments(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Credito,
@@ -11954,6 +12011,7 @@ async fn f3_aging(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![sales::SalePayment {
                 method: sales::PaymentMethod::Credito,
@@ -13330,6 +13388,7 @@ async fn s5_sales_view(app: &PgPool, admin: &PgPool) {
             price_override_reason: None,
             custom_tax: None,
             option_ids: vec![],
+            note: None,
         },
         13900,
     );
@@ -13404,6 +13463,7 @@ async fn s5_sales_view(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             payments: vec![SalePayment {
                 method: PaymentMethod::Credito,
@@ -13477,6 +13537,7 @@ async fn s5_sales_view(app: &PgPool, admin: &PgPool) {
             price_override_reason: None,
             custom_tax: None,
             option_ids: vec![],
+            note: None,
         },
         11900,
     );
@@ -13514,6 +13575,7 @@ async fn s5_sales_view(app: &PgPool, admin: &PgPool) {
             price_override_reason: None,
             custom_tax: None,
             option_ids: vec![],
+            note: None,
         },
         11900,
     );
@@ -13770,6 +13832,7 @@ async fn f7_dashboard(app: &PgPool, admin: &PgPool) {
         price_override_reason: None,
         custom_tax: None,
         option_ids: vec![],
+        note: None,
     };
 
     // Venta 1 (hoy, DATAFONO): 2 x p1 = 20.000 + 3.800 IVA -> gross_sale = 23.800, costo = 12.000.
@@ -14423,6 +14486,7 @@ async fn f7_reports(app: &PgPool, admin: &PgPool) {
         price_override_reason: None,
         custom_tax: None,
         option_ids: vec![],
+        note: None,
     };
 
     let today_bogota: chrono::NaiveDate =
@@ -15343,6 +15407,7 @@ async fn m21_roles(app: &PgPool, admin: &PgPool) {
             price_override_reason: None,
             custom_tax: None,
             option_ids: vec![],
+            note: None,
         }],
         payments: vec![SalePayment {
             method: PaymentMethod::Efectivo,
@@ -15374,6 +15439,7 @@ async fn m21_roles(app: &PgPool, admin: &PgPool) {
             price_override_reason: None,
             custom_tax: Some("EXENTO".into()),
             option_ids: vec![],
+            note: None,
         }],
         payments: vec![SalePayment {
             method: PaymentMethod::Efectivo,
@@ -15519,6 +15585,7 @@ async fn m21_roles(app: &PgPool, admin: &PgPool) {
             price_override_reason: None,
             custom_tax: None,
             option_ids: vec![],
+            note: None,
         }],
         payments: vec![SalePayment {
             method: PaymentMethod::Efectivo,
@@ -15722,6 +15789,7 @@ async fn m21_roles(app: &PgPool, admin: &PgPool) {
             price_override_reason: None,
             custom_tax: None,
             option_ids: vec![],
+            note: None,
         }],
         payments: vec![SalePayment {
             method: PaymentMethod::Efectivo,
@@ -17230,6 +17298,7 @@ async fn m22_descuentos(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             ..Default::default()
         },
@@ -17324,6 +17393,7 @@ async fn m22_descuentos(app: &PgPool, admin: &PgPool) {
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: vec![],
+                note: None,
             }],
             ..Default::default()
         },

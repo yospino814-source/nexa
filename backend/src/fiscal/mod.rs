@@ -65,7 +65,7 @@ pub struct Line {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Payment {
-    /// Código del medio en Nexa: EFECTIVO, DATAFONO, QR, CREDITO, SALDO.
+    /// Código del medio en Nexa: EFECTIVO, DATAFONO, QR, TRANSFERENCIA, CREDITO, SALDO.
     pub method: String,
     pub amount: Decimal,
 }

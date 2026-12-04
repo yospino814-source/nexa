@@ -311,6 +311,7 @@ async fn load_account_tx(
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: Vec::new(),
+                note: None,
             })
             .collect();
         let qreq = crate::sales::QuoteRequest {
@@ -887,6 +888,7 @@ pub async fn pay_account(
             price_override_reason: None,
             custom_tax: None,
             option_ids: Vec::new(),
+            note: None,
         })
         .collect();
 
@@ -1204,6 +1206,7 @@ pub async fn resolve_account(
                 price_override_reason: None,
                 custom_tax: None,
                 option_ids: Vec::new(),
+                note: None,
             })
             .collect();
 

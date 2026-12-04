@@ -125,6 +125,7 @@ fn sale(branch: Uuid, product: Uuid, qty: i64, total: i64) -> SaleRequest {
             price_override_reason: None,
             custom_tax: None,
             option_ids: vec![],
+            note: None,
         }],
         payments: vec![SalePayment {
             method: PaymentMethod::Efectivo,

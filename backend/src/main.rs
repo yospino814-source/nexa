@@ -45,6 +45,8 @@ pub mod whatsapp;
 #[cfg(test)]
 mod db_tests;
 #[cfg(test)]
+mod pos_delivery_db_tests;
+#[cfg(test)]
 mod test_support;
 
 use std::net::SocketAddr;
