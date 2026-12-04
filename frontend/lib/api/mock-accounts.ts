@@ -16,6 +16,10 @@ export const mockTablesData: TableInfo[] = [
   { id: "tbl-2", code: "2", status: "OCUPADA", account_id: "acc-mesa-2" },
   { id: "tbl-3", code: "3", status: "LIBRE", account_id: null },
   { id: "tbl-4", code: "4", status: "LIBRE", account_id: null },
+  { id: "tbl-5", code: "5", status: "LIBRE", account_id: null },
+  { id: "tbl-6", code: "6", status: "LIBRE", account_id: null },
+  { id: "tbl-7", code: "7", status: "LIBRE", account_id: null },
+  { id: "tbl-8", code: "8", status: "LIBRE", account_id: null },
 ];
 
 export const mockAccountsData: AccountDetail[] = [

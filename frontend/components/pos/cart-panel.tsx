@@ -38,6 +38,7 @@ export function CartPanel({
   allowPriceOverride = false,
   maxDiscountPct = 0,
   ticketWidth = 80,
+  requireNote = false,
 }: {
   onCharge: () => void;
   customerDialogOpen?: boolean;
@@ -51,6 +52,11 @@ export function CartPanel({
   maxDiscountPct?: number;
   /** Ajuste `print.ticket_width_mm` (F1.15). */
   ticketWidth?: number;
+  /**
+   * Con mesas activas, la venta directa lleva una observación obligatoria
+   * para reconocer a la persona (viaja como nota de la venta).
+   */
+  requireNote?: boolean;
 }) {
   const {
     lines,
@@ -108,6 +114,7 @@ export function CartPanel({
   const selectedLine = lines.find((l) => l.key === selectedKey) ?? null;
   const toHome = delivery.mode === "DOMICILIO";
   const missingAddress = toHome && !delivery.address.trim();
+  const missingNote = requireNote && !customer && !customerAlias?.trim();
 
   // F1.15: la precuenta se imprime apenas se monta su tirilla y se quita al terminar.
   useEffect(() => {
@@ -171,6 +178,40 @@ export function CartPanel({
           <NxIcon name="trash" size={16} /> Vaciar
         </button>
       </div>
+
+      {requireNote && (
+        <div className="pvordernote pvwho">
+          {customer ? (
+            <>
+              <span>¿Para quién es?</span>
+              <b>{customer.name}</b>
+            </>
+          ) : (
+            <label>
+              <span>¿Para quién es?</span>
+              <div className="pvidrow">
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={customerAlias ?? ""}
+                  onChange={(e) => setCustomerAlias(e.target.value || null)}
+                  placeholder="Ej.: camisa roja, Don Luis, la señora de la moto"
+                  aria-required="true"
+                  autoComplete="off"
+                />
+                <button
+                  type="button"
+                  className="pvchipbtn"
+                  onClick={assignTurn}
+                  title="Asignar el siguiente número de turno"
+                >
+                  Turno {turn}
+                </button>
+              </div>
+            </label>
+          )}
+        </div>
+      )}
 
       <div className="pvbody">
         {empty ? (
@@ -335,7 +376,7 @@ export function CartPanel({
               </>
             )}
 
-            {!customer && (
+            {!customer && !requireNote && (
               <label className="pvfield">
                 <span>¿Cómo identificar este pedido?</span>
                 <div className="pvidrow">
@@ -478,11 +519,14 @@ export function CartPanel({
           {tax > 0 ? "Los impuestos se suman al precio de cada producto." : "Esta venta no lleva impuestos."}
         </div>
         {missingAddress && <div className="pvtaxnote">Escribí la dirección de entrega para cobrar.</div>}
+        {missingNote && !empty && (
+          <div className="pvtaxnote pvneed">Escribí para quién es (nombre o seña) o asigná un turno.</div>
+        )}
         <button
           type="button"
           className="pvpay"
           onClick={onCharge}
-          disabled={empty || !quote || quoteLoading || missingAddress}
+          disabled={empty || !quote || quoteLoading || missingAddress || missingNote}
           title="F9"
         >
           Cobrar {formatCOP(total)}

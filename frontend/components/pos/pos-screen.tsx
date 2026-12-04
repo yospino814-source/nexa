@@ -3,8 +3,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
-import { NxPage } from "@/components/nexa/nx";
-import { api, friendlyError, type BranchSettings, type CatalogItem, type OptionGroupDetail } from "@/lib/api";
+import { NxIcon, NxPage } from "@/components/nexa/nx";
+import { CobrarDialog } from "@/components/cuentas/cobrar-dialog";
+import {
+  api,
+  friendlyError,
+  type AccountDetail,
+  type AccountSummary,
+  type BranchSettings,
+  type CatalogItem,
+  type OptionGroupDetail,
+  type TableInfo,
+} from "@/lib/api";
 import { formatCOP } from "@/lib/format";
 import { useCashVersion } from "@/lib/stores/cash";
 import { useCart, type AddItemTier } from "@/lib/stores/cart";
@@ -16,13 +26,21 @@ import { CheckoutDialog } from "./checkout-dialog";
 import { CustomItemDialog } from "./custom-item-dialog";
 import { CustomizeDialog } from "./customize-dialog";
 import { holdCurrentSale } from "./held-sales";
+import { SalonPanel, tableNumber } from "./salon-panel";
+import { TableTicketPanel } from "./table-ticket-panel";
 import { useLiveQuote } from "./use-live-quote";
 
 type SettingsWithTables = BranchSettings & { features?: { uses_tables?: boolean; [k: string]: unknown } };
 
 const hour = (iso: string) => new Date(iso).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" });
 
-/** Punto de venta del diseño definitivo: catálogo a la izquierda y ticket "Venta directa" a la derecha. */
+type PosMode = "mesas" | "directa";
+
+/**
+ * Punto de venta del diseño definitivo. Con mesas activas arranca en el salón
+ * («Mesas»): se elige una mesa y se arma su comanda. «Venta directa» es el
+ * ticket de mostrador: catálogo a la izquierda y ticket a la derecha.
+ */
 export function PosScreen() {
   const branch = useCurrentBranch();
   const branchId = branch.id;
@@ -46,6 +64,22 @@ export function PosScreen() {
   const [registerName, setRegisterName] = useState<string | null>(null);
   const [savingTables, setSavingTables] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+
+  // Mesas: salón, cuenta abierta de la mesa elegida y su cobro.
+  const [modePick, setModePick] = useState<PosMode>("mesas");
+  const mode: PosMode = usesTables ? modePick : "directa";
+  const [tables, setTables] = useState<TableInfo[]>([]);
+  const [accounts, setAccounts] = useState<AccountSummary[]>([]);
+  const [salonLoading, setSalonLoading] = useState(true);
+  const [salonVersion, setSalonVersion] = useState(0);
+  const [accountId, setAccountId] = useState<string | null>(null);
+  const [account, setAccount] = useState<AccountDetail | null>(null);
+  const [busyTableId, setBusyTableId] = useState<string | null>(null);
+  const [accountBusy, setAccountBusy] = useState(false);
+  const [payOpen, setPayOpen] = useState(false);
+  const accountSeq = useRef(0);
+  const canOrder = can("pos:order");
+  const canCollect = can("pos:collect_open");
 
   const lines = useCart((state) => state.lines);
   const add = useCart((state) => state.add);
@@ -106,15 +140,153 @@ export function PosScreen() {
     loadCatalog();
   }, [loadCatalog]);
 
+  useEffect(() => {
+    // Salón: mesas y cuentas vivas de la sede (solo en modo «Mesas»).
+    if (mode !== "mesas") return;
+    let alive = true;
+    Promise.all([api.tables.list(branchId), api.accounts.list(branchId)])
+      .then(([t, a]) => {
+        if (!alive) return;
+        setTables(t);
+        setAccounts(a);
+      })
+      .catch((err) => alive && setNotice(friendlyError(err)))
+      .finally(() => alive && setSalonLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, [branchId, mode, salonVersion]);
+
+  useEffect(() => {
+    // Comanda: la cuenta de la mesa elegida.
+    if (!accountId) return;
+    let alive = true;
+    const seq = ++accountSeq.current;
+    api.accounts
+      .get(accountId)
+      .then((a) => alive && seq === accountSeq.current && setAccount(a))
+      .catch((err) => alive && setNotice(friendlyError(err)));
+    return () => {
+      alive = false;
+    };
+  }, [accountId]);
+
+  const reloadSalon = () => setSalonVersion((v) => v + 1);
+
+  function backToSalon() {
+    setAccountId(null);
+    setAccount(null);
+    reloadSalon();
+  }
+
+  function pickMode(next: PosMode) {
+    setModePick(next);
+    if (next === "mesas") reloadSalon();
+  }
+
+  /** Mesa libre: se abre una cuenta nueva. Mesa ocupada: se continúa su comanda. */
+  async function pickTable(table: TableInfo) {
+    setNotice(null);
+    if (table.status === "OCUPADA") {
+      const acc = accounts.find((a) => a.id === table.account_id || a.table_id === table.id);
+      const id = table.account_id ?? acc?.id ?? null;
+      if (!id) {
+        setNotice("No se encontró la cuenta de esta mesa. Recargá el salón.");
+        return;
+      }
+      setAccount(null);
+      setAccountId(id);
+      return;
+    }
+    if (!canOrder) return;
+    setBusyTableId(table.id);
+    try {
+      const acc = await api.accounts.open({ id: crypto.randomUUID(), branch_id: branchId, table_id: table.id });
+      accountSeq.current++;
+      setAccount(acc);
+      setAccountId(acc.id);
+      reloadSalon();
+    } catch (err) {
+      setNotice(friendlyError(err));
+      reloadSalon();
+    } finally {
+      setBusyTableId(null);
+    }
+  }
+
+  /** Producto tocado en la comanda: se guarda como línea de la cuenta (UUID por intento). */
+  async function addToTable(item: CatalogItem, tier?: AddItemTier) {
+    if (!account || !canOrder) return;
+    setNotice(null);
+    if (tier) {
+      setNotice(`Las presentaciones todavía no se pueden cargar a una mesa. Agregá «${item.name}» por unidad.`);
+      return;
+    }
+    try {
+      const prod = await api.products.get(item.product_id, branchId);
+      if (prod.option_groups?.some((g) => g.active && g.min_select > 0)) {
+        setNotice(
+          `«${item.name}» pide elegir opciones y la comanda de mesa todavía no las guarda. Vendelo en «Venta directa».`,
+        );
+        return;
+      }
+    } catch {
+      // Si no se pueden leer las opciones, se agrega el producto tal cual.
+    }
+    const seq = ++accountSeq.current;
+    try {
+      const next = await api.accounts.addLine(account.id, {
+        id: crypto.randomUUID(),
+        product_id: item.product_id,
+        qty: "1",
+      });
+      if (seq === accountSeq.current) setAccount(next);
+    } catch (err) {
+      setNotice(friendlyError(err));
+    }
+  }
+
+  async function removeTableLine(lineId: string) {
+    if (!account) return;
+    setAccountBusy(true);
+    const seq = ++accountSeq.current;
+    try {
+      const next = await api.accounts.removeLine(account.id, lineId);
+      if (seq === accountSeq.current) setAccount(next);
+    } catch (err) {
+      setNotice(friendlyError(err));
+    } finally {
+      setAccountBusy(false);
+    }
+  }
+
+  /** Mesa abierta por error: se anula la cuenta vacía y la mesa queda libre. */
+  async function releaseTable() {
+    if (!account || account.lines.length > 0) return;
+    setAccountBusy(true);
+    try {
+      await api.accounts.cancel(account.id);
+      backToSalon();
+    } catch (err) {
+      setNotice(friendlyError(err));
+    } finally {
+      setAccountBusy(false);
+    }
+  }
+
   const openCheckout = useCallback(() => {
-    const { lines: current, delivery } = useCart.getState();
+    const { lines: current, delivery, customer, customerAlias } = useCart.getState();
     if (current.length === 0) return;
+    if (usesTables && !customer && !customerAlias?.trim()) {
+      setNotice("Escribí para quién es (nombre o seña) antes de cobrar.");
+      return;
+    }
     if (delivery.mode === "DOMICILIO" && !delivery.address.trim()) {
       setNotice("Escribí la dirección de entrega antes de cobrar.");
       return;
     }
     setCheckoutOpen(true);
-  }, []);
+  }, [usesTables]);
 
   const handleCatalogAdd = useCallback(
     async (item: CatalogItem, tier?: AddItemTier) => {
@@ -143,7 +315,13 @@ export function PosScreen() {
       setSettings(next);
       window.dispatchEvent(new CustomEvent("nexa:settings-updated", { detail: next }));
       await loadFeatures();
-      setNotice(on ? "Atención en mesas activada. Abrí las mesas desde «Mesas»." : "Atención en mesas desactivada.");
+      if (on) {
+        setModePick("mesas");
+        setAccountId(null);
+        setAccount(null);
+        reloadSalon();
+      }
+      setNotice(on ? "Atención en mesas activada. Elegí una mesa para empezar." : "Atención en mesas desactivada.");
     } catch (err) {
       setNotice(friendlyError(err));
     } finally {
@@ -163,6 +341,8 @@ export function PosScreen() {
         !!document.querySelector("dialog[open]");
       if (fKey) e.preventDefault(); // El navegador no actúa con F1–F12.
       if (dialogOpen) return; // Esc lo maneja cada diálogo; F10 lo maneja el cobro.
+      if (mode === "mesas" && !accountId) return; // En el salón no hay catálogo.
+      const tableMode = mode === "mesas";
 
       const target = e.target as HTMLElement | null;
       const typing =
@@ -170,6 +350,8 @@ export function PosScreen() {
 
       if (e.key === "F2") {
         searchRef.current?.focus();
+      } else if (tableMode && fKey) {
+        // Los atajos del ticket de venta directa no aplican a la comanda de una mesa.
       } else if (e.key === "F4") {
         setCustomerDialogOpen(true);
       } else if (e.key === "F6") {
@@ -194,14 +376,21 @@ export function PosScreen() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [checkoutOpen, customerDialogOpen, customItemOpen, discountOpen, can, branchId, openCheckout]);
+  }, [checkoutOpen, customerDialogOpen, customItemOpen, discountOpen, can, branchId, openCheckout, mode, accountId]);
 
   const subtitle =
-    businessType === "TIENDA" || businessType === "BODEGA"
+    mode === "mesas"
+      ? accountId
+        ? "Tocá los productos para agregarlos a la comanda."
+        : "Tocá una mesa para abrir o continuar su comanda."
+      : businessType === "TIENDA" || businessType === "BODEGA"
       ? "Escaneá códigos, pesá productos y cobrá."
       : businessType === "LICORERA"
         ? "Venta rápida por botella, unidad y combo."
         : "Venta rápida en mostrador o para llevar.";
+
+  const openTables = tables.filter((t) => t.status === "OCUPADA").length;
+  const tableUnits = (account?.lines ?? []).reduce((s, l) => s + Number(l.qty), 0);
 
   const actions = (
     <>
@@ -229,6 +418,28 @@ export function PosScreen() {
           <span>Mesas</span>
         </label>
       )}
+      {usesTables && (
+        <div className="pvmode" role="tablist" aria-label="Tipo de atención">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "mesas"}
+            className={mode === "mesas" ? "on" : ""}
+            onClick={() => pickMode("mesas")}
+          >
+            <NxIcon name="table" size={16} /> Mesas{openTables > 0 && <em>{openTables}</em>}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "directa"}
+            className={mode === "directa" ? "on" : ""}
+            onClick={() => pickMode("directa")}
+          >
+            <NxIcon name="bag" size={16} /> Venta directa
+          </button>
+        </div>
+      )}
     </>
   );
 
@@ -251,28 +462,69 @@ export function PosScreen() {
         </p>
       )}
 
-      <div className="pvsplit">
-        <CatalogPanel
-          items={catalog}
-          loading={loading}
-          onAdd={handleCatalogAdd}
-          searchRef={searchRef}
-          onCustomItem={can("pos:custom_item") ? () => setCustomItemOpen(true) : undefined}
+      {mode === "mesas" && !accountId ? (
+        <SalonPanel
+          tables={tables}
+          accounts={accounts}
+          loading={salonLoading}
+          busyTableId={busyTableId}
+          canOpen={canOrder}
+          onPick={pickTable}
         />
-        <CartPanel
-          onCharge={openCheckout}
-          customerDialogOpen={customerDialogOpen}
-          onCustomerDialogOpenChange={setCustomerDialogOpen}
-          discountDialogOpen={discountOpen}
-          onDiscountDialogOpenChange={setDiscountOpen}
-          allowPriceOverride={settings?.pos.allow_price_override ?? false}
-          maxDiscountPct={Number(settings?.pos.max_discount_pct ?? 0)}
-          ticketWidth={settings?.print.ticket_width_mm ?? 80}
-        />
-      </div>
+      ) : mode === "mesas" ? (
+        <div className="pvsplit">
+          <CatalogPanel items={catalog} loading={loading} onAdd={addToTable} searchRef={searchRef} />
+          <TableTicketPanel
+            account={account}
+            catalog={catalog}
+            busy={accountBusy}
+            canOrder={canOrder}
+            canCollect={canCollect}
+            onBack={backToSalon}
+            onRemoveLine={removeTableLine}
+            onPay={() => setPayOpen(true)}
+            onRelease={releaseTable}
+          />
+        </div>
+      ) : (
+        <div className="pvsplit">
+          <CatalogPanel
+            items={catalog}
+            loading={loading}
+            onAdd={handleCatalogAdd}
+            searchRef={searchRef}
+            onCustomItem={can("pos:custom_item") ? () => setCustomItemOpen(true) : undefined}
+          />
+          <CartPanel
+            onCharge={openCheckout}
+            customerDialogOpen={customerDialogOpen}
+            onCustomerDialogOpenChange={setCustomerDialogOpen}
+            discountDialogOpen={discountOpen}
+            onDiscountDialogOpenChange={setDiscountOpen}
+            allowPriceOverride={settings?.pos.allow_price_override ?? false}
+            maxDiscountPct={Number(settings?.pos.max_discount_pct ?? 0)}
+            ticketWidth={settings?.print.ticket_width_mm ?? 80}
+            requireNote={usesTables}
+          />
+        </div>
+      )}
 
       {/* Celular y tablet vertical: barra fija que lleva al ticket. */}
-      {units > 0 && (
+      {mode === "mesas" && account && (
+        <div className="pvbar">
+          <span>
+            {account.table_code ? `Mesa ${tableNumber(account.table_code)}` : "Cuenta"} ·{" "}
+            {tableUnits === 1 ? "1 unidad" : `${tableUnits} unidades`}
+          </span>
+          <button
+            type="button"
+            onClick={() => document.getElementById("pvTicket")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+          >
+            Ver pedido · {formatCOP(Number(account.total))}
+          </button>
+        </div>
+      )}
+      {mode === "directa" && units > 0 && (
         <div className="pvbar">
           <span>Venta · {units === 1 ? "1 unidad" : `${units} unidades`}</span>
           <button
@@ -304,6 +556,16 @@ export function PosScreen() {
           clear();
           loadCatalog();
           searchRef.current?.focus();
+        }}
+      />
+
+      <CobrarDialog
+        open={payOpen}
+        account={account}
+        onOpenChange={setPayOpen}
+        onPaid={() => {
+          backToSalon();
+          loadCatalog();
         }}
       />
 
