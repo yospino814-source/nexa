@@ -37,6 +37,7 @@ pub mod sales_history;
 pub mod security;
 pub mod sequences;
 pub mod settings;
+pub mod supplier_documents;
 mod tenancy;
 pub mod tiers;
 pub mod users;
@@ -46,6 +47,8 @@ pub mod whatsapp;
 mod db_tests;
 #[cfg(test)]
 mod pos_delivery_db_tests;
+#[cfg(test)]
+mod supplier_documents_db_tests;
 #[cfg(test)]
 mod test_support;
 
@@ -108,6 +111,7 @@ async fn main() -> anyhow::Result<()> {
 
     let pool = db::connect(&database_url, max_connections).await?;
     fiscal::spawn_worker(pool.clone());
+    supplier_documents::worker::spawn_worker(pool.clone());
     let jwt = JwtValidator::new(&supabase_url);
 
     let addr = SocketAddr::from(([0, 0, 0, 0], port));

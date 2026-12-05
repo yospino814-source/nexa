@@ -16,6 +16,9 @@ cargo run                     # escucha en :8080 (PORT para cambiarlo)
 | `SUPABASE_URL` | Base del proyecto Supabase: de ahí salen el JWKS y el emisor (`iss`) que se validan. |
 | `PORT` | Puerto HTTP (por defecto 8080). |
 | `DB_MAX_CONNECTIONS` | Tamaño del pool (por defecto 5). |
+| `ANTHROPIC_API_KEY` | Llave de Claude para leer fotos y PDF de facturas de proveedor. Sin ella, el XML de la DIAN sigue funcionando y una foto o PDF responde 422 `ia_no_configurada`. |
+| `NEXA_INVOICE_MODEL` | Modelo para leer facturas (por defecto `claude-opus-5-5`). |
+| `ANTHROPIC_BASE_URL` | Opcional: otra URL base de la API de Claude (por defecto `https://api.anthropic.com`). |
 
 ## Conectar Supabase
 
@@ -203,6 +206,13 @@ Todos, salvo `health`, exigen `Authorization: Bearer <JWT de Supabase>`. Los err
 | POST | `/v1/purchases/{id}/approve` | Aprobar orden de compra (`purchases:approve`) |
 | POST | `/v1/purchases/{id}/receive` | Recepción parcial o total con lotes, vencimientos y fletes (`purchases:receive`) |
 | POST | `/v1/purchases/{id}/cancel` | Anular orden de compra (`purchases:create`) |
+| POST | `/v1/purchases/documents` | Recibir con factura: fotos, PDF, XML DIAN o ZIP en base64 (1 a 6 archivos, 8 MB c/u, 20 MB en total; `id` idempotente). El XML se lee en el momento (`POR_REVISAR`); fotos y PDF quedan `PROCESANDO` para la IA. Misma huella o CUFE: devuelve el anterior con `duplicate_of`. 202 (`purchases:receive`) |
+| GET | `/v1/purchases/documents?branch_id=&status=` | Los 50 documentos de proveedor más recientes (`purchases:receive`) |
+| GET | `/v1/purchases/documents/{id}` | Documento con líneas, cruce con el catálogo, sugerencias, revisiones y alerta de costo. Sin `costs:read` los montos van en `null` (`purchases:receive`) |
+| GET | `/v1/purchases/documents/{id}/files/{page}` | Foto o PDF guardado, desde la página 1 (`purchases:receive`) |
+| POST | `/v1/purchases/documents/{id}/confirm` | En una transacción crea, aprueba y recibe la compra (`qty × pack_factor` unidades a `costo / pack_factor`) y guarda la memoria del proveedor. No exige `purchases:approve`; sin `costs:read` usa el costo leído. 409 `documento_ya_confirmado` / `factura_duplicada` (`purchases:receive`) |
+| POST | `/v1/purchases/documents/{id}/retry` | Vuelve a leer un documento `FALLIDO` (`purchases:receive`) |
+| POST | `/v1/purchases/documents/{id}/discard` | Descarta un documento `POR_REVISAR` o `FALLIDO` (`purchases:receive`) |
 | GET | `/v1/payables?branch_id=&status=&supplier_id=&overdue=` | Cuentas por pagar con saldo y estado (`payables:read`) |
 | GET | `/v1/payables/aging?branch_id=` | Reporte de cartera y antigüedad de saldos (`payables:read`) |
 | GET | `/v1/payables/{id}` | Detalle de cuenta por pagar e historial de pagos (`payables:read`) |

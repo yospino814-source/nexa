@@ -91,6 +91,7 @@ pub fn router() -> Router<AppState> {
         .merge(crate::whatsapp::router())
         .merge(crate::product_images::router())
         .merge(crate::fiscal::router())
+        .merge(crate::supplier_documents::router())
         .merge(cuentas::router())
         .merge(pin::router())
 }
