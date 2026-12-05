@@ -26,6 +26,7 @@ const ROUTE_PERMISSIONS: RoutePermissionRule[] = [
   { prefix: "/inventario/vencimientos", permissions: ["inventory:read"] },
   { prefix: "/compras", permissions: ["purchases:create", "purchases:approve", "purchases:receive"] },
   { prefix: "/compras/proveedores", permissions: ["purchases:create"] },
+  { prefix: "/compras/factura", permissions: ["purchases:receive"] },
   { prefix: "/compras/por-pagar", permissions: ["purchases:pay"] },
   { prefix: "/ordenes", permissions: ["cash:history"] },
   { prefix: "/ordenes/devoluciones", permissions: ["pos:refund"] },

@@ -1583,3 +1583,698 @@ dialog.nxdialog .mxattr input {
 .mxcode {
   display: inline-block;
 }
+
+/* ---------- Agregados de Nexa · Recibir con factura ---------- */
+/* Pantalla sin vista en el diseño: armada con los tokens y piezas .nx/.mx. */
+.fcwrap {
+  max-width: 860px;
+}
+.fcmuted {
+  color: #6b7180;
+  font-size: 13px;
+  font-weight: 400;
+}
+.fcleft {
+  justify-content: flex-start;
+}
+.fccenter {
+  justify-content: center;
+}
+/* Captura: dos botones grandes. */
+.fcpick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.nx .fcbig {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 96px;
+  padding: 16px 18px;
+  border: 1px solid #d5d8e0;
+  border-radius: 14px;
+  background: #fff;
+  text-align: left;
+}
+.nx .fcbig.primary {
+  background: #3d4fe0;
+  border-color: #3d4fe0;
+  color: #fff;
+}
+.nx .fcbig.primary:hover:not(:disabled) {
+  background: #2f3fc4;
+}
+.nx .fcbig:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.fcbig i {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  background: #eef0fd;
+  color: #3d4fe0;
+}
+.fcbig.primary i {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+.fcbig b {
+  display: block;
+  font-size: 16.5px;
+}
+.fcbig small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  opacity: 0.8;
+}
+.fcbig.primary small {
+  opacity: 1;
+  color: rgba(255, 255, 255, 0.88);
+}
+@media (max-width: 640px) {
+  .fcpick {
+    grid-template-columns: 1fr;
+  }
+  .nx .fcbig {
+    min-height: 84px;
+  }
+}
+/* Miniaturas de las páginas. */
+.fcthumbs {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+}
+.fcthumbs li {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+}
+.fcthumbs img,
+.fcthumbs .fcdoc,
+.fcthumbbusy .fcspin {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border: 1px solid #e0e4ed;
+  border-radius: 10px;
+  background: #f6f7fa;
+}
+.fcthumbbusy .fcspin {
+  border-radius: 10px;
+  animation: none;
+  display: flex;
+}
+.fcthumbs small {
+  font-size: 12px;
+  color: #6b7180;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nx .fcthumbs li > button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid #d5d8e0;
+  background: #fff;
+  color: #b42318;
+  box-shadow: 0 2px 6px rgba(23, 26, 37, 0.12);
+}
+.fcdoc {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #3d4fe0;
+}
+.fcspin {
+  display: inline-block;
+  width: 26px;
+  height: 26px;
+  border: 3px solid #e0e4ed;
+  border-top-color: #3d4fe0;
+  border-radius: 50%;
+  animation: fcspin 900ms linear infinite;
+}
+@keyframes fcspin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* Leyendo: miniatura con una línea que la recorre. */
+.fcreading {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+}
+.fcreading h2 {
+  margin-bottom: 6px;
+}
+.fcreading > .fcspin {
+  justify-self: center;
+}
+.fcscan {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+}
+.fcscan > i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 30%;
+  background: linear-gradient(180deg, rgba(61, 79, 224, 0), rgba(61, 79, 224, 0.22));
+  border-bottom: 2px solid #3d4fe0;
+  animation: fcscan 1.8s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes fcscan {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(340%);
+  }
+}
+.fcindet {
+  position: relative;
+}
+.fcindet i {
+  width: 35%;
+  position: absolute;
+  animation: fcindet 1.4s ease-in-out infinite;
+}
+@keyframes fcindet {
+  from {
+    left: -35%;
+  }
+  to {
+    left: 100%;
+  }
+}
+@media (max-width: 520px) {
+  .fcreading {
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fcspin,
+  .fcscan > i,
+  .fcindet i {
+    animation: none;
+  }
+}
+/* Miniatura ampliable. */
+.nx .fcthumb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #e0e4ed;
+  border-radius: 10px;
+  background: #f6f7fa;
+}
+.fcthumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.fcthumb em {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: rgba(23, 26, 37, 0.72);
+  color: #fff;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+.fcbig-view {
+  display: flex;
+  justify-content: center;
+  min-height: 200px;
+  align-items: center;
+}
+.fcbig-view img {
+  max-width: 100%;
+  max-height: 70vh;
+  border-radius: 8px;
+}
+/* Revisión: cabecera. */
+.fchead {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+}
+.fcheadinfo {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.fcsupplier {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fcsupplier b {
+  font-size: 17px;
+}
+.fcheadinfo small {
+  color: #5b6170;
+  font-size: 13px;
+}
+.fcsquare {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid #e0e4ed;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.fcsquare.ok {
+  border-color: #abefc6;
+  background: #ecfdf3;
+  color: #067647;
+}
+.fcsquare.bad {
+  border-color: #fecdca;
+  background: #fef3f2;
+  color: #b42318;
+}
+.fcsquare small {
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .fchead {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+  .fcsquare {
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr 1fr;
+    text-align: left;
+  }
+  .fcsquare small {
+    grid-column: 1 / -1;
+  }
+}
+/* Selector segmentado (presentación, tipo de proveedor). */
+.fcseg {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid #d5d8e0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
+}
+.nx .fcwrap .fcseg button {
+  white-space: nowrap;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  font-weight: 600;
+  font-size: 14px;
+  color: #3d4250;
+}
+.nx .fcwrap .fcseg button.on {
+  background: #3d4fe0;
+  color: #fff;
+}
+.nx .fcwrap .fcseg input,
+.nx .fcwrap .fcqty .fcseg input {
+  flex: 0 0 64px;
+  width: 64px;
+  min-height: 44px;
+  border: 0;
+  border-left: 1px solid #d5d8e0;
+  border-right: 1px solid #d5d8e0;
+  border-radius: 0;
+  padding: 0 8px;
+  text-align: center;
+  font: 600 15px Inter, system-ui, sans-serif;
+}
+.fcsegwide {
+  display: flex;
+  margin-bottom: 12px;
+}
+.nx .fcwrap .fcsegwide button {
+  flex: 1;
+  white-space: normal;
+  padding: 6px 10px;
+  line-height: 1.25;
+}
+.fcpack .fcseg {
+  justify-self: start;
+  max-width: 100%;
+}
+/* Campos de las tarjetas. */
+.fcqty {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.fcqty label {
+  display: grid;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #2a2e3b;
+}
+.fcqty .fcspan {
+  grid-column: 1 / -1;
+}
+.nx .fcwrap .fcqty :is(input, select) {
+  min-height: 44px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #d5d8e0;
+  border-radius: 10px;
+  background-color: #fff;
+  font: 400 15px/1.3 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #171a25;
+}
+@media (max-width: 400px) {
+  .fcqty {
+    grid-template-columns: 1fr;
+  }
+}
+/* Tarjetas de las líneas. */
+.fclisthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 18px 0 10px;
+}
+.fclisthead h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.fclines {
+  display: grid;
+  gap: 12px;
+}
+.fcline {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  background: #fff;
+  border: 1px solid #e0e4ed;
+  border-radius: 12px;
+  scroll-margin: 90px;
+  transition: border-color 150ms, box-shadow 150ms;
+}
+.fcline.pending {
+  border-color: #fedf89;
+}
+.fcline.active {
+  border-color: #3d4fe0;
+  box-shadow: 0 0 0 3px rgba(61, 79, 224, 0.18);
+  outline: none;
+}
+.fcline.removed {
+  background: #fafbfc;
+  border-style: dashed;
+}
+.fcline.removed .fcraw {
+  text-decoration: line-through;
+  color: #8a90a0;
+}
+.fclinehead {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.fcraw {
+  flex: 1;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  color: #5b6170;
+  padding-top: 3px;
+  overflow-wrap: anywhere;
+}
+.fcdoubt,
+.fcqty label.fcdoubt input,
+.nx .fcwrap .fcqty label.fcdoubt input {
+  background-color: #fffaeb;
+  border-color: #f79009;
+}
+.fcraw.fcdoubt {
+  border-radius: 6px;
+  padding: 3px 6px;
+}
+.fcpack.fcdoubt .fcseg {
+  border-color: #f79009;
+}
+.nx .fcwrap .fcicon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: -6px -6px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #8a90a0;
+}
+.nx .fcwrap .fcicon:hover {
+  background: #fef3f2;
+  color: #b42318;
+}
+.fcprod {
+  display: grid;
+  gap: 8px;
+}
+.fcassigned {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.fcassigned b {
+  display: block;
+  font-size: 15.5px;
+}
+.fcassigned small,
+.fcresults small {
+  display: block;
+  font-size: 12.5px;
+  color: #6b7180;
+}
+.fcask {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.fcsugs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.nx .fcwrap .fcsugs button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid #c7cdf8;
+  border-radius: 999px;
+  background: #eef0fd;
+  color: #2f3fc4;
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.fcrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.fcsearch .mxsearch {
+  margin-bottom: 8px;
+}
+.nx .fcwrap .fcsearch .mxsearch button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #d5d8e0;
+  border-radius: 10px;
+  background: #fff;
+}
+.fcresults {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #e0e4ed;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.nx .fcwrap .fcresults button {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 1px solid #eef0f4;
+  border-radius: 0;
+  background: #fff;
+  text-align: left;
+}
+.fcresults li:last-child button {
+  border-bottom: 0;
+}
+.nx .fcwrap .fcresults button:hover {
+  background: #f5f6fe;
+}
+.fcnew {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #e0e4ed;
+  border-radius: 10px;
+  background: #fafbfd;
+}
+.fcpack {
+  display: grid;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #2a2e3b;
+}
+.fcunits {
+  margin: -4px 0 0;
+  font-size: 14px;
+  color: #5b6170;
+}
+.fcunits b {
+  color: #171a25;
+}
+.fccost {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f6f7fa;
+  border: 1px solid transparent;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.fccost small {
+  color: #6b7180;
+}
+.fcalert {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #fedf89;
+  border-radius: 10px;
+  background: #fffaeb;
+  color: #93370d;
+  font-size: 14px;
+  font-weight: 600;
+}
+.fcalert.bad {
+  border-color: #fecdca;
+  background: #fef3f2;
+  color: #b42318;
+}
+.fcalert small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.fcdoubtbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fffaeb;
+  color: #93370d;
+  font-size: 13px;
+}
+.fcmore summary {
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #3d4fe0;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+}
+.fcmore[open] summary {
+  margin-bottom: 8px;
+}
+/* Barra fija de confirmar. */
+.nx .fcbar {
+  margin-top: 16px;
+}
+.nx .fcbar .setactions {
+  margin: 0;
+  flex-wrap: nowrap;
+}
+.nx .fcbar .setactions button {
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .nx .fcbar .setactions button.primary {
+    flex: 1;
+  }
+}
+/* Listo. */
+.fcok {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #ecfdf3;
+  color: #067647;
+}
+.fcdone p {
+  margin: 0;
+}

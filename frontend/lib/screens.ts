@@ -84,6 +84,7 @@ export const screens: Screen[] = [
   s("37", "modificadores", "Modificadores", "/inventario/modificadores", "inventario", "admin", "react"),
   s("38", "importar", "Importar productos", "/inventario/importar", "inventario", "admin", "react"),
   s("39", "etiquetas", "Etiquetas", "/inventario/etiquetas", "inventario", "admin", "react"),
+  s("46", "recibir-con-factura", "Recibir con factura", "/compras/factura", "inventario", "admin", "react"),
   s("41", "por-pagar", "Cuentas por pagar", "/compras/por-pagar", "inventario", "admin", "react"),
   s("42", "vencimientos", "Vencimientos", "/inventario/vencimientos", "inventario", "admin", "react"),
   s("43", "ajustes", "Ajustes pendientes", "/inventario/ajustes", "inventario", "admin", "react"),

@@ -8,6 +8,7 @@ import {
   Loader2,
   PackageCheck,
   Plus,
+  ScanLine,
   Search,
   Sparkles,
   Truck,
@@ -63,6 +64,7 @@ export function PurchasesScreen() {
   const branch = useCurrentBranch();
   const can = useSession((s) => s.can);
   const canReadReports = can("reports:read");
+  const canReceive = can("purchases:receive");
   const [activeTab, setActiveTab] = useState<"COMPRAS" | "REPORTES">("COMPRAS");
 
   // Load purchases list
@@ -141,6 +143,15 @@ export function PurchasesScreen() {
         <p className="max-w-md text-sm text-slate-500">
           Solo el dueño o el administrador pueden gestionar las compras de esta sucursal.
         </p>
+        {canReceive && (
+          <Link
+            href="/compras/factura"
+            className="mt-4 flex h-11 items-center gap-2 rounded-full bg-[#3d4fe0] px-5 text-sm font-semibold text-white shadow-sm hover:bg-[#2f3fc4]"
+          >
+            <ScanLine className="size-4" />
+            Recibir con factura
+          </Link>
+        )}
       </div>
     );
   }
@@ -212,6 +223,16 @@ export function PurchasesScreen() {
             <Sparkles className="size-4 text-teal-700" />
             Sugerencias
           </button>
+
+          {canReceive && (
+            <Link
+              href="/compras/factura"
+              className="flex h-11 items-center gap-2 rounded-full bg-[#3d4fe0] px-5 text-sm font-semibold text-white shadow-sm hover:bg-[#2f3fc4] transition-colors"
+            >
+              <ScanLine className="size-4" />
+              Recibir con factura
+            </Link>
+          )}
 
           <button
             onClick={() => setIsFormOpen(true)}

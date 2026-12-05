@@ -105,3 +105,17 @@ export async function downloadBlob(path: string, fallbackFilename: string): Prom
   const filename = filenameFromDisposition(response.headers.get("content-disposition")) ?? fallbackFilename;
   saveBlob(blob, filename);
 }
+
+/** GET con el JWT que devuelve el cuerpo como Blob (imágenes y PDF protegidos). */
+export async function requestBlob(path: string): Promise<Blob> {
+  const token = accessToken ?? (tokenProvider ? await tokenProvider() : null);
+  const response = await fetch(`${API_URL}${path}`, {
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  });
+  if (response.status === 401) onUnauthorized?.();
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as ApiErrorBody | null;
+    throw new ApiError(response.status, body?.error ?? response.statusText, body?.code, body?.data);
+  }
+  return response.blob();
+}

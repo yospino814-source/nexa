@@ -4,7 +4,16 @@
 // Los mocks imitan las reglas del backend (impuesto sumado al precio, turno de
 // caja obligatorio, idempotencia por id) para que la UI se comporte igual.
 
-import { ApiError, downloadBlob, request, saveBlob, USE_MOCKS } from "./client";
+import { ApiError, downloadBlob, request, requestBlob, saveBlob, USE_MOCKS } from "./client";
+import {
+  mockSupplierDocumentConfirm,
+  mockSupplierDocumentCreate,
+  mockSupplierDocumentDiscard,
+  mockSupplierDocumentFile,
+  mockSupplierDocumentGet,
+  mockSupplierDocumentList,
+  mockSupplierDocumentRetry,
+} from "./mock-supplier-documents";
 import { mockPhotos } from "@/lib/product-image";
 import { MOCK_BRANCH_ID, mockCatalog, mockGetDashboard, getMockRole } from "./mock";
 export { getMockRole, setMockRole } from "./mock";
@@ -300,6 +309,12 @@ import type {
   AccountSummary,
   SalePaymentInput,
   TableInfo,
+  ConfirmSupplierDocumentRequest,
+  ConfirmSupplierDocumentResponse,
+  CreateSupplierDocumentRequest,
+  SupplierDocumentDetail,
+  SupplierDocumentStatus,
+  SupplierDocumentSummary,
 } from "./types";
 
 export * from "./types";
@@ -2858,6 +2873,78 @@ export const api = {
         body: JSON.stringify(input),
       });
     },
+
+    /** Captura de facturas de proveedor (docs/diseno/captura-facturas-contrato.md). */
+    documents: {
+      /** POST /v1/purchases/documents → 202 */
+      async create(body: CreateSupplierDocumentRequest): Promise<SupplierDocumentSummary> {
+        if (USE_MOCKS) {
+          await delay(600);
+          return mockSupplierDocumentCreate(body);
+        }
+        return request("/v1/purchases/documents", { method: "POST", body: JSON.stringify(body) });
+      },
+
+      /** GET /v1/purchases/documents?branch_id=&status= */
+      async list(params: { branch_id?: Uuid; status?: SupplierDocumentStatus } = {}): Promise<{
+        items: SupplierDocumentSummary[];
+      }> {
+        if (USE_MOCKS) {
+          await delay();
+          return mockSupplierDocumentList(params.status);
+        }
+        const query = new URLSearchParams();
+        if (params.branch_id) query.set("branch_id", params.branch_id);
+        if (params.status) query.set("status", params.status);
+        const qs = query.toString();
+        return request(`/v1/purchases/documents${qs ? `?${qs}` : ""}`);
+      },
+
+      /** GET /v1/purchases/documents/{id} */
+      async get(id: Uuid): Promise<SupplierDocumentDetail> {
+        if (USE_MOCKS) {
+          await delay(100);
+          return mockSupplierDocumentGet(id);
+        }
+        return request(`/v1/purchases/documents/${id}`);
+      },
+
+      /** GET /v1/purchases/documents/{id}/files/{page} (page desde 1), con el JWT. */
+      async fileBlob(id: Uuid, page: number): Promise<Blob> {
+        if (USE_MOCKS) {
+          await delay(50);
+          return mockSupplierDocumentFile(id, page);
+        }
+        return requestBlob(`/v1/purchases/documents/${id}/files/${page}`);
+      },
+
+      /** POST /v1/purchases/documents/{id}/confirm */
+      async confirm(id: Uuid, body: ConfirmSupplierDocumentRequest): Promise<ConfirmSupplierDocumentResponse> {
+        if (USE_MOCKS) {
+          await delay(500);
+          return mockSupplierDocumentConfirm(id, body);
+        }
+        return request(`/v1/purchases/documents/${id}/confirm`, { method: "POST", body: JSON.stringify(body) });
+      },
+
+      /** POST /v1/purchases/documents/{id}/retry (solo desde FALLIDO) */
+      async retry(id: Uuid): Promise<SupplierDocumentDetail> {
+        if (USE_MOCKS) {
+          await delay();
+          return mockSupplierDocumentRetry(id);
+        }
+        return request(`/v1/purchases/documents/${id}/retry`, { method: "POST" });
+      },
+
+      /** POST /v1/purchases/documents/{id}/discard (desde POR_REVISAR o FALLIDO) */
+      async discard(id: Uuid): Promise<SupplierDocumentDetail> {
+        if (USE_MOCKS) {
+          await delay();
+          return mockSupplierDocumentDiscard(id);
+        }
+        return request(`/v1/purchases/documents/${id}/discard`, { method: "POST" });
+      },
+    },
   },
 
   payables: {
@@ -4063,6 +4150,14 @@ export const api = {
 };
 
 export const ERROR_MESSAGES: Record<string, string> = {
+  ia_no_configurada: "La lectura de fotos no está disponible. Subí el XML de la factura.",
+  archivo_no_soportado: "Ese tipo de archivo no sirve. Usá foto, PDF, XML o ZIP.",
+  archivo_muy_grande: "Los archivos pesan mucho. Máximo 8 MB cada uno y 20 MB en total.",
+  xml_invalido: "Ese XML no es una factura electrónica que se pueda leer.",
+  documento_ya_confirmado: "Esta factura ya entró al inventario.",
+  factura_duplicada: "Ya hay una compra con ese proveedor y ese número de factura.",
+  estado_invalido: "La factura cambió de estado. Recargá la pantalla.",
+  linea_sin_producto: "Hay productos sin asignar. Elegí o creá cada uno.",
   PIN_INVALID_FORMAT: "El PIN tiene entre 4 y 6 números.",
   PIN_WRONG: "El PIN no es correcto.",
   PIN_LOCKED: "Demasiados intentos. Probá de nuevo en 15 minutos.",

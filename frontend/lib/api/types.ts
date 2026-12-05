@@ -2381,3 +2381,159 @@ export type WaMessage = { direction: "IN" | "OUT"; body: string; created_at: str
 
 /** GET /v1/whatsapp/orders/{id} */
 export type WaOrderDetail = { order: WaOrder; messages: WaMessage[] };
+
+// ------------------------------------------------------------ captura de facturas de proveedor
+// Contrato: docs/diseno/captura-facturas-contrato.md (entrega 1). Copiado tal cual.
+
+export type SupplierDocumentStatus = "PROCESANDO" | "POR_REVISAR" | "CONFIRMADO" | "FALLIDO" | "DESCARTADO";
+export type SupplierDocumentSource = "FOTO" | "PDF" | "XML";
+export type MatchMethod = "BARRAS" | "CODIGO_PROVEEDOR" | "MEMORIA" | "PARECIDO" | "MANUAL" | "NUEVO";
+
+export interface SupplierDocumentSummary {
+  id: string;
+  status: SupplierDocumentStatus;
+  source: SupplierDocumentSource;
+  supplier_id: string | null;
+  /** Nombre del proveedor reconocido o, si no, el leído. */
+  supplier_name: string | null;
+  invoice_number: string | null;
+  /** YYYY-MM-DD */
+  issue_date: string | null;
+  /** null si el usuario no tiene costs:read. */
+  total: string | null;
+  line_count: number;
+  /** La compra creada al confirmar. */
+  purchase_id: string | null;
+  /** Texto para mostrar cuando status = FALLIDO. */
+  error: string | null;
+  created_at: string;
+  /** Otro documento con la misma foto, CUFE o proveedor+número. */
+  duplicate_of: string | null;
+}
+
+export interface ProductSuggestion {
+  product_id: string;
+  name: string;
+  sku: string | null;
+  barcode: string | null;
+  /** "0.00".."1.00" */
+  score: string;
+}
+
+/** Solo con costs:read. */
+export interface CostAlert {
+  /** Costo promedio actual por unidad. */
+  avg_cost: string | null;
+  /** Costo por unidad que trae esta factura. */
+  new_unit_cost: string;
+  /** "12.50" = subió 12,5 %. */
+  change_pct: string | null;
+  /** Precio de venta actual sin IVA. */
+  sale_price: string | null;
+  /** Margen con el costo nuevo. */
+  new_margin_pct: string | null;
+}
+
+export interface SupplierDocumentLine {
+  id: string;
+  line_no: number;
+  raw_code: string | null;
+  raw_barcode: string | null;
+  raw_description: string;
+  /** Cantidad en la presentación de la factura (cajas). */
+  qty: string;
+  /** "CJ", "UND", "CJ X12"… */
+  unit_raw: string | null;
+  /** Unidades por presentación. */
+  pack_factor: string;
+  /** qty × pack_factor */
+  units_total: string;
+  /** Costo de la presentación sin IVA; null sin costs:read. */
+  unit_cost: string | null;
+  /** null sin costs:read. */
+  discount: string | null;
+  /** "19.00", "5.00", "0.00" */
+  tax_rate: string | null;
+  /** ICL de la línea (licores), se suma al total; null sin costs:read. */
+  icl_amount: string | null;
+  /** null sin costs:read. */
+  line_total: string | null;
+  product_id: string | null;
+  product_name: string | null;
+  match_method: MatchMethod | null;
+  match_score: string | null;
+  /** Hasta 3, cuando no hay product_id o es PARECIDO. */
+  suggestions: ProductSuggestion[];
+  /** Campos dudosos: "qty", "unit_cost", "raw_description"… */
+  low_confidence: string[];
+  cost_alert: CostAlert | null;
+}
+
+export interface SupplierDocumentChecks {
+  /** Suma de líneas; null sin costs:read. */
+  lines_sum: string | null;
+  /** null si la factura no trae total. */
+  totals_match: boolean | null;
+  /** null si no hay NIT. */
+  nit_valid: boolean | null;
+  date_ok: boolean | null;
+  duplicate_purchase_id: string | null;
+}
+
+export interface SupplierDocumentDetail extends SupplierDocumentSummary {
+  branch_id: string;
+  cufe: string | null;
+  supplier_nit: string | null;
+  supplier_name_raw: string | null;
+  /** null sin costs:read. */
+  subtotal: string | null;
+  /** null sin costs:read. */
+  tax_total: string | null;
+  /** Archivos guardados (para /files/{page}). */
+  pages: number;
+  /** Textos cortos para el usuario. */
+  warnings: string[];
+  checks: SupplierDocumentChecks;
+  lines: SupplierDocumentLine[];
+  can_see_costs: boolean;
+}
+
+/** POST /v1/purchases/documents */
+export interface CreateSupplierDocumentRequest {
+  id: string;
+  branch_id: string;
+  files: { name: string; mime: string; data_base64: string }[];
+}
+
+/** POST /v1/purchases/documents/{id}/confirm */
+export interface ConfirmSupplierDocumentRequest {
+  /** UUID de idempotencia de la compra que se crea. */
+  id: string;
+  supplier:
+    | { supplier_id: string }
+    | { new: { name: string; nit: string | null; person_type: "NATURAL" | "JURIDICA" } };
+  /** Bodega; si no viene, la principal de la sede. */
+  location_id?: string | null;
+  /** Cada línea trae product_id o new_product; las líneas omitidas no entran. */
+  lines: {
+    /** null = línea agregada a mano. */
+    line_id: string | null;
+    product_id?: string | null;
+    new_product?: { name: string; barcode?: string | null; sale_price?: string | null } | null;
+    /** En la presentación. */
+    qty: string;
+    pack_factor: string;
+    /** Solo se respeta con costs:read; si no, se usa el leído. */
+    unit_cost?: string | null;
+    lot_code?: string | null;
+    /** YYYY-MM-DD */
+    expires_at?: string | null;
+  }[];
+}
+
+export interface ConfirmSupplierDocumentResponse {
+  purchase_id: string;
+  products_count: number;
+  units_received: string;
+  document: SupplierDocumentDetail;
+}
