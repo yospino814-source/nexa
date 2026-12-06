@@ -33,6 +33,11 @@ import { mockSchedulePreview } from "./mock-credit";
 import {
   mockListTables,
   mockCreateTable,
+  mockUpdateTable,
+  mockRemoveTable,
+  mockListZones,
+  mockCreateZone,
+  mockRemoveZone,
   mockListAccounts,
   mockGetAccount,
   mockOpenAccount,
@@ -140,6 +145,13 @@ import {
   mockCreateReceivableFromSale,
 } from "./mock-receivables";
 import { mockCreateBusiness } from "./mock-onboarding";
+import {
+  mockListCouriers,
+  mockCreateCourier,
+  mockUpdateCourier,
+  mockRemoveCourier,
+  type CourierInput,
+} from "./mock-couriers";
 import {
   mockMyInvitations,
   mockAcceptInvitation,
@@ -309,6 +321,7 @@ import type {
   AccountSummary,
   SalePaymentInput,
   TableInfo,
+  Courier,
   ConfirmSupplierDocumentRequest,
   ConfirmSupplierDocumentResponse,
   CreateSupplierDocumentRequest,
@@ -320,6 +333,7 @@ import type {
 export * from "./types";
 export { ApiError, setAccessToken, setTokenProvider, setUnauthorizedHandler, USE_MOCKS } from "./client";
 
+const PENDING_BACKEND = "Esta función llega con la próxima actualización del servidor.";
 const delay = (ms = 150) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Modo demo: pedidos de WhatsApp de ejemplo, en memoria.
@@ -4026,6 +4040,58 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ branch_id: branchId, code }),
       });
+    },
+  },
+
+  /**
+   * Administración del salón (zonas, puestos, quitar mesa) y domiciliarios.
+   * Solo funcionan en modo demo: el backend todavía no tiene estas rutas.
+   */
+  salon: {
+    async update(id: string, patch: { seats?: number; zone?: string }): Promise<TableInfo> {
+      if (USE_MOCKS) { await delay(); return mockUpdateTable(id, patch); }
+      throw new ApiError(501, PENDING_BACKEND);
+    },
+    async remove(id: string): Promise<void> {
+      if (USE_MOCKS) { await delay(); return mockRemoveTable(id); }
+      throw new ApiError(501, PENDING_BACKEND);
+    },
+    async zones(): Promise<string[]> {
+      if (USE_MOCKS) { await delay(); return mockListZones(); }
+      throw new ApiError(501, PENDING_BACKEND);
+    },
+    async createZone(name: string): Promise<string[]> {
+      if (USE_MOCKS) { await delay(); return mockCreateZone(name); }
+      throw new ApiError(501, PENDING_BACKEND);
+    },
+    async removeZone(name: string): Promise<string[]> {
+      if (USE_MOCKS) { await delay(); return mockRemoveZone(name); }
+      throw new ApiError(501, PENDING_BACKEND);
+    },
+    async createTable(branchId: string, code: string, opts: { zone?: string; seats?: number }): Promise<TableInfo> {
+      if (USE_MOCKS) { await delay(); return mockCreateTable(branchId, code, opts); }
+      throw new ApiError(501, PENDING_BACKEND);
+    },
+  },
+
+  couriers: {
+    async list(branchId: string): Promise<Courier[]> {
+      void branchId;
+      if (USE_MOCKS) { await delay(); return mockListCouriers(); }
+      throw new ApiError(501, PENDING_BACKEND);
+    },
+    async create(branchId: string, input: CourierInput): Promise<Courier> {
+      void branchId;
+      if (USE_MOCKS) { await delay(); return mockCreateCourier(input); }
+      throw new ApiError(501, PENDING_BACKEND);
+    },
+    async update(id: string, input: CourierInput): Promise<Courier> {
+      if (USE_MOCKS) { await delay(); return mockUpdateCourier(id, input); }
+      throw new ApiError(501, PENDING_BACKEND);
+    },
+    async remove(id: string): Promise<void> {
+      if (USE_MOCKS) { await delay(); return mockRemoveCourier(id); }
+      throw new ApiError(501, PENDING_BACKEND);
     },
   },
 

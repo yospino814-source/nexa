@@ -12,15 +12,17 @@ import type {
 } from "./types";
 
 export const mockTablesData: TableInfo[] = [
-  { id: "tbl-1", code: "1", status: "LIBRE", account_id: null },
-  { id: "tbl-2", code: "2", status: "OCUPADA", account_id: "acc-mesa-2" },
-  { id: "tbl-3", code: "3", status: "LIBRE", account_id: null },
-  { id: "tbl-4", code: "4", status: "LIBRE", account_id: null },
-  { id: "tbl-5", code: "5", status: "LIBRE", account_id: null },
-  { id: "tbl-6", code: "6", status: "LIBRE", account_id: null },
-  { id: "tbl-7", code: "7", status: "LIBRE", account_id: null },
-  { id: "tbl-8", code: "8", status: "LIBRE", account_id: null },
+  { id: "tbl-1", code: "1", status: "LIBRE", account_id: null, zone: "Salón", seats: 4 },
+  { id: "tbl-2", code: "2", status: "OCUPADA", account_id: "acc-mesa-2", zone: "Salón", seats: 4 },
+  { id: "tbl-3", code: "3", status: "LIBRE", account_id: null, zone: "Salón", seats: 4 },
+  { id: "tbl-4", code: "4", status: "LIBRE", account_id: null, zone: "Salón", seats: 6 },
+  { id: "tbl-5", code: "5", status: "LIBRE", account_id: null, zone: "Salón", seats: 2 },
+  { id: "tbl-6", code: "6", status: "LIBRE", account_id: null, zone: "Terraza", seats: 4 },
+  { id: "tbl-7", code: "7", status: "LIBRE", account_id: null, zone: "Terraza", seats: 4 },
+  { id: "tbl-8", code: "8", status: "LIBRE", account_id: null, zone: "Privado", seats: 8 },
 ];
+
+export const mockZonesData: string[] = ["Salón", "Terraza", "Privado"];
 
 export const mockAccountsData: AccountDetail[] = [
   {
@@ -104,7 +106,11 @@ export async function mockListTables(branchId: string): Promise<TableInfo[]> {
   return structuredClone(mockTablesData);
 }
 
-export async function mockCreateTable(branchId: string, code: string): Promise<TableInfo> {
+export async function mockCreateTable(
+  branchId: string,
+  code: string,
+  opts: { zone?: string; seats?: number } = {},
+): Promise<TableInfo> {
   const trimmed = code.trim();
   if (!trimmed || trimmed.length > 20) {
     throw new ApiError(422, "El código de mesa debe tener entre 1 y 20 caracteres.", "VALIDATION");
@@ -117,9 +123,54 @@ export async function mockCreateTable(branchId: string, code: string): Promise<T
     code: trimmed,
     status: "LIBRE",
     account_id: null,
+    zone: opts.zone ?? mockZonesData[0],
+    seats: opts.seats ?? 4,
   };
   mockTablesData.push(newTable);
   return structuredClone(newTable);
+}
+
+export async function mockUpdateTable(id: string, patch: { seats?: number; zone?: string }): Promise<TableInfo> {
+  const table = mockTablesData.find((t) => t.id === id);
+  if (!table) throw new ApiError(404, "No encontramos esa mesa.");
+  if (patch.seats !== undefined) {
+    if (patch.seats < 1 || patch.seats > 30) throw new ApiError(422, "Una mesa tiene entre 1 y 30 puestos.", "VALIDATION");
+    table.seats = patch.seats;
+  }
+  if (patch.zone !== undefined) table.zone = patch.zone;
+  return structuredClone(table);
+}
+
+export async function mockRemoveTable(id: string): Promise<void> {
+  const index = mockTablesData.findIndex((t) => t.id === id);
+  if (index < 0) throw new ApiError(404, "No encontramos esa mesa.");
+  if (mockTablesData[index].status === "OCUPADA") {
+    throw new ApiError(409, "Una mesa con cuenta abierta no se puede quitar hasta que se cobre o se transfiera.");
+  }
+  mockTablesData.splice(index, 1);
+}
+
+export async function mockListZones(): Promise<string[]> {
+  return [...mockZonesData];
+}
+
+export async function mockRemoveZone(name: string): Promise<string[]> {
+  const index = mockZonesData.findIndex((z) => z === name);
+  if (index < 0) throw new ApiError(404, "No encontramos esa zona.");
+  if (mockZonesData.length <= 1) throw new ApiError(409, "Tiene que quedar al menos una zona.");
+  if (mockTablesData.some((t) => (t.zone?.trim() || "Salón") === name)) {
+    throw new ApiError(409, `La zona ${name} todavía tiene mesas. Quitalas primero.`);
+  }
+  mockZonesData.splice(index, 1);
+  return [...mockZonesData];
+}
+
+export async function mockCreateZone(name: string): Promise<string[]> {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.length > 30) throw new ApiError(422, "El nombre de la zona debe tener entre 1 y 30 caracteres.", "VALIDATION");
+  if (mockZonesData.some((z) => z.toLowerCase() === trimmed.toLowerCase())) throw new ApiError(409, "Esa zona ya existe.");
+  mockZonesData.push(trimmed);
+  return [...mockZonesData];
 }
 
 export async function mockListAccounts(branchId: string, status?: AccountStatus): Promise<AccountSummary[]> {
@@ -305,23 +356,28 @@ export async function mockPayAccount(
       tip_amount: body.tip_amount ?? "0.00",
       total_amount: totalNum.toFixed(2),
     },
-    items: acc.lines.map((l) => ({
-      id: crypto.randomUUID(),
-      product_id: l.product_id,
-      custom_name: null,
-      name: l.product_name,
-      tier_id: null,
-      units_per_package: "1",
-      qty: l.qty,
-      unit_price: "0.00",
-      gross: "0.00",
-      discount_amount: "0.00",
-      tax_rate: "0.00",
-      tax_amount: "0.00",
-      line_total: "0.00",
-      station_id: null,
-      status_id: null,
-    })),
+    items: acc.lines.map((l) => {
+      const product = mockCatalog.find((p) => p.product_id === l.product_id);
+      const unitPrice = Number(product?.price ?? 0);
+      const lineTotal = (unitPrice * Number(l.qty)).toFixed(2);
+      return {
+        id: crypto.randomUUID(),
+        product_id: l.product_id,
+        custom_name: null,
+        name: l.product_name,
+        tier_id: null,
+        units_per_package: "1",
+        qty: l.qty,
+        unit_price: unitPrice.toFixed(2),
+        gross: lineTotal,
+        discount_amount: "0.00",
+        tax_rate: "0.00",
+        tax_amount: "0.00",
+        line_total: lineTotal,
+        station_id: null,
+        status_id: null,
+      };
+    }),
     payments: body.payments.map((p) => ({
       id: crypto.randomUUID(),
       method: p.method,

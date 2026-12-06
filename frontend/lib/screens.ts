@@ -115,6 +115,7 @@ export const screens: Screen[] = [
   s("32", "cajas", "Cajas registradoras", "/configuracion/cajas", "configuracion", "admin", "react"),
   s("24", "conteo-celular", "Conteo con el celular", "/conteo", "inventario", "operacion", "react"),
   s("26", "pedidos-whatsapp", "Pedidos por WhatsApp", "/pedidos", "operacion", "admin", "react"),
+  s("46", "mesas-del-salon", "Mesas del salón", "/salon", "operacion", "admin", "react"),
   s("45", "qr-whatsapp", "QR de WhatsApp de la tienda", "/configuracion/whatsapp", "configuracion", "admin", "react"),
   s("33", "tarifas", "Tarifas y presentaciones", "/configuracion/tarifas", "configuracion", "admin", "react"),
   s("40", "bodegas", "Bodegas", "/configuracion/bodegas", "configuracion", "admin", "react"),

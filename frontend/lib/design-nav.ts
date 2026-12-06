@@ -70,7 +70,10 @@ export function designNav({ businessType, usesTables }: NavContext): NavSection[
                 id: "room",
                 label: food ? "Salón y mesas" : "Salón y atención",
                 icon: "room" as const,
-                children: [{ href: "/cuentas", label: "Mesas" }],
+                children: [
+                  { href: "/salon", label: "Mesas del salón" },
+                  { href: "/cuentas", label: "Cuentas abiertas" },
+                ],
               },
             ]
           : []),

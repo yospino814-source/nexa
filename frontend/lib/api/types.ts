@@ -334,6 +334,22 @@ export type TableInfo = {
   code: string;
   status: "LIBRE" | "OCUPADA";
   account_id: string | null;
+  /** Zona del salón (Salón, Terraza…). Sin dato = zona principal. */
+  zone?: string | null;
+  /** Puestos (sillas) de la mesa. */
+  seats?: number;
+};
+
+/** Domiciliario de la sede (sin app propia: lo gestiona el encargado). */
+export type Courier = {
+  id: string;
+  name: string;
+  phone: string;
+  /** Últimos 4 dígitos del documento; el resto no se muestra. */
+  document_last4: string;
+  vehicle: "MOTO" | "BICICLETA" | "CARRO" | "A_PIE";
+  kind: "EMPLEADO" | "INDEPENDIENTE";
+  available: boolean;
 };
 
 export type AccountLine = {
