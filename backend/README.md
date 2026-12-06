@@ -18,6 +18,7 @@ cargo run                     # escucha en :8080 (PORT para cambiarlo)
 | `DB_MAX_CONNECTIONS` | Tamaño del pool (por defecto 5). |
 | `ANTHROPIC_API_KEY` | Llave de Claude para leer fotos y PDF de facturas de proveedor. Sin ella, el XML de la DIAN sigue funcionando y una foto o PDF responde 422 `ia_no_configurada`. |
 | `NEXA_INVOICE_MODEL` | Modelo para leer facturas (por defecto `claude-opus-5-5`). |
+| `NEXA_ASSISTANT_MODEL` | Modelo de Nexi, el asistente con IA (por defecto `claude-haiku-5-5`). Usa la misma `ANTHROPIC_API_KEY`; sin ella `POST /v1/assistant/chat` responde 503. |
 | `ANTHROPIC_BASE_URL` | Opcional: otra URL base de la API de Claude (por defecto `https://api.anthropic.com`). |
 
 ## Conectar Supabase
@@ -242,6 +243,7 @@ Todos, salvo `health`, exigen `Authorization: Bearer <JWT de Supabase>`. Los err
 | PUT | `/v1/me/pin` | Crear o cambiar el PIN numérico (4-6 dígitos) del `DUENO` `{ pin, current_pin? }` |
 | GET | `/v1/pin-authorizations?branch_id=&from=&to=` | Historial de descuentos autorizados con PIN del dueño (`reports:read`) |
 | GET | `/v1/reports/dashboard?branch_id=&from=&to=` | Métricas, ventas por hora/día, top 10, métodos de pago, stock bajo y cartera vencida del panel (`reports:read`; `branch_id` opcional) |
+| POST | `/v1/assistant/chat` | Nexi: la IA responde con datos reales del negocio. Cuerpo `{ messages: [{role, content}], branch_id? }` (empieza y termina con `user`, máx. 20 mensajes de 2.000 caracteres); respuesta `{ reply }`. Solo lee: usa las consultas de reportes con los permisos del usuario (`reports:read`, costos y márgenes). 503 `assistant_not_configured` sin `ANTHROPIC_API_KEY` |
 | GET | `/v1/reports/sales-by-day?branch_id=&from=&to=&format=` | Ventas por día: cantidad, venta bruta, devoluciones, venta neta, ticket promedio y margen (`reports:read`; `format=json\|csv`) |
 | GET | `/v1/reports/sales-by-product?branch_id=&from=&to=&format=` | Ventas por producto: SKU, categoría, cantidad, venta sin impuesto, costo, margen y % margen (`reports:read`; `format=json\|csv`) |
 | GET | `/v1/reports/sales-by-category?branch_id=&from=&to=&format=` | Ventas por categoría: cantidad, venta sin impuesto y margen (`reports:read`; `format=json\|csv`) |

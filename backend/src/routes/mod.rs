@@ -94,6 +94,7 @@ pub fn router() -> Router<AppState> {
         .merge(crate::supplier_documents::router())
         .merge(cuentas::router())
         .merge(pin::router())
+        .merge(crate::assistant::router())
 }
 
 #[derive(Deserialize)]
