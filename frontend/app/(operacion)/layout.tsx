@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { RouteGuard } from "@/components/auth/route-guard";
 import { SessionGate } from "@/components/auth/session-gate";
 import { DesignShell } from "@/components/nexa/design-shell";
+import { NexiFloat } from "@/components/nexa/nexi-float";
 
 import "../design-shell.css";
 import "../design-nx.css";
@@ -19,6 +20,7 @@ export default function OperationLayout({ children }: { children: React.ReactNod
         <RouteGuard>
           <DesignShell>
             <main className="nx-admin flex h-full min-h-0 min-w-0 flex-col">{children}</main>
+            <NexiFloat />
           </DesignShell>
         </RouteGuard>
       </SessionGate>
