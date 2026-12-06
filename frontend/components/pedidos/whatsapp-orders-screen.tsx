@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Bike, Check, Loader2, MapPin, QrCode, RefreshCw, Store, X } from "lucide-react";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { CouriersPanel } from "./couriers-panel";
 import { Nexi } from "@/components/nexa/nexi";
 import { api, friendlyError, type WaOrder, type WaOrderStatus } from "@/lib/api";
 import { useApi } from "@/lib/api/use-api";
@@ -120,6 +121,8 @@ export function WhatsappOrdersScreen() {
       </section>
 
       {error && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{friendlyError(error)}</p>}
+
+      <CouriersPanel />
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {COLUMNS.map((col) => {
