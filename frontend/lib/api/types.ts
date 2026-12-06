@@ -1511,6 +1511,9 @@ export type DashboardResponse = {
   overdue_receivables: DashboardOverdueReceivables;
 };
 
+/** Mensaje de la conversación con Nexi (POST /v1/assistant/chat). */
+export type AssistantMessage = { role: "user" | "assistant"; content: string };
+
 export type DashboardQuery = {
   branchId?: Uuid | null;
   from?: string | null;

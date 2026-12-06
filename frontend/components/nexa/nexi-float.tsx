@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
-import { Nexi } from "@/components/nexa/nexi";
+import { Nexi, type NexiExpression } from "@/components/nexa/nexi";
+import { api, ApiError, type AssistantMessage } from "@/lib/api";
+import { useSession } from "@/lib/stores/session";
 
 type Destino = { label: string; href: string; palabras: string[] };
 
@@ -27,7 +29,7 @@ const DESTINOS: Destino[] = [
   { label: "Mi negocio", href: "/configuracion/negocio", palabras: ["mi negocio", "configuracion", "configuración", "datos del negocio"] },
 ];
 
-const SUGERENCIAS = ["Abrir la caja", "Ver pedidos de WhatsApp", "¿Cuánto vendí hoy?", "Buscar un producto"];
+const SUGERENCIAS = ["¿Cuánto vendí hoy?", "¿Qué se está acabando?", "¿Cuál es lo más vendido?", "¿Quién me debe?"];
 
 type Mensaje = { de: "yo" | "nexi"; texto: string; destino?: Destino };
 
@@ -35,36 +37,36 @@ function normalizar(s: string) {
   return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 }
 
-function responder(pregunta: string): Mensaje {
+const VERBOS_IR = ["llevame", "llevarme", "abrime", "abrir", "ir a", "andar a", "mostrame la pantalla", "quiero ir"];
+
+/** Si pide ir a una pantalla («llevame a caja»), devuelve el destino para mostrar el botón. */
+function destinoPedido(pregunta: string): Destino | undefined {
   const q = normalizar(pregunta);
+  if (!VERBOS_IR.some((v) => q.includes(v))) return undefined;
   let mejor: { d: Destino; puntos: number } | null = null;
   for (const d of DESTINOS) {
     let puntos = 0;
     for (const p of d.palabras) if (q.includes(normalizar(p))) puntos += p.length;
     if (puntos > 0 && (!mejor || puntos > mejor.puntos)) mejor = { d, puntos };
   }
-  if (mejor) {
-    return { de: "nexi", texto: `Listo, eso lo manejás en «${mejor.d.label}». ¿Te llevo?`, destino: mejor.d };
-  }
-  return {
-    de: "nexi",
-    texto:
-      "Todavía estoy aprendiendo. Por ahora sé llevarte a cualquier pantalla: decime «caja», «pedidos», «inventario», «reportes»…",
-  };
+  return mejor?.d;
 }
 
 /**
  * Nexi flotante: un botón fijo en la esquina que abre un chat en cualquier
- * pantalla. Por ahora entiende pedidos de «llevame a…»; las acciones (crear,
- * cobrar, ajustar) llegan cuando el servidor tenga el asistente.
+ * pantalla. Las preguntas las responde la IA del servidor con los datos reales
+ * del negocio (solo lectura: no crea, cambia ni cobra nada). Si pedís ir a una
+ * pantalla, además muestra el botón para llevarte.
  */
 export function NexiFloat() {
   const router = useRouter();
   const pathname = usePathname();
+  const { branchId } = useSession();
   const [open, setOpen] = useState(false);
+  const [pensando, setPensando] = useState(false);
   const [text, setText] = useState("");
   const [mensajes, setMensajes] = useState<Mensaje[]>([
-    { de: "nexi", texto: "¡Hola! Soy Nexi. Preguntame o pedime que te lleve a una pantalla." },
+    { de: "nexi", texto: "¡Hola! Soy Nexi. Preguntame por tus ventas, tu inventario o tu fiado, y te respondo con los datos de tu negocio." },
   ]);
   const fin = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -86,17 +88,37 @@ export function NexiFloat() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  function enviar(pregunta: string) {
+  async function enviar(pregunta: string) {
     const t = pregunta.trim();
-    if (!t) return;
-    setMensajes((m) => [...m, { de: "yo", texto: t }, responder(t)]);
+    if (!t || pensando) return;
+    const destino = destinoPedido(t);
+    const historial = [...mensajes, { de: "yo" as const, texto: t }];
+    setMensajes(historial);
     setText("");
+    setPensando(true);
+    const paraApi: AssistantMessage[] = historial
+      .slice(-12)
+      .map((m) => ({ role: m.de === "yo" ? ("user" as const) : ("assistant" as const), content: m.texto }));
+    while (paraApi.length > 0 && paraApi[0].role !== "user") paraApi.shift();
+    let respuesta: string;
+    try {
+      respuesta = await api.assistant.chat(paraApi, branchId);
+    } catch (e) {
+      respuesta =
+        e instanceof ApiError && e.status === 503
+          ? "Todavía no estoy activada en este servidor. Pedile a quien administra Nexa que la active."
+          : "No pude consultar ahora. Probá de nuevo en un momento.";
+    }
+    setMensajes((m) => [...m, { de: "nexi", texto: respuesta, destino }]);
+    setPensando(false);
   }
 
   function ir(d: Destino) {
     setOpen(false);
     if (pathname !== d.href) router.push(d.href);
   }
+
+  const expresion: NexiExpression = pensando ? "think" : open ? "wink" : "idle";
 
   return (
     <div className="fixed right-4 bottom-4 z-50 flex flex-col items-end gap-3 print:hidden">
@@ -107,7 +129,7 @@ export function NexiFloat() {
           className="flex h-[min(520px,calc(100dvh-7rem))] w-[min(360px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/10"
         >
           <header className="flex items-center gap-3 bg-[#1A1D24] px-4 py-3 text-white">
-            <Nexi expr="happy" size={36} label="" />
+            <Nexi expr={pensando ? "think" : "happy"} size={36} label="" />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold">Nexi</p>
               <p className="text-xs text-[#A9AFBB]">Tu asistente de Nexa</p>
@@ -125,7 +147,7 @@ export function NexiFloat() {
             {mensajes.map((m, i) => (
               <div key={i} className={m.de === "yo" ? "flex justify-end" : "flex justify-start"}>
                 <div
-                  className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-snug ${
+                  className={`max-w-[85%] whitespace-pre-line rounded-2xl px-3 py-2 text-sm leading-snug ${
                     m.de === "yo" ? "bg-indigo-600 text-white" : "bg-white text-slate-800 shadow-sm ring-1 ring-slate-200"
                   }`}
                 >
@@ -142,6 +164,12 @@ export function NexiFloat() {
                 </div>
               </div>
             ))}
+            {pensando && (
+              <div className="flex items-center gap-2 px-1 text-xs text-slate-500" role="status">
+                <Nexi expr="think" size={22} label="" />
+                Nexi está consultando…
+              </div>
+            )}
             {mensajes.length <= 1 && (
               <div className="flex flex-wrap gap-2 pt-1">
                 {SUGERENCIAS.map((s) => (
@@ -178,7 +206,7 @@ export function NexiFloat() {
             </label>
             <button
               type="submit"
-              disabled={!text.trim()}
+              disabled={!text.trim() || pensando}
               className="min-h-10 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white disabled:opacity-50"
             >
               Enviar
@@ -194,7 +222,7 @@ export function NexiFloat() {
         className="group grid h-16 w-16 place-items-center rounded-full bg-white shadow-xl ring-1 ring-slate-900/10 transition-transform hover:-translate-y-0.5"
       >
         <span className="transition-transform duration-200 group-hover:-rotate-6">
-          <Nexi expr={open ? "wink" : "idle"} size={46} animated label="" />
+          <Nexi expr={expresion} size={46} animated label="" />
         </span>
       </button>
     </div>

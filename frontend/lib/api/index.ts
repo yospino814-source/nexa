@@ -15,6 +15,7 @@ import {
   mockSupplierDocumentRetry,
 } from "./mock-supplier-documents";
 import { mockPhotos } from "@/lib/product-image";
+import { mockAssistantReply } from "./mock-assistant";
 import { MOCK_BRANCH_ID, mockCatalog, mockGetDashboard, getMockRole } from "./mock";
 export { getMockRole, setMockRole } from "./mock";
 import {
@@ -322,6 +323,7 @@ import type {
   SalePaymentInput,
   TableInfo,
   Courier,
+  AssistantMessage,
   ConfirmSupplierDocumentRequest,
   ConfirmSupplierDocumentResponse,
   CreateSupplierDocumentRequest,
@@ -3716,6 +3718,21 @@ export const api = {
       if (filter?.to) params.set("to", filter.to);
       const qs = params.toString() ? `?${params.toString()}` : "";
       return request(`/v1/pin-authorizations${qs}`);
+    },
+  },
+
+  /** Backend: POST /v1/assistant/chat (src/assistant.rs). Nexi consulta datos reales; solo lee. */
+  assistant: {
+    async chat(messages: AssistantMessage[], branchId?: Uuid | null): Promise<string> {
+      if (USE_MOCKS) {
+        await delay();
+        return mockAssistantReply(messages);
+      }
+      const res = await request<{ reply: string }>("/v1/assistant/chat", {
+        method: "POST",
+        body: JSON.stringify({ messages, branch_id: branchId ?? null }),
+      });
+      return res.reply;
     },
   },
 
