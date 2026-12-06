@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { NxIcon } from "@/components/nexa/nx";
 import type { AccountSummary, TableInfo } from "@/lib/api";
 import { formatCOP } from "@/lib/format";
@@ -24,7 +26,8 @@ const initials = (name: string) =>
 
 /**
  * Salón del POS (`pvSalon` del diseño): resumen de mesas y grilla para abrir
- * o continuar la comanda de cada una. Sin zonas ni puestos: el backend no los tiene.
+ * o continuar la comanda de cada una. Las zonas (Salón, Terraza…) salen de la mesa;
+ * sin zona, la mesa va en la principal.
  */
 export function SalonPanel({
   tables,
@@ -45,6 +48,12 @@ export function SalonPanel({
 }) {
   const accountOf = (t: TableInfo) =>
     accounts.find((a) => (t.account_id && a.id === t.account_id) || a.table_id === t.id) ?? null;
+  const zoneOf = (t: TableInfo) => t.zone?.trim() || "Salón";
+  const zones = Array.from(new Set(tables.map(zoneOf)));
+  const [zonePick, setZonePick] = useState<string | null>(null);
+  // Si la zona elegida ya no existe, se vuelve a la primera.
+  const zone = zonePick && zones.includes(zonePick) ? zonePick : (zones[0] ?? null);
+  const shown = zones.length > 1 ? tables.filter((t) => zoneOf(t) === zone) : tables;
   const free = tables.filter((t) => t.status === "LIBRE").length;
   const busy = tables.length - free;
   const due = accounts
@@ -70,6 +79,19 @@ export function SalonPanel({
         </div>
       </div>
 
+      {zones.length > 1 && (
+        <div className="pvzones" role="tablist" aria-label="Zonas del salón">
+          {zones.map((z) => {
+            const list = tables.filter((t) => zoneOf(t) === z);
+            return (
+              <button key={z} type="button" role="tab" aria-selected={z === zone} className={z === zone ? "on" : ""} onClick={() => setZonePick(z)}>
+                {z} <span>{list.filter((t) => t.status === "LIBRE").length}/{list.length}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {loading && tables.length === 0 ? (
         <div className="pvempty">
           <b>Cargando el salón…</b>
@@ -82,7 +104,7 @@ export function SalonPanel({
         </div>
       ) : (
         <div className="pvtables">
-          {tables.map((t) => {
+          {shown.map((t) => {
             const acc = t.status === "OCUPADA" ? accountOf(t) : null;
             const unpaid = acc?.status === "NO_PAGO";
             const state = t.status === "LIBRE" ? "libre" : unpaid ? "pendiente" : "ocupada";
@@ -99,6 +121,7 @@ export function SalonPanel({
               >
                 <span className="pvtn">{num}</span>
                 <span className="pvtst">{label}</span>
+                {t.seats ? <span className="pvtseats">{t.seats} puestos</span> : null}
                 {t.status === "LIBRE" ? (
                   <span className="pvtopen">
                     <NxIcon name="plus" size={14} /> {busyTableId === t.id ? "Abriendo…" : "Abrir mesa"}
@@ -117,6 +140,14 @@ export function SalonPanel({
             );
           })}
         </div>
+      )}
+
+      {tables.length > 0 && (
+        <p className="pvleg" aria-hidden>
+          <span><i className="libre" />Libre ({free})</span>
+          <span><i className="ocupada" />Ocupada ({tables.filter((t) => t.status === "OCUPADA" && accountOf(t)?.status !== "NO_PAGO").length})</span>
+          <span><i className="pendiente" />No pagó ({tables.filter((t) => accountOf(t)?.status === "NO_PAGO").length})</span>
+        </p>
       )}
     </section>
   );

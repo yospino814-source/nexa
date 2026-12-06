@@ -90,17 +90,24 @@ export function NuevaCuentaDialog({
                     <Loader2 className="size-4 animate-spin" /> Cargando mesas...
                   </div>
                 ) : freeTables.length > 0 && !withoutTable ? (
+                  <>
                   <select
                     value={effectiveTableId}
                     onChange={(e) => setSelectedTableId(e.target.value)}
                     className="h-10 w-full rounded-2xl border border-slate-200 bg-white px-3.5 text-sm outline-none focus:border-slate-900"
                   >
-                    {freeTables.map((t) => (
-                      <option key={t.id} value={t.id}>
+                    {(tablesData ?? []).map((t) => (
+                      <option key={t.id} value={t.id} disabled={t.status !== "LIBRE"}>
                         Mesa {t.code}
+                        {t.zone ? ` · ${t.zone}` : ""}
+                        {t.status === "LIBRE" ? ` · Libre${t.seats ? ` (${t.seats} puestos)` : ""}` : " · Ocupada"}
                       </option>
                     ))}
                   </select>
+                  <p className="text-xs text-slate-500">
+                    {freeTables.length} {freeTables.length === 1 ? "mesa libre" : "mesas libres"} de {(tablesData ?? []).length}. Las ocupadas no se pueden elegir: continuá su cuenta desde Mesas.
+                  </p>
+                  </>
                 ) : freeTables.length === 0 ? (
                   <p className="text-xs text-slate-500">No hay mesas libres disponibles.</p>
                 ) : null}

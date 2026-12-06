@@ -28,6 +28,7 @@ import { CustomizeDialog } from "./customize-dialog";
 import { WeightDialog } from "./weight-dialog";
 import { countUnits, isWeighed } from "@/lib/weight";
 import { holdCurrentSale } from "./held-sales";
+import { OpenTableDialog } from "./open-table-dialog";
 import { SalonPanel, tableNumber } from "./salon-panel";
 import { TableTicketPanel } from "./table-ticket-panel";
 import { useLiveQuote } from "./use-live-quote";
@@ -77,6 +78,7 @@ export function PosScreen() {
   const [accountId, setAccountId] = useState<string | null>(null);
   const [account, setAccount] = useState<AccountDetail | null>(null);
   const [busyTableId, setBusyTableId] = useState<string | null>(null);
+  const [seatFor, setSeatFor] = useState<TableInfo | null>(null);
   const [accountBusy, setAccountBusy] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
   const accountSeq = useRef(0);
@@ -203,15 +205,27 @@ export function PosScreen() {
       return;
     }
     if (!canOrder) return;
+    setSeatFor(table);
+  }
+
+  /** Mesa libre elegida y comensales dichos: se abre la cuenta. */
+  async function openTable(table: TableInfo, guests: number) {
     setBusyTableId(table.id);
     try {
-      const acc = await api.accounts.open({ id: crypto.randomUUID(), branch_id: branchId, table_id: table.id });
+      const acc = await api.accounts.open({
+        id: crypto.randomUUID(),
+        branch_id: branchId,
+        table_id: table.id,
+        account_name: `${guests} ${guests === 1 ? "comensal" : "comensales"}`,
+      });
       accountSeq.current++;
       setAccount(acc);
       setAccountId(acc.id);
+      setSeatFor(null);
       reloadSalon();
     } catch (err) {
       setNotice(friendlyError(err));
+      setSeatFor(null);
       reloadSalon();
     } finally {
       setBusyTableId(null);
@@ -579,6 +593,13 @@ export function PosScreen() {
           backToSalon();
           loadCatalog();
         }}
+      />
+
+      <OpenTableDialog
+        table={seatFor}
+        busy={seatFor !== null && busyTableId === seatFor.id}
+        onConfirm={(guests) => seatFor && openTable(seatFor, guests)}
+        onClose={() => setSeatFor(null)}
       />
 
       <WeightDialog
