@@ -1,0 +1,135 @@
+use std::env;
+
+/// Error de configuración: siempre nombra la variable que falló.
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("la variable {name} debe ser un número entero (valor recibido: {value})")]
+    NotANumber { name: &'static str, value: String },
+}
+
+/// Parámetros del proveedor de IA. Sin clave el servicio queda apagado.
+#[derive(Debug, Clone)]
+pub struct LlmConfig {
+    pub api_key: String,
+    pub base_url: String,
+    pub model: String,
+    pub max_tokens: u32,
+    pub timeout_secs: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub port: u16,
+    /// Interruptor de corte: con false el chat responde 503.
+    pub enabled: bool,
+    pub corpus_dir: String,
+    pub corpus_max_bytes: usize,
+    pub llm: Option<LlmConfig>,
+    pub turnstile_secret: Option<String>,
+    pub turnstile_url: String,
+    pub daily_token_budget: u64,
+    pub rate_per_ip: u32,
+    pub rate_window_secs: u64,
+    pub trust_proxy: bool,
+    pub database_url: Option<String>,
+}
+
+impl Config {
+    pub fn from_env() -> Result<Self, ConfigError> {
+        let llm_api_key = non_empty(env::var("SUPPORT_LLM_API_KEY").ok());
+
+        let max_tokens: u32 = parse_num("SUPPORT_MAX_TOKENS", 700)?;
+        let timeout_secs: u64 = parse_num("SUPPORT_TIMEOUT_SECS", 12)?;
+
+        let llm = llm_api_key.map(|api_key| LlmConfig {
+            api_key,
+            base_url: env::var("SUPPORT_LLM_BASE_URL")
+                .unwrap_or_else(|_| "https://api.deepseek.com".to_string()),
+            model: env::var("SUPPORT_LLM_MODEL").unwrap_or_else(|_| "deepseek-chat".to_string()),
+            max_tokens,
+            timeout_secs,
+        });
+
+        Ok(Self {
+            port: parse_num("PORT", 8081)?,
+            enabled: parse_bool("SUPPORT_ENABLED", true),
+            corpus_dir: env::var("SUPPORT_CORPUS_DIR").unwrap_or_else(|_| "corpus".to_string()),
+            corpus_max_bytes: parse_num("SUPPORT_CORPUS_MAX_BYTES", 48_000)?,
+            llm,
+            turnstile_secret: non_empty(env::var("SUPPORT_TURNSTILE_SECRET").ok()),
+            turnstile_url: env::var("SUPPORT_TURNSTILE_URL")
+                .unwrap_or_else(|_| crate::limitador::TURNSTILE_URL.to_string()),
+            daily_token_budget: parse_num("SUPPORT_DAILY_TOKEN_BUDGET", 400_000)?,
+            rate_per_ip: parse_num("SUPPORT_RATE_PER_IP", 8)?,
+            rate_window_secs: parse_num("SUPPORT_RATE_WINDOW_SECS", 3_600)?,
+            trust_proxy: parse_bool("SUPPORT_TRUST_PROXY", false),
+            database_url: non_empty(env::var("DATABASE_URL").ok()),
+        })
+    }
+
+    /// El nombre público del estado del proveedor, sin filtrar la clave.
+    pub fn llm_status(&self) -> &'static str {
+        if self.llm.is_some() {
+            "configured"
+        } else {
+            "disabled"
+        }
+    }
+}
+
+fn non_empty(value: Option<String>) -> Option<String> {
+    value.filter(|v| !v.trim().is_empty())
+}
+
+fn parse_num<T: std::str::FromStr>(name: &'static str, default: T) -> Result<T, ConfigError> {
+    match env::var(name) {
+        Ok(raw) if !raw.trim().is_empty() => raw
+            .trim()
+            .parse()
+            .map_err(|_| ConfigError::NotANumber { name, value: raw }),
+        _ => Ok(default),
+    }
+}
+
+fn parse_bool(name: &'static str, default: bool) -> bool {
+    match env::var(name) {
+        Ok(raw) => match raw.trim().to_ascii_lowercase().as_str() {
+            "1" | "true" | "si" | "sí" | "yes" | "on" => true,
+            "0" | "false" | "no" | "off" => false,
+            _ => default,
+        },
+        Err(_) => default,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn llm_status_no_filtra_la_clave() {
+        let config = Config {
+            port: 8081,
+            enabled: true,
+            corpus_dir: "corpus".into(),
+            corpus_max_bytes: 1,
+            llm: Some(LlmConfig {
+                api_key: "sk-secreto".into(),
+                base_url: "https://api.deepseek.com".into(),
+                model: "deepseek-chat".into(),
+                max_tokens: 700,
+                timeout_secs: 12,
+            }),
+            turnstile_secret: None,
+            turnstile_url: crate::limitador::TURNSTILE_URL.to_string(),
+            daily_token_budget: 1,
+            rate_per_ip: 8,
+            rate_window_secs: 3_600,
+            trust_proxy: false,
+            database_url: None,
+        };
+
+        assert_eq!(config.llm_status(), "configured");
+        assert!(!config.llm_status().contains("secreto"));
+    }
+}
