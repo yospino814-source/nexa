@@ -54,6 +54,8 @@ pub struct ProductInput {
     #[serde(default)]
     pub has_variants: bool,
     pub description: Option<String>,
+    pub alcohol_degrees: Option<Decimal>,
+    pub volume_ml: Option<Decimal>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
@@ -72,6 +74,11 @@ pub struct ProductRow {
     pub has_variants: bool,
     pub parent_id: Option<Uuid>,
     pub archived: bool,
+    pub alcohol_degrees: Option<Decimal>,
+    pub volume_ml: Option<Decimal>,
+    /// Marca de la foto (ms); `None` si no tiene. Va en `?v=` de la URL.
+    #[sqlx(default)]
+    pub image_version: Option<i64>,
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -99,6 +106,10 @@ struct ProductDetailDbRow {
     pub track_lots: bool,
     pub allow_price_override: bool,
     pub description: Option<String>,
+    pub alcohol_degrees: Option<Decimal>,
+    pub volume_ml: Option<Decimal>,
+    #[sqlx(default)]
+    pub image_version: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
@@ -258,6 +269,28 @@ pub fn validate_product_input(input: &ProductInput) -> Result<(), ApiError> {
             "Impuesto no válido (debe ser IVA19, IVA5, INC8 o EXENTO)",
             None,
         ));
+    }
+
+    // Datos del licor (opcionales): grados y contenido de la botella.
+    if let Some(d) = input.alcohol_degrees {
+        if d < Decimal::ZERO || d > Decimal::from(100) {
+            return Err(error::coded(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "PRODUCT_INVALID",
+                "Los grados de alcohol van de 0 a 100",
+                None,
+            ));
+        }
+    }
+    if let Some(v) = input.volume_ml {
+        if v <= Decimal::ZERO {
+            return Err(error::coded(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "PRODUCT_INVALID",
+                "El contenido en ml debe ser mayor a 0",
+                None,
+            ));
+        }
     }
 
     let valid_kinds = ["FISICO", "SERVICIO", "PREPARADO"];
@@ -446,7 +479,10 @@ pub async fn list_products(
            c.name as category_name,
            p.has_variants,
            p.parent_id,
-           (p.archived_at is not null) as archived
+           (p.archived_at is not null) as archived,
+           p.alcohol_degrees,
+           p.volume_ml,
+           (select (extract(epoch from pi.updated_at) * 1000)::bigint from product_images pi where pi.product_id = p.id) as image_version
          from products p
          left join branch_products bp on bp.product_id = p.id and ($2::uuid is null or bp.branch_id = $2)
          left join product_categories c on c.id = bp.category_id
@@ -504,7 +540,10 @@ pub async fn get_product_detail_tx(
            p.max_qty,
            p.track_lots,
            p.allow_price_override,
-           p.description
+           p.description,
+           p.alcohol_degrees,
+           p.volume_ml,
+           (select (extract(epoch from pi.updated_at) * 1000)::bigint from product_images pi where pi.product_id = p.id) as image_version
          from products p
          left join branch_products bp on bp.product_id = p.id and ($3::uuid is null or bp.branch_id = $3)
          left join product_categories c on c.id = bp.category_id
@@ -535,7 +574,10 @@ pub async fn get_product_detail_tx(
            c.name as category_name,
            p.has_variants,
            p.parent_id,
-           (p.archived_at is not null) as archived
+           (p.archived_at is not null) as archived,
+           p.alcohol_degrees,
+           p.volume_ml,
+           (select (extract(epoch from pi.updated_at) * 1000)::bigint from product_images pi where pi.product_id = p.id) as image_version
          from products p
          left join branch_products bp on bp.product_id = p.id and ($2::uuid is null or bp.branch_id = $2)
          left join product_categories c on c.id = bp.category_id
@@ -594,6 +636,9 @@ pub async fn get_product_detail_tx(
             has_variants: row.has_variants,
             parent_id: row.parent_id,
             archived: row.archived,
+            alcohol_degrees: row.alcohol_degrees,
+            volume_ml: row.volume_ml,
+            image_version: row.image_version,
         },
         archived_at: row.archived_at,
         unit_measure_code: row.unit_measure_code,
@@ -661,9 +706,9 @@ pub async fn create_product_tx(
            tenant_id, name, sku, barcode, kind, usage, unit_measure_id,
            purchase_uom_id, purchase_factor, tax_type_id, cost_price, base_price,
            reorder_qty, max_qty, track_lots, allow_price_override, has_variants,
-           description, active
+           description, active, alcohol_degrees, volume_ml
          ) values (
-           $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, true
+           $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, true, $19, $20
          ) returning id",
     )
     .bind(scope.tenant)
@@ -684,6 +729,8 @@ pub async fn create_product_tx(
     .bind(input.allow_price_override)
     .bind(input.has_variants)
     .bind(&input.description)
+    .bind(input.alcohol_degrees)
+    .bind(input.volume_ml)
     .fetch_one(&mut **tx)
     .await?;
 
@@ -840,7 +887,9 @@ pub async fn update_product_tx(
            track_lots = $16,
            allow_price_override = $17,
            has_variants = $18,
-           description = $19
+           description = $19,
+           alcohol_degrees = $20,
+           volume_ml = $21
          where tenant_id = $1 and id = $2",
     )
     .bind(scope.tenant)
@@ -862,6 +911,8 @@ pub async fn update_product_tx(
     .bind(input.allow_price_override)
     .bind(input.has_variants)
     .bind(&input.description)
+    .bind(input.alcohol_degrees)
+    .bind(input.volume_ml)
     .execute(&mut **tx)
     .await?;
 

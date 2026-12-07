@@ -63,6 +63,20 @@ No hace falta tener Rust instalado, solo Docker. Sin `DATABASE_URL`, `cargo test
   | `COCINA` | Leer, marcar órdenes como listas |
 
 - **Precios sin IVA.** El impuesto se suma encima y se congela por línea (`order_items.tax_rate` y `tax_amount`).
+- **Endpoints por área (`src/routes/`).** Cada archivo tiene su `router()` y sus handlers; `routes/mod.rs` los une y guarda los extractores comunes (`Body`, `Query`, `Path`), la salud, el contexto y las sucursales. Para un endpoint nuevo, agrégalo en el archivo de su área.
+
+  | Archivo | Área |
+  |---|---|
+  | `catalogo.rs` | Productos, modificadores, tarifas, promociones, cupones, importación CSV |
+  | `clientes.rs` | Clientes y cuentas por cobrar |
+  | `ventas.rs` | Venta de mostrador, caja, devoluciones, anulaciones, historial |
+  | `ordenes.rs` | Órdenes de mesa, domicilio y mayorista |
+  | `inventario.rs` | Existencias, kardex, traslados, bodegas |
+  | `compras.rs` | Proveedores, compras, cuentas por pagar, gastos |
+  | `administracion.rs` | Permisos, ajustes, auditoría, usuarios, intentos de login |
+  | `reportes.rs` | Reportes y tablero |
+
+  Los pedidos por WhatsApp viven aparte, en `src/whatsapp/`, con su propio `router()`.
 
 ## Endpoints
 
@@ -182,8 +196,10 @@ Todos, salvo `health`, exigen `Authorization: Bearer <JWT de Supabase>`. Los err
 | POST | `/v1/auth/login-attempt` | Registrar o verificar intento de login; tras 5 fallos en 15 min responde 429 |
 | GET | `/v1/products?branch_id=&q=&category_id=&usage=&archived=false&page=&page_size=` | Listado de productos con paginación y filtros (`inventory:read`) |
 | GET | `/v1/products/{id}?branch_id=` | Detalle completo de producto (`inventory:read`) |
-| POST | `/v1/products` | Crear nuevo producto (`inventory:adjust`) |
+| POST | `/v1/products` | Crear nuevo producto `{name, sku?, barcode?, kind, usage, unit_measure_code, purchase_uom_code?, purchase_factor?, tax_code, cost_price?, base_price?, reorder_qty?, max_qty?, track_lots?, allow_price_override?, has_variants?, description?, alcohol_degrees?, volume_ml?}` (`inventory:adjust`) |
 | PUT | `/v1/products/{id}` | Actualizar producto (`inventory:adjust`) |
+| PUT / DELETE | `/v1/products/{id}/image` | Foto del producto `{data}` en base64 o data URI; WebP, JPEG o PNG de hasta 512 KB, validado por su firma (`inventory:adjust`) |
+| GET | `/v1/public/product-images/{id}?v=` | Foto pública para `<img>`, con caché de un año (la `v` cambia con cada foto). Sin token |
 | POST | `/v1/products/{id}/variants` | Crear variante de producto (`inventory:adjust`) |
 | PUT | `/v1/branch-products/{product_id}` | Actualizar precio y disponibilidad por sucursal (`inventory:adjust`) |
 | GET | `/v1/customers?q=&status=&page=&page_size=` | Listado de clientes con saldo consolidado y mora (`customers:read`) |
@@ -256,7 +272,84 @@ Todo ocurre en una transacción:
 - Otro cuerpo: 409.
 - Venta nueva: 201.
 
+## Pedidos por WhatsApp
+
+Nexi, el bot, toma pedidos por WhatsApp con el catálogo, los precios con impuesto y las existencias de la sede. El equipo los atiende desde la bandeja.
+
+**Conversación.** El cliente escribe ("1 old parr y 2 hielos") o toca botones:
+
+1. Arma el carrito. Si algo no alcanza, pone lo que hay; si está agotado, ofrece uno parecido de la misma categoría.
+2. Confirma el pedido. Con licor o cigarrillos pide confirmar la mayoría de edad.
+3. Pide la dirección (u ofrece la del último domicilio, o recoger en tienda). Calcula el domicilio por zona y revisa el pedido mínimo.
+4. Pide el medio de pago: link (si está activo), efectivo o datáfono al recibir. Registra el pedido `W-0001`.
+
+También reconoce al cliente por su número y ofrece "lo de siempre", responde fuera de horario y pasa a una persona si escribe "asesor". El motor está en `src/whatsapp/engine.rs` y no toca la base: se prueba con `cargo test whatsapp`.
+
+**Conectar Meta.**
+
+1. En *Meta for Developers*, crea la app de WhatsApp y un número de WhatsApp Business.
+2. Configura el webhook en `https://<tu-backend>/v1/whatsapp/webhook`, con el mismo `WHATSAPP_VERIFY_TOKEN`, y suscríbelo a `messages`.
+3. En el `.env`: `WHATSAPP_APP_SECRET` (firma de cada mensaje) y `WHATSAPP_ACCESS_TOKEN` (token de sistema para responder).
+4. Con `PUT /v1/whatsapp/bot` asocia el `phone_number_id` a la sede y carga horario, zonas y opciones.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/v1/whatsapp/webhook` | Verificación de Meta (`hub.challenge`). Sin JWT. |
+| POST | `/v1/whatsapp/webhook` | Mensajes entrantes. Sin JWT: exige `X-Hub-Signature-256`. Un reintento con el mismo id no se responde dos veces. |
+| GET | `/v1/whatsapp/orders?branch_id=&status=` | Bandeja: pedidos abiertos y los cerrados del último día. |
+| GET | `/v1/whatsapp/orders/{id}` | Pedido y su conversación. |
+| POST | `/v1/whatsapp/orders/{id}/status` | `{status, courier_name?, sale_id?}`. `NUEVO → PREPARANDO → EN_CAMINO → ENTREGADO`, o `CANCELADO` antes de entregar. Avisa al cliente. Un pedido con link no sale sin pagar. |
+| POST | `/v1/whatsapp/orders/{id}/paid` | `{reference}`: marca pagado un pedido con link y avisa. |
+| GET / PUT | `/v1/whatsapp/bot` | Configuración por sede: número, horario, pedido mínimo, opciones y zonas. PUT solo dueño o administrador. |
+| GET | `/v1/whatsapp/bot/qr?branch_id=&text=` | QR de la tienda: enlace `wa.me` al número del bot con el mensaje ya escrito, y el QR en SVG para imprimir. |
+
+## Facturación electrónica
+
+Cada venta deja su **documento equivalente POS electrónico** en `fiscal_documents` (PENDIENTE), y cada devolución aprobada su **nota crédito POS**. Un proceso de fondo (`src/fiscal/`) los envía cada 10 s al proveedor de la sede y guarda el CUDE, el enlace del QR de la DIAN y el PDF.
+
+- **Proveedores:** `SIMULADO` (no sale a internet; inventa un CUDE para desarrollo y demos) y `MATIAS` (MATIAS API).
+- **Estados:** `PENDIENTE` → `ACEPTADO`, `RECHAZADO` (con el motivo de la DIAN en `last_error`) o `EN_PROCESO` (la DIAN aún no responde; se vuelve a consultar).
+- **Reintentos:** si el proveedor no responde, se reintenta con espera creciente, de 30 s hasta 1 h, como máximo 12 veces. Si la respuesta dice que pudo haberse enviado, primero se consulta el estado y no se reenvía a ciegas.
+- **Notas crédito:** salen solo cuando el documento POS original ya fue aceptado, porque lo referencian por su CUDE.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET / PUT | `/v1/fiscal/settings?branch_id=` | Proveedor, activado, sub-cuenta (Casa de Software), dirección del punto de venta, y la numeración DIAN de POS y de notas crédito (prefijo, resolución, rango, fechas). PUT solo dueño o administrador. |
+| GET | `/v1/fiscal/documents?branch_id=&status=` | Documentos con estado, CUDE, QR, PDF y último error. |
+| POST | `/v1/fiscal/documents/{id}/retry` | Vuelve a enviar un documento rechazado o detenido (dueño o administrador). |
+| GET | `/v1/fiscal/orders/{order_id}` | Documento POS de una venta: estado, número, CUDE, PDF y `qr_svg` (solo ACEPTADO) para el tiquete. `null` si no hay. |
+| POST | `/v1/fiscal/test?branch_id=` | Prueba la conexión con el proveedor de la sede (`GET /tokens` en MATIAS). |
+
+Al cobrar o aprobar una devolución el documento se envía al instante (`fiscal::kick`); el ciclo de 10 s queda para reintentos.
+
+**Probar con el sandbox de MATIAS:**
+
+1. Crea la cuenta en https://sandbox-auth.matias-api.com/ y verifica el correo.
+2. En ese portal, configura la empresa y la numeración POS (y la de notas crédito). El número de resolución que pongas en Nexa debe ser el mismo.
+3. Crea un token personal (`POST /tokens`, o desde el portal) y ponlo en `MATIAS_API_TOKEN`.
+4. En Nexa: **Configuración → Facturación DIAN** (`/configuracion/facturacion`): elegí MATIAS, cargá prefijo y resolución, prendé el envío y tocá *Probar conexión*.
+
+Impuestos en el documento electrónico: IVA (tax_id 1) e INC (tax_id 4). El ICL de licores no se discrimina: se cobra en la cadena (productor o importador) y viene incluido en el precio de compra. Los productos guardan grados y ml por si un contador indica lo contrario.
+
+## Seguridad
+
+Controles del backend:
+
+- **Límite de peticiones** (`src/security.rs`, crate `tower_governor`): 60 seguidas y luego 10 por segundo por usuario (se identifica por un resumen del token, nunca el token) o por IP si no hay sesión. `POST /v1/auth/login-attempt` tiene uno más estricto: 5 seguidas y luego 1 cada 12 s por IP. Responde 429 con `Retry-After`.
+- **IP real del cliente:** solo con `TRUST_PROXY=1`, y se toma la última entrada de `X-Forwarded-For` (la que agrega nuestro proxy).
+- **Intentos de login:** se cuentan por correo **e IP**, así nadie puede bloquear la cuenta de otra persona desde su propia IP.
+- **Encabezados:** toda respuesta lleva `nosniff`, `Cache-Control: no-store`, `X-Frame-Options: DENY` y `Referrer-Policy: no-referrer`.
+- **Base de datos:** las funciones que corren sin contexto de negocio (`record_login_attempt`, `whatsapp_bot_route`) viven en el esquema `private`, que Supabase no publica. El negocio activo del JWT exige membresía activa. El perfil propio solo permite cambiar el nombre.
+- **Dependencias:** `cargo audit` limpio. Los avisos aceptados, con su razón, están en `.cargo/audit.toml`.
+
+Configuración que se hace en el panel de Supabase (no está en el código):
+
+1. **Authentication → Bot and Abuse Protection:** activar CAPTCHA con **Cloudflare Turnstile** y pegar la clave secreta. La clave de sitio va en el frontend (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`).
+2. **Authentication → Rate Limits:** revisar los límites de inicio de sesión y de correos.
+3. **Project Settings → Data API:** el frontend no consulta tablas por la API de Supabase, solo usa el login. Desactivar la Data API o quitar `public` de los esquemas expuestos.
+
 ## Pendiente
 
-- **Worker de facturación DIAN:** lee `fiscal_documents` en `PENDIENTE`, transmite al proveedor tecnológico y guarda el CUDE. Falta elegir proveedor.
-- **Configurar numeración:** pantalla para cargar prefijo, rango y resolución en `document_sequences`. Hoy se crea una numeración `POS` sin resolución.
+- **ICL de licores:** confirmar con un contador si la tienda debe discriminarlo en el documento POS. Hoy no se envía.
+- **Link de pago de los pedidos por WhatsApp:** el bot encola `WHATSAPP_PAYMENT_LINK` en el outbox. Falta el worker que crea el link en Bold, lo envía y llama `/paid` cuando se confirma el pago.
+- **Pedido → venta del POS:** al despachar, el frontend registra la venta con `POST /v1/sales` y manda su `sale_id` al cambiar el estado. Los combos y promociones del POS no se aplican en el precio que cotiza el bot.

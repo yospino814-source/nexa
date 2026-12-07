@@ -5,6 +5,7 @@
 // caja obligatorio, idempotencia por id) para que la UI se comporte igual.
 
 import { ApiError, downloadBlob, request, saveBlob, USE_MOCKS } from "./client";
+import { mockPhotos } from "@/lib/product-image";
 import { MOCK_BRANCH_ID, mockCatalog, mockGetDashboard } from "./mock";
 import {
   mockExportReportCsv,
@@ -81,6 +82,7 @@ import {
   mockUsersList,
   mockWaiters,
   mockBusinessInfo,
+  mockBranchesList,
   mockUpdateBusiness,
   mockCreateBranch,
   mockUpdateBranch,
@@ -261,12 +263,103 @@ import type {
   SalesByMethodResponse,
   SalesByProductResponse,
   SalesHeatmapResponse,
+  StoreWhatsappQr,
+  FiscalDocument,
+  FiscalSettings,
+  WaOrder,
+  WaOrderDetail,
+  WaOrderStatus,
+  FiscalStatus,
+  FiscalTestResult,
+  OrderFiscalDocument,
 } from "./types";
 
 export * from "./types";
 export { ApiError, setAccessToken, setTokenProvider, setUnauthorizedHandler, USE_MOCKS } from "./client";
 
 const delay = (ms = 150) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Modo demo: pedidos de WhatsApp de ejemplo, en memoria.
+const mockWaOrderStore: WaOrder[] = [];
+function mockWaOrders(branchId: Uuid): WaOrder[] {
+  if (mockWaOrderStore.length === 0) {
+    const now = Date.now();
+    const mk = (
+      n: number,
+      name: string,
+      items: [string, number, number][],
+      status: WaOrderStatus,
+      minutes: number,
+      extra: Partial<WaOrder> = {},
+    ): WaOrder => {
+      const subtotal = items.reduce((s, [, q, p]) => s + q * p, 0);
+      const fee = extra.pickup ? 0 : 4000;
+      const at = new Date(now - minutes * 60000).toISOString();
+      return {
+        id: `00000000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`,
+        branch_id: branchId,
+        code: `W-01${n}`,
+        customer_id: null,
+        wa_phone: "57300555" + String(1000 + n),
+        contact_name: name,
+        items: items.map(([nm, qty, price], i) => ({
+          product_id: `00000000-0000-4000-8000-00000000020${i}`,
+          name: nm,
+          qty,
+          unit_price: String(price),
+        })),
+        subtotal: String(subtotal),
+        delivery_fee: String(fee),
+        total: String(subtotal + fee),
+        pickup: false,
+        address: "Calle 15 #8-20",
+        zone_name: "Centro",
+        age_confirmed: true,
+        payment_method: "EFECTIVO",
+        payment_status: "PENDIENTE",
+        payment_reference: null,
+        status,
+        courier_name: null,
+        sale_id: null,
+        created_at: at,
+        updated_at: at,
+        ...extra,
+      };
+    };
+    mockWaOrderStore.push(
+      mk(42, "Ramiro Epieyú", [["Whisky Old Parr 12 años 750 ml", 1, 165000], ["Aguardiente Antioqueño 750 ml", 1, 62000], ["Hielo bolsa 2 kg", 2, 4500], ["Coca-Cola 1,5 L", 1, 6500]], "NUEVO", 2, { payment_method: "LINK", payment_status: "PAGADO", payment_reference: "BOLD-284731" }),
+      mk(43, "Kevin Pinto", [["Cerveza Águila lata 330 ml", 6, 3200], ["Papas Margarita 105 g", 2, 5200]], "NUEVO", 5, { zone_name: "Marina", address: "Cra 3 #12-40" }),
+      mk(40, "Bar El Muelle", [["Águila lata · caja x24", 3, 72000]], "PREPARANDO", 14, { payment_method: "DATAFONO", zone_name: "Marina", address: "Malecón local 4" }),
+      mk(41, "Carmen Brito", [["Ron Medellín 3 años 750 ml", 1, 58000], ["Coca-Cola 1,5 L", 2, 6500], ["Hielo bolsa 2 kg", 2, 4500]], "PREPARANDO", 11, { pickup: true, address: null, zone_name: null, payment_method: "LINK", payment_status: "PENDIENTE" }),
+      mk(38, "Yaneth Pushaina", [["Aguardiente Antioqueño 750 ml", 1, 62000], ["Hielo bolsa 2 kg", 1, 4500]], "EN_CAMINO", 22, { courier_name: "Jhon" }),
+      mk(37, "Rosa Ipuana", [["Vino Gato Negro 750 ml", 1, 32000]], "ENTREGADO", 24, { payment_method: "LINK", payment_status: "PAGADO", payment_reference: "NEQUI-99812" }),
+    );
+  }
+  return mockWaOrderStore.map((o) => ({ ...o, branch_id: branchId }));
+}
+function mockWaMessages(o: WaOrder): { direction: "IN" | "OUT"; body: string; created_at: string }[] {
+  const t = o.created_at;
+  return [
+    { direction: "IN", body: "Buenas, ¿me mandan un pedido?", created_at: t },
+    { direction: "OUT", body: `¡Hola, ${o.contact_name ?? ""}! Claro, ¿qué te mando?`, created_at: t },
+    { direction: "IN", body: o.items.map((i) => `${i.qty} ${i.name}`).join(", "), created_at: t },
+    { direction: "OUT", body: `Listo. Tu pedido ${o.code} quedó confirmado.`, created_at: t },
+  ];
+}
+
+// Modo demo: la configuración fiscal vive en memoria.
+const mockFiscal = { settings: new Map<Uuid, FiscalSettings>() };
+function defaultFiscalSettings(branchId: Uuid): FiscalSettings {
+  return {
+    branch_id: branchId,
+    provider: "SIMULADO",
+    enabled: false,
+    provider_client_id: null,
+    pos_address: null,
+    pos: null,
+    credit_notes: null,
+  };
+}
 const cents = (n: number) => Math.round(n * 100) / 100;
 const dec = (n: number): Decimal => cents(n).toFixed(2);
 
@@ -1410,7 +1503,7 @@ export const api = {
     async branches(): Promise<BranchAccess[]> {
       if (USE_MOCKS) {
         await delay();
-        return [{ id: MOCK_BRANCH_ID, name: "Sucursal Principal", code: null, role: "DUENO" }];
+        return mockBranchesList.map((b) => ({ id: b.id, name: b.name, code: b.code, role: "DUENO" as const }));
       }
       return request("/v1/branches");
     },
@@ -1421,7 +1514,10 @@ export const api = {
     async list(branchId: Uuid): Promise<CatalogItem[]> {
       if (USE_MOCKS) {
         await delay();
-        return structuredClone(mockCatalog);
+        return structuredClone(mockCatalog).map((i) => ({
+          ...i,
+          image_version: mockPhotos.has(i.product_id) ? 1 : null,
+        }));
       }
       return request(`/v1/catalog?branch_id=${branchId}`);
     },
@@ -2039,6 +2135,24 @@ export const api = {
   },
 
   products: {
+    /** PUT /v1/products/{id}/image: foto ya reducida (data URI WebP/JPEG/PNG). */
+    async setImage(id: Uuid, dataUrl: string): Promise<{ image_version: number }> {
+      if (USE_MOCKS) {
+        await delay();
+        mockPhotos.set(id, dataUrl);
+        return { image_version: Date.now() };
+      }
+      return request(`/v1/products/${id}/image`, { method: "PUT", body: JSON.stringify({ data: dataUrl }) });
+    },
+    /** DELETE /v1/products/{id}/image */
+    async removeImage(id: Uuid): Promise<void> {
+      if (USE_MOCKS) {
+        await delay();
+        mockPhotos.delete(id);
+        return;
+      }
+      await request(`/v1/products/${id}/image`, { method: "DELETE" });
+    },
     async list(params: ProductListParams = {}): Promise<ProductListResponse> {
       if (USE_MOCKS) {
         await delay();
@@ -2155,6 +2269,8 @@ export const api = {
           track_lots: input.track_lots ?? false,
           allow_price_override: input.allow_price_override ?? true,
           description: input.description ?? null,
+          alcohol_degrees: input.alcohol_degrees ?? null,
+          volume_ml: input.volume_ml ?? null,
           variants: [],
           tier_prices: [],
           option_groups: [],
@@ -3107,6 +3223,133 @@ export const api = {
         method: "PUT",
         body: JSON.stringify(input),
       });
+    },
+  },
+
+  fiscal: {
+    /** GET /v1/fiscal/settings: proveedor y numeración DIAN de la sede. */
+    async settings(branchId: Uuid): Promise<FiscalSettings> {
+      if (USE_MOCKS) {
+        await delay();
+        return mockFiscal.settings.get(branchId) ?? { ...defaultFiscalSettings(branchId) };
+      }
+      return request(`/v1/fiscal/settings?branch_id=${branchId}`);
+    },
+    /** PUT /v1/fiscal/settings */
+    async saveSettings(input: FiscalSettings): Promise<FiscalSettings> {
+      if (USE_MOCKS) {
+        await delay();
+        mockFiscal.settings.set(input.branch_id, input);
+        return input;
+      }
+      return request(`/v1/fiscal/settings`, { method: "PUT", body: JSON.stringify(input) });
+    },
+    /** POST /v1/fiscal/test: comprueba que el proveedor responde. */
+    async test(branchId: Uuid): Promise<FiscalTestResult> {
+      if (USE_MOCKS) {
+        await delay();
+        const s = mockFiscal.settings.get(branchId);
+        return s?.provider === "MATIAS"
+          ? { ok: false, provider: "MATIAS", message: "En modo demo no hay conexión con MATIAS." }
+          : { ok: true, provider: "SIMULADO", message: "Modo simulado: no se envía nada a la DIAN." };
+      }
+      return request(`/v1/fiscal/test?branch_id=${branchId}`, { method: "POST" });
+    },
+    /** GET /v1/fiscal/documents */
+    async documents(branchId: Uuid, status?: FiscalStatus): Promise<FiscalDocument[]> {
+      if (USE_MOCKS) {
+        await delay();
+        return [];
+      }
+      const q = new URLSearchParams({ branch_id: branchId });
+      if (status) q.set("status", status);
+      return request(`/v1/fiscal/documents?${q.toString()}`);
+    },
+    /** POST /v1/fiscal/documents/{id}/retry */
+    async retry(id: Uuid): Promise<void> {
+      if (USE_MOCKS) {
+        await delay();
+        return;
+      }
+      await request(`/v1/fiscal/documents/${id}/retry`, { method: "POST" });
+    },
+    /** GET /v1/fiscal/orders/{id}: null si la venta no genera documento. */
+    async orderDocument(orderId: Uuid): Promise<OrderFiscalDocument | null> {
+      if (USE_MOCKS) {
+        await delay();
+        return null;
+      }
+      return request(`/v1/fiscal/orders/${orderId}`);
+    },
+  },
+
+  whatsappOrders: {
+    /** GET /v1/whatsapp/orders: pedidos abiertos y los cerrados de las últimas 24 h. */
+    async list(branchId: Uuid): Promise<WaOrder[]> {
+      if (USE_MOCKS) {
+        await delay();
+        return mockWaOrders(branchId);
+      }
+      return request(`/v1/whatsapp/orders?branch_id=${branchId}`);
+    },
+    /** GET /v1/whatsapp/orders/{id}: pedido y la conversación con Nexi. */
+    async detail(id: Uuid): Promise<WaOrderDetail> {
+      if (USE_MOCKS) {
+        await delay();
+        const order = mockWaOrderStore.find((o) => o.id === id);
+        if (!order) throw new ApiError(404, "Pedido no encontrado", "NOT_FOUND");
+        return { order, messages: mockWaMessages(order) };
+      }
+      return request(`/v1/whatsapp/orders/${id}`);
+    },
+    /** POST /v1/whatsapp/orders/{id}/status: avanza el pedido y le avisa al cliente. */
+    async setStatus(id: Uuid, status: WaOrderStatus, courierName?: string | null): Promise<WaOrder> {
+      if (USE_MOCKS) {
+        await delay();
+        const order = mockWaOrderStore.find((o) => o.id === id);
+        if (!order) throw new ApiError(404, "Pedido no encontrado", "NOT_FOUND");
+        order.status = status;
+        if (courierName) order.courier_name = courierName;
+        order.updated_at = new Date().toISOString();
+        return { ...order };
+      }
+      return request(`/v1/whatsapp/orders/${id}/status`, {
+        method: "POST",
+        body: JSON.stringify({ status, courier_name: courierName ?? null }),
+      });
+    },
+    /** POST /v1/whatsapp/orders/{id}/paid: confirma a mano un pago adelantado. */
+    async markPaid(id: Uuid, reference: string): Promise<WaOrder> {
+      if (USE_MOCKS) {
+        await delay();
+        const order = mockWaOrderStore.find((o) => o.id === id);
+        if (!order) throw new ApiError(404, "Pedido no encontrado", "NOT_FOUND");
+        order.payment_status = "PAGADO";
+        order.payment_reference = reference;
+        return { ...order };
+      }
+      return request(`/v1/whatsapp/orders/${id}/paid`, { method: "POST", body: JSON.stringify({ reference }) });
+    },
+  },
+
+  whatsapp: {
+    /** GET /v1/whatsapp/bot/qr: QR que abre el chat de pedidos de la sede. */
+    async storeQr(branchId: Uuid, text?: string): Promise<StoreWhatsappQr> {
+      if (USE_MOCKS) {
+        await delay();
+        const msg = text?.trim() || "Hola, quiero hacer un pedido";
+        return {
+          business_name: "Licorera La 15",
+          display_phone: "300 555 0015",
+          link: `https://wa.me/573005550015?text=${encodeURIComponent(msg)}`,
+          text: msg,
+          // En modo demo no se genera un QR real.
+          svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#fff"/><rect x="8" y="8" width="84" height="84" fill="none" stroke="#14161C" stroke-width="4" stroke-dasharray="6 5"/><text x="50" y="54" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#14161C">QR de ejemplo</text></svg>',
+        };
+      }
+      const q = new URLSearchParams({ branch_id: branchId });
+      if (text?.trim()) q.set("text", text.trim());
+      return request(`/v1/whatsapp/bot/qr?${q.toString()}`);
     },
   },
 

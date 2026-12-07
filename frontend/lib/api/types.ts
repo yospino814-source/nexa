@@ -26,6 +26,8 @@ export type CatalogItem = {
   /** Unidades disponibles (on_hand - reserved); `null` si no aplica. */
   available: Decimal | null;
   tier_barcodes?: TierBarcode[];
+  /** Marca de la foto (ms); null si no tiene. */
+  image_version?: number | null;
 };
 
 export type OrderStatus =
@@ -268,7 +270,7 @@ export type Payment = {
   reference: string | null;
 };
 
-export type FiscalStatus = "PENDIENTE" | "ENVIADO" | "ACEPTADO" | "RECHAZADO" | "ANULADO";
+export type FiscalStatus = "PENDIENTE" | "ENVIADO" | "EN_PROCESO" | "ACEPTADO" | "RECHAZADO" | "ANULADO";
 
 /** Respuesta de POST /v1/sales (201 nueva, 200 reintento). */
 export type CheckoutResponse = {
@@ -486,6 +488,9 @@ export type ProductRow = {
   has_variants: boolean;
   parent_id: Uuid | null;
   archived: boolean;
+  alcohol_degrees?: Decimal | null;
+  volume_ml?: Decimal | null;
+  image_version?: number | null;
 };
 
 export type LocationStock = {
@@ -521,6 +526,9 @@ export type ProductDetail = {
   track_lots: boolean;
   allow_price_override: boolean;
   description: string | null;
+  alcohol_degrees?: Decimal | null;
+  volume_ml?: Decimal | null;
+  image_version?: number | null;
   variants: ProductRow[];
   tier_prices: ProductTierPrice[];
   option_groups: OptionGroupDetail[];
@@ -601,6 +609,8 @@ export type ProductInput = {
   allow_price_override?: boolean;
   has_variants?: boolean;
   description?: string | null;
+  alcohol_degrees?: Decimal | null;
+  volume_ml?: Decimal | null;
 };
 
 export type CreateVariantInput = {
@@ -2131,3 +2141,114 @@ export interface OnboardingResult {
   tenant_id: Uuid;
   branch_id: Uuid;
 }
+
+/** QR de la tienda para pedir por WhatsApp (GET /v1/whatsapp/bot/qr). */
+export type StoreWhatsappQr = {
+  business_name: string;
+  display_phone: string;
+  /** Enlace wa.me con el mensaje ya escrito. */
+  link: string;
+  text: string;
+  /** QR en SVG (negro sobre blanco, con margen). */
+  svg: string;
+};
+
+/** Proveedor tecnológico de facturación electrónica de la sede. */
+export type FiscalProvider = "SIMULADO" | "MATIAS";
+
+/** Resolución de numeración DIAN (POS electrónico o notas crédito). */
+export type FiscalNumbering = {
+  prefix: string;
+  resolution_number: string | null;
+  next_number: number | null;
+  range_to: number | null;
+  resolution_date: string | null;
+  valid_until: string | null;
+};
+
+/** GET/PUT /v1/fiscal/settings */
+export type FiscalSettings = {
+  branch_id: Uuid;
+  provider: FiscalProvider;
+  enabled: boolean;
+  /** UUID de la empresa en MATIAS (solo para casas de software). */
+  provider_client_id: string | null;
+  /** Dirección del punto de venta que va en el documento. */
+  pos_address: string | null;
+  pos: FiscalNumbering | null;
+  credit_notes: FiscalNumbering | null;
+};
+
+/** GET /v1/fiscal/documents */
+export type FiscalDocument = {
+  id: Uuid;
+  order_id: Uuid;
+  refund_id: Uuid | null;
+  doc_type: "POS" | "DEVOLUCION" | string;
+  prefix: string;
+  number: number;
+  status: FiscalStatus;
+  provider: FiscalProvider | null;
+  cude: string | null;
+  qr_url: string | null;
+  pdf_url: string | null;
+  attempts: number;
+  last_error: string | null;
+  created_at: string;
+  accepted_at: string | null;
+};
+
+/** GET /v1/fiscal/orders/{id}: documento electrónico de una venta. */
+export type OrderFiscalDocument = {
+  id: Uuid;
+  status: FiscalStatus;
+  provider: FiscalProvider | null;
+  /** Prefijo y consecutivo, por ejemplo "POS-1024". */
+  number: string;
+  cude: string | null;
+  qr_url: string | null;
+  /** QR de verificación DIAN en SVG, solo cuando está ACEPTADO. */
+  qr_svg: string | null;
+  pdf_url: string | null;
+  last_error: string | null;
+};
+
+/** POST /v1/fiscal/test */
+export type FiscalTestResult = { ok: boolean; provider: FiscalProvider; message: string };
+
+/** Estados de un pedido por WhatsApp (src/whatsapp/engine.rs::OrderStatus). */
+export type WaOrderStatus = "NUEVO" | "PREPARANDO" | "EN_CAMINO" | "ENTREGADO" | "CANCELADO";
+
+export type WaOrderItem = { product_id: Uuid; name: string; qty: number; unit_price: Decimal };
+
+/** GET /v1/whatsapp/orders */
+export type WaOrder = {
+  id: Uuid;
+  branch_id: Uuid;
+  code: string;
+  customer_id: Uuid | null;
+  wa_phone: string;
+  contact_name: string | null;
+  items: WaOrderItem[];
+  subtotal: Decimal;
+  delivery_fee: Decimal;
+  total: Decimal;
+  pickup: boolean;
+  address: string | null;
+  zone_name: string | null;
+  age_confirmed: boolean;
+  /** LINK (pago adelantado), EFECTIVO o DATAFONO al recibir. */
+  payment_method: "LINK" | "EFECTIVO" | "DATAFONO" | string;
+  payment_status: "PENDIENTE" | "PAGADO" | string;
+  payment_reference: string | null;
+  status: WaOrderStatus;
+  courier_name: string | null;
+  sale_id: Uuid | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type WaMessage = { direction: "IN" | "OUT"; body: string; created_at: string };
+
+/** GET /v1/whatsapp/orders/{id} */
+export type WaOrderDetail = { order: WaOrder; messages: WaMessage[] };
