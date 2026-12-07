@@ -1,0 +1,162 @@
+openapi: 3.0.3
+info:
+  title: Nexa Soporte
+  version: 0.1.0
+  description: |
+    Bot público de soporte de Nexa. Responde dudas de visitantes de la landing con
+    un modelo de lenguaje y un corpus versionado. No hay autenticación de usuario:
+    el acceso se limita por Turnstile, IP y presupuesto diario de tokens.
+servers:
+  - url: /
+    description: Mismo dominio, detrás de Caddy (el prefijo /soporte lo quita el proxy).
+
+paths:
+  /v1/health:
+    get:
+      summary: Estado del servicio
+      responses:
+        "200":
+          description: Servicio vivo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, llm, enabled, turnstile, corpus, tokens_del_dia]
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+                  llm:
+                    type: string
+                    enum: [configured, disabled]
+                  enabled:
+                    type: boolean
+                  turnstile:
+                    type: boolean
+                  corpus:
+                    type: object
+                    required: [sections, bytes]
+                    properties:
+                      sections:
+                        type: integer
+                      bytes:
+                        type: integer
+                  tokens_del_dia:
+                    type: integer
+
+  /v1/soporte/chat:
+    post:
+      summary: Un turno de conversación con el bot
+      description: |
+        `messages` es la conversación completa, con el último mensaje del usuario al
+        final. El servicio recorta y valida: 1 a 12 mensajes, primero y último `user`,
+        1 a 1500 caracteres por mensaje.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatRequest"
+            example:
+              session_id: 0b6a3f36-1b4a-4a5b-9c1d-2f6e7d8c9a01
+              messages:
+                - role: user
+                  content: ¿Cuánto cuesta el plan Negocio?
+              turnstile_token: null
+      responses:
+        "200":
+          description: Respuesta del bot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatResponse"
+              example:
+                reply: El plan Negocio cuesta $70.000 al mes sin IVA, para 1 sede y 5 usuarios.
+                sources:
+                  - id: planes-y-precios
+                    title: Planes y precios
+                escalate: false
+        "400":
+          description: Entrada inválida o verificación anti-bots fallida
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Límite por IP o presupuesto diario agotado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: El proveedor del modelo falló o no respondió a tiempo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Servicio apagado o sin clave del modelo configurada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Todavía no estoy activada en este servidor
+
+components:
+  schemas:
+    ChatRequest:
+      type: object
+      required: [session_id, messages]
+      properties:
+        session_id:
+          type: string
+          format: uuid
+          description: Identificador de la conversación que genera el navegador.
+        messages:
+          type: array
+          minItems: 1
+          maxItems: 12
+          items:
+            type: object
+            required: [role, content]
+            properties:
+              role:
+                type: string
+                enum: [user, assistant]
+              content:
+                type: string
+                minLength: 1
+                maxLength: 1500
+        turnstile_token:
+          type: string
+          nullable: true
+          description: Token de Turnstile. Obligatorio cuando el servicio tiene el secreto configurado.
+
+    ChatResponse:
+      type: object
+      required: [reply, sources, escalate]
+      properties:
+        reply:
+          type: string
+        sources:
+          type: array
+          description: Secciones del corpus que el modelo citó, sin repetir.
+          items:
+            type: object
+            required: [id, title]
+            properties:
+              id:
+                type: string
+              title:
+                type: string
+        escalate:
+          type: boolean
+          description: Verdadero cuando la consulta necesita que la atienda una persona.
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string

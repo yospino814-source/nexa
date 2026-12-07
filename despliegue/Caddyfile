@@ -1,4 +1,13 @@
 {$DOMINIO} {
 	encode zstd gzip
-	reverse_proxy web:3000
+
+	# El bot público de soporte. El prefijo /soporte lo quita el proxy: el
+	# servicio recibe /v1/soporte/chat.
+	handle_path /soporte/* {
+		reverse_proxy soporte:8081
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
 }
