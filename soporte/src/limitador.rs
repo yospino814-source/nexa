@@ -10,6 +10,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 /// Verificación anti-bots de Cloudflare.
 pub const TURNSTILE_URL: &str = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
+/// Tope de IPs seguidas a la vez: sin poda el mapa crece sin límite.
+const MAX_IPS: usize = 10_000;
+
 struct Ventana {
     inicio: Instant,
     usos: u32,
@@ -26,10 +29,15 @@ pub struct Limiter {
     max_por_ip: u32,
     ventana: Duration,
     tope_diario: u64,
+    tope_ips: usize,
 }
 
 impl Limiter {
     pub fn new(max_por_ip: u32, ventana: Duration, tope_diario: u64) -> Self {
+        Self::with_cap(max_por_ip, ventana, tope_diario, MAX_IPS)
+    }
+
+    fn with_cap(max_por_ip: u32, ventana: Duration, tope_diario: u64, tope_ips: usize) -> Self {
         Self {
             por_ip: Mutex::new(HashMap::new()),
             presupuesto: Mutex::new(Presupuesto {
@@ -39,7 +47,17 @@ impl Limiter {
             max_por_ip,
             ventana,
             tope_diario,
+            tope_ips,
         }
+    }
+
+    /// Cuántas IPs se están siguiendo ahora mismo; sólo para las pruebas.
+    #[cfg(test)]
+    fn entradas(&self) -> usize {
+        self.por_ip
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .len()
     }
 
     /// Cuenta un intento para esa IP. Falso cuando se pasó del límite.
@@ -49,6 +67,13 @@ impl Limiter {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         let ahora = Instant::now();
+
+        // Con el tope alcanzado se descartan las ventanas vencidas antes de
+        // insertar: si no, una IP nueva por request hace crecer el mapa sin fin.
+        if mapa.len() >= self.tope_ips && !mapa.contains_key(&ip) {
+            mapa.retain(|_, v| ahora.duration_since(v.inicio) < self.ventana);
+        }
+
         let ventana = mapa.entry(ip).or_insert(Ventana {
             inicio: ahora,
             usos: 0,
@@ -174,6 +199,19 @@ mod tests {
         assert!(!limiter.permite(ip("10.0.0.1")));
         std::thread::sleep(Duration::from_millis(30));
         assert!(limiter.permite(ip("10.0.0.1")));
+    }
+
+    #[test]
+    fn poda_las_ventanas_vencidas_al_llegar_al_tope() {
+        let limiter = Limiter::with_cap(5, Duration::from_millis(10), 1000, 2);
+
+        assert!(limiter.permite(ip("10.0.0.1")));
+        assert!(limiter.permite(ip("10.0.0.2")));
+        assert_eq!(limiter.entradas(), 2);
+
+        std::thread::sleep(Duration::from_millis(30));
+        assert!(limiter.permite(ip("10.0.0.3")));
+        assert_eq!(limiter.entradas(), 1);
     }
 
     #[test]

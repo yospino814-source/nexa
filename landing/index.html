@@ -726,8 +726,9 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
   // Chat de soporte público: habla con el microservicio en /soporte/v1/soporte/chat.
   (function () {
     var BOT_URL = "/soporte/v1/soporte/chat";
-    // Clave pública de Turnstile. Vacía = el servicio no pide verificación anti-bots.
-    var TURNSTILE_KEY = "";
+    // La sitekey de Turnstile es pública y la sirve el mismo servicio: se pide
+    // una sola vez, en la primera pregunta. Sin ella se sigue sin token.
+    var CONFIG_URL = "/soporte/v1/soporte/config";
     var MAX_HISTORIAL = 12;
 
     var abrir = document.getElementById("bot-abrir");
@@ -744,6 +745,7 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
       : "00000000-0000-4000-8000-" + String(Date.now()).slice(-12);
     var ocupado = false;
     var tokenListo = null;
+    var sitekey; // undefined = sin pedir todavía; null = el servicio no usa Turnstile
 
     function alternar(estado) {
       caja.classList.toggle("abierta", estado);
@@ -795,29 +797,44 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
       return ultimos;
     }
 
-    function pedirToken() {
-      if (!TURNSTILE_KEY) return Promise.resolve(null);
-      if (tokenListo) return tokenListo;
-
-      tokenListo = new Promise(function (resolver) {
-        var script = document.createElement("script");
-        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-        script.async = true;
-        script.onload = function () {
-          if (!window.turnstile) return resolver(null);
-          window.turnstile.render("#bot-turnstile", {
-            sitekey: TURNSTILE_KEY,
-            size: "invisible",
-            callback: function (token) { resolver(token); },
-            "error-callback": function () { resolver(null); }
-          });
-          window.turnstile.execute("#bot-turnstile");
-        };
-        script.onerror = function () { resolver(null); };
-        document.head.appendChild(script);
+    function pedirSitekey() {
+      if (sitekey !== undefined) return Promise.resolve(sitekey);
+      return fetch(CONFIG_URL).then(function (respuesta) {
+        return respuesta.ok ? respuesta.json() : {};
+      }).then(function (cuerpo) {
+        sitekey = (cuerpo && cuerpo.turnstile_site_key) ? cuerpo.turnstile_site_key : null;
+        return sitekey;
+      }).catch(function () {
+        sitekey = null;
+        return null;
       });
+    }
 
-      return tokenListo;
+    function pedirToken() {
+      return pedirSitekey().then(function (clave) {
+        if (!clave) return null;
+        if (tokenListo) return tokenListo;
+
+        tokenListo = new Promise(function (resolver) {
+          var script = document.createElement("script");
+          script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+          script.async = true;
+          script.onload = function () {
+            if (!window.turnstile) return resolver(null);
+            window.turnstile.render("#bot-turnstile", {
+              sitekey: clave,
+              size: "invisible",
+              callback: function (token) { resolver(token); },
+              "error-callback": function () { resolver(null); }
+            });
+            window.turnstile.execute("#bot-turnstile");
+          };
+          script.onerror = function () { resolver(null); };
+          document.head.appendChild(script);
+        });
+
+        return tokenListo;
+      });
     }
 
     form.addEventListener("submit", function (evento) {

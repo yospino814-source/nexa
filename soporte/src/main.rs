@@ -27,6 +27,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if config.turnstile_secret.is_none() {
         warn!("SUPPORT_TURNSTILE_SECRET vacía: verificación anti-bots desactivada");
     }
+    if config.turnstile_secret.is_some() && config.turnstile_site_key.is_none() {
+        warn!("SUPPORT_TURNSTILE_SITE_KEY vacía: el widget va a fallar la verificación");
+    }
     if config.database_url.is_none() {
         warn!("DATABASE_URL vacía: no se guarda ninguna conversación");
     }

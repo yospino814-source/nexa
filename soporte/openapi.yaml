@@ -44,6 +44,23 @@ paths:
                   tokens_del_dia:
                     type: integer
 
+  /v1/soporte/config:
+    get:
+      summary: Configuración pública del widget
+      description: |
+        Lo que el navegador necesita para hablar con el bot. Nunca incluye el secreto
+        de Turnstile: la sitekey es pública. El widget la pide una sola vez, en la
+        primera pregunta, y sin sitekey sigue sin token.
+      responses:
+        "200":
+          description: Configuración pública
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicConfig"
+              example:
+                turnstile_site_key: "0x4AAAAAAAejemplo"
+
   /v1/soporte/chat:
     post:
       summary: Un turno de conversación con el bot
@@ -105,6 +122,15 @@ paths:
 
 components:
   schemas:
+    PublicConfig:
+      type: object
+      required: [turnstile_site_key]
+      properties:
+        turnstile_site_key:
+          type: string
+          nullable: true
+          description: Sitekey pública de Turnstile. Null cuando el servicio no pide verificación.
+
     ChatRequest:
       type: object
       required: [session_id, messages]

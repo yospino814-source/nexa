@@ -26,6 +26,8 @@ pub struct Config {
     pub corpus_max_bytes: usize,
     pub llm: Option<LlmConfig>,
     pub turnstile_secret: Option<String>,
+    /// Sitekey pública de Turnstile: la necesita el widget, no es secreta.
+    pub turnstile_site_key: Option<String>,
     pub turnstile_url: String,
     pub daily_token_budget: u64,
     pub rate_per_ip: u32,
@@ -57,6 +59,7 @@ impl Config {
             corpus_max_bytes: parse_num("SUPPORT_CORPUS_MAX_BYTES", 48_000)?,
             llm,
             turnstile_secret: non_empty(env::var("SUPPORT_TURNSTILE_SECRET").ok()),
+            turnstile_site_key: non_empty(env::var("SUPPORT_TURNSTILE_SITE_KEY").ok()),
             turnstile_url: env::var("SUPPORT_TURNSTILE_URL")
                 .unwrap_or_else(|_| crate::limitador::TURNSTILE_URL.to_string()),
             daily_token_budget: parse_num("SUPPORT_DAILY_TOKEN_BUDGET", 400_000)?,
@@ -121,6 +124,7 @@ mod tests {
                 timeout_secs: 12,
             }),
             turnstile_secret: None,
+            turnstile_site_key: None,
             turnstile_url: crate::limitador::TURNSTILE_URL.to_string(),
             daily_token_budget: 1,
             rate_per_ip: 8,

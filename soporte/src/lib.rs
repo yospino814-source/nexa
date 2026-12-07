@@ -50,8 +50,17 @@ impl AppState {
 pub fn app(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/v1/health", get(health))
+        .route("/v1/soporte/config", get(config_publica))
         .route("/v1/soporte/chat", post(chat::chat))
         .with_state(state)
+}
+
+/// Lo mínimo que necesita el widget para hablar con el bot. El secreto de
+/// Turnstile no sale nunca de acá; la sitekey es pública.
+async fn config_publica(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
+    Json(json!({
+        "turnstile_site_key": state.config.turnstile_site_key,
+    }))
 }
 
 async fn health(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {

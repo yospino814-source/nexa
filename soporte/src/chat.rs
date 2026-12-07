@@ -289,11 +289,17 @@ fn normalizar_espacios(text: &str) -> String {
 }
 
 /// De dónde sale la IP del visitante: del proxy sólo si se confía en él.
+/// Vale la ÚLTIMA IP del header, la que agrega nuestro proxy: las anteriores
+/// las puede inventar el cliente para estrenar un cubo de límite por request.
 pub fn client_ip(headers: &HeaderMap, peer: SocketAddr, trust_proxy: bool) -> IpAddr {
     if trust_proxy
-        && let Some(valor) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok())
-        && let Some(primera) = valor.split(',').next()
-        && let Ok(ip) = primera.trim().parse::<IpAddr>()
+        && let Some(ip) = headers
+            .get_all("x-forwarded-for")
+            .iter()
+            .filter_map(|valor| valor.to_str().ok())
+            .flat_map(|valor| valor.split(','))
+            .filter_map(|parte| parte.trim().parse::<IpAddr>().ok())
+            .next_back()
     {
         return ip;
     }
@@ -347,8 +353,20 @@ mod tests {
         );
         let peer: SocketAddr = "10.0.0.1:50000".parse().expect("peer");
 
-        assert_eq!(client_ip(&headers, peer, true).to_string(), "203.0.113.9");
+        assert_eq!(client_ip(&headers, peer, true).to_string(), "70.41.3.18");
         assert_eq!(client_ip(&headers, peer, false).to_string(), "10.0.0.1");
+    }
+
+    #[test]
+    fn no_deja_que_el_cliente_invente_su_ip() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "x-forwarded-for",
+            axum::http::HeaderValue::from_static("1.2.3.4, 203.0.113.9"),
+        );
+        let peer: SocketAddr = "10.0.0.1:50000".parse().expect("peer");
+
+        assert_eq!(client_ip(&headers, peer, true).to_string(), "203.0.113.9");
     }
 
     #[test]

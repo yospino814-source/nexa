@@ -34,6 +34,7 @@ Todas se leen al arrancar. Ninguna clave va en el repositorio: van en `soporte/.
 | `SUPPORT_CORPUS_DIR` | `corpus` | Carpeta del corpus. |
 | `SUPPORT_CORPUS_MAX_BYTES` | `48000` | Tope del corpus; si se pasa, no arranca. |
 | `SUPPORT_TURNSTILE_SECRET` | vacía | Secreto de Turnstile. Vacía = sin anti-bots. |
+| `SUPPORT_TURNSTILE_SITE_KEY` | vacía | Sitekey pública de Turnstile: la entrega el widget por `/v1/soporte/config`. Si hay secreto y falta la sitekey, el chat rechaza todo. |
 | `SUPPORT_TURNSTILE_URL` | endpoint de Cloudflare | Sólo para pruebas. |
 | `SUPPORT_DAILY_TOKEN_BUDGET` | `400000` | Presupuesto diario de tokens. |
 | `SUPPORT_RATE_PER_IP` | `8` | Mensajes por IP en la ventana. |
