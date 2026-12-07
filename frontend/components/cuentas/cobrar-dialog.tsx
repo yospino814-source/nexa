@@ -43,7 +43,7 @@ export function CobrarDialog({
 
   async function handlePay(e: React.FormEvent) {
     e.preventDefault();
-    if (!account) return;
+    if (!account || account.lines.length === 0) return;
     setError(null);
     setBusy(true);
 
@@ -80,6 +80,9 @@ export function CobrarDialog({
     customer: "Consumidor final",
     waiter: account.opened_by_name || null,
   };
+  const accountLabel = account.table_id
+    ? `Cuenta de mesa · Mesa ${account.table_code ?? "sin número"}`
+    : `Cuenta por nombre · ${account.account_name ?? "Sin nombre"}`;
 
   return (
     <Dialog open={open} onOpenChange={(next) => (saleResponse ? handleClose() : onOpenChange(next))}>
@@ -92,7 +95,7 @@ export function CobrarDialog({
               </span>
               <div>
                 <DialogTitle className="text-xl font-bold">¡Cuenta cobrada con éxito!</DialogTitle>
-                <p className="text-xs text-slate-500">Comprobante #{saleResponse.receipt_number}</p>
+                <p className="text-xs text-slate-500">{accountLabel} · Comprobante #{saleResponse.receipt_number}</p>
               </div>
             </div>
 
@@ -115,13 +118,35 @@ export function CobrarDialog({
           <form onSubmit={handlePay} className="space-y-4">
             <DialogHeader>
               <DialogTitle>Cobrar cuenta</DialogTitle>
-              <p className="text-xs text-slate-500">
-                {account.table_code ? `Mesa ${account.table_code}` : account.account_name} · Total:{" "}
-                <span className="font-bold text-slate-900">{formatCOP(totalNum)}</span>
-              </p>
+              <p className="text-xs text-slate-500">{accountLabel}</p>
             </DialogHeader>
 
             {error && <div className="rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-600">{error}</div>}
+
+            <section aria-label="Detalle de la cuenta" className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Productos de esta cuenta
+              </h3>
+              {account.lines.length === 0 ? (
+                <p className="mt-3 text-sm text-slate-600">Esta cuenta no tiene productos para cobrar.</p>
+              ) : (
+                <ul className="mt-2 max-h-40 divide-y divide-slate-200 overflow-y-auto">
+                  {account.lines.map((line) => (
+                    <li key={line.id} className="flex gap-3 py-2 text-sm text-slate-800">
+                      <span className="shrink-0 font-semibold text-slate-600">{Number(line.qty)} ×</span>
+                      <span>
+                        {line.product_name}
+                        {line.notes && <span className="block text-xs text-slate-500">{line.notes}</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="mt-2 flex items-center justify-between border-t border-slate-200 pt-3 font-semibold text-slate-900">
+                <span>Total a cobrar</span>
+                <span>{formatCOP(totalNum)}</span>
+              </div>
+            </section>
 
             <div className="space-y-2">
               <label className="text-xs font-semibold text-slate-700">Medio de pago</label>
@@ -181,7 +206,7 @@ export function CobrarDialog({
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
                 Cancelar
               </Button>
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" disabled={busy || account.lines.length === 0}>
                 {busy ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
                 Cobrar {formatCOP(totalNum)}
               </Button>

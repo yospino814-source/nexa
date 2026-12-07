@@ -21,7 +21,7 @@ export type NavIconKey =
   | "gear"
   | "users";
 
-export type NavLeaf = { href: string; label: string; match?: string[] };
+export type NavLeaf = { href: string; label: string; match?: string[]; newTab?: boolean };
 
 export type NavEntry = {
   id: string;
@@ -43,9 +43,9 @@ export const BUSINESS_LABEL: Record<BusinessType, string> = {
   OTRO: "Negocio",
 };
 
-type NavContext = { businessType: BusinessType; usesTables: boolean };
+type NavContext = { businessType: BusinessType; usesTables: boolean; showStorefrontPreview?: boolean };
 
-export function designNav({ businessType, usesTables }: NavContext): NavSection[] {
+export function designNav({ businessType, usesTables, showStorefrontPreview = false }: NavContext): NavSection[] {
   const food = businessType === "RESTAURANTE";
   // Mesas, QR y reservas existen solo si el negocio atiende en mesas.
   const tables = usesTables;
@@ -140,6 +140,9 @@ export function designNav({ businessType, usesTables }: NavContext): NavSection[
           label: "Página web y promociones",
           icon: "globe",
           children: [
+            ...(showStorefrontPreview
+              ? [{ href: "/vista-tiendas", label: "Vista previa de la página", newTab: true }]
+              : []),
             { href: "/marketing/promociones", label: "Promociones" },
             { href: "/marketing/cupones", label: "Cupones" },
             { href: "/configuracion/whatsapp", label: "QR de WhatsApp" },

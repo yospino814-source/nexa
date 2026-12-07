@@ -397,17 +397,23 @@ pub async fn update(
     let tenant = scope.tenant;
     let now = Utc::now();
 
-    type PromoEditRow = (String, i32, DateTime<Utc>, Option<Uuid>, Option<DateTime<Utc>>);
+    type PromoEditRow = (
+        String,
+        i32,
+        DateTime<Utc>,
+        Option<Uuid>,
+        Option<DateTime<Utc>>,
+    );
     let cur: Option<PromoEditRow> = sqlx::query_as(
-            "select status, usage_count, created_at, approved_by, approved_at
+        "select status, usage_count, created_at, approved_by, approved_at
                from promotions
               where id = $1 and tenant_id = $2
               for update",
-        )
-        .bind(id)
-        .bind(tenant)
-        .fetch_optional(&mut *tx)
-        .await?;
+    )
+    .bind(id)
+    .bind(tenant)
+    .fetch_optional(&mut *tx)
+    .await?;
 
     let (status, usage_count, created_at, prev_approved_by, prev_approved_at) =
         cur.ok_or(DomainError::NotFound)?;

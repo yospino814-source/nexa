@@ -273,9 +273,21 @@ async fn load_kpis_tx(
         cost_missing_lines,
     );
 
-    let gross_margin = if has_margins { Some(m.gross_margin) } else { None };
-    let margin_pct = if has_margins { Some(m.margin_pct) } else { None };
-    let cost_missing_lines = if has_costs { Some(m.cost_missing_lines) } else { None };
+    let gross_margin = if has_margins {
+        Some(m.gross_margin)
+    } else {
+        None
+    };
+    let margin_pct = if has_margins {
+        Some(m.margin_pct)
+    } else {
+        None
+    };
+    let cost_missing_lines = if has_costs {
+        Some(m.cost_missing_lines)
+    } else {
+        None
+    };
 
     Ok(DashboardKpis {
         gross_sale: m.gross_sale,
@@ -327,7 +339,16 @@ pub async fn get(
     let previous =
         previous_period(from, to).ok_or_else(|| error::validation("invalid date range"))?;
 
-    let kpis = load_kpis_tx(&mut tx, scope.tenant, branch_filter, from, to, can_costs, can_margins).await?;
+    let kpis = load_kpis_tx(
+        &mut tx,
+        scope.tenant,
+        branch_filter,
+        from,
+        to,
+        can_costs,
+        can_margins,
+    )
+    .await?;
     let kpis_previous = load_kpis_tx(
         &mut tx,
         scope.tenant,

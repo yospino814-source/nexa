@@ -100,7 +100,7 @@ export function useDesignNav(): { nav: NavSection[]; active: string | null } {
   const { can, businessType, usesTables, features } = useSession();
   const nav = useMemo(() => {
     const ctx = { usesCredit: features.uses_credit, usesWarehouses: features.uses_warehouses };
-    return designNav({ businessType, usesTables })
+    return designNav({ businessType, usesTables, showStorefrontPreview: USE_MOCKS })
       .map((s) => ({
         ...s,
         items: s.items
@@ -316,6 +316,8 @@ export function DesignShell({ children }: { children: React.ReactNode }) {
                           <Link
                             key={c.href}
                             href={c.href}
+                            target={c.newTab ? "_blank" : undefined}
+                            rel={c.newTab ? "noopener noreferrer" : undefined}
                             className={`navchild${on ? " active" : ""}`}
                             aria-current={on ? "page" : undefined}
                           >

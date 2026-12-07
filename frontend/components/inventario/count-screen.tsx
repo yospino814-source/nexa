@@ -11,6 +11,8 @@ import { useApi } from "@/lib/api/use-api";
 import { formatCOP } from "@/lib/format";
 import { useCurrentBranch } from "@/lib/stores/session";
 
+import { CountOverview, type CountSessionRecord } from "./count-overview";
+
 type Step = "pick" | "count" | "summary" | "done";
 
 /**
@@ -31,17 +33,13 @@ export function CountScreen() {
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [result, setResult] = useState<{ adjusted: number; value: number } | null>(null);
+  const [savedRecords, setSavedRecords] = useState<Record<string, CountSessionRecord>>({});
   const qtyRef = useRef<HTMLInputElement>(null);
 
   const countable = useMemo(
     () => (stock ?? []).filter((s) => !s.archived && (s.kind ?? "FISICO") === "FISICO"),
     [stock],
   );
-  const categories = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const s of countable) map.set(s.category ?? "Sin categoría", (map.get(s.category ?? "Sin categoría") ?? 0) + 1);
-    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0], "es"));
-  }, [countable]);
   const list = useMemo(
     () =>
       countable
@@ -65,9 +63,12 @@ export function CountScreen() {
   const withDiff = diffs.filter((d) => d.delta !== 0);
   const moneyDiff = withDiff.reduce((t, d) => t + d.value, 0);
 
-  function start(cat: string | null) {
+  function start(cat: string | null, productId?: string) {
     setCategory(cat);
-    setIndex(0);
+    const chosen = countable
+      .filter((item) => cat === null || (item.category ?? "Sin categoría") === cat)
+      .sort((a, b) => a.name.localeCompare(b.name, "es"));
+    setIndex(Math.max(0, chosen.findIndex((item) => item.product_id === productId)));
     setCounted({});
     setQty("");
     setStep("count");
@@ -115,6 +116,7 @@ export function CountScreen() {
       for (const d of withDiff) {
         await api.inventory.count(branch.id, d.s.product_id, String(d.c), `Conteo físico${category ? ` · ${category}` : ""}`);
       }
+      saveSessionRecords(true);
       setResult({ adjusted: withDiff.length, value: moneyDiff });
       setStep("done");
     } catch (e) {
@@ -126,22 +128,38 @@ export function CountScreen() {
 
   const addQty = (n: number) => setQty(String(Math.max(0, Number(qty || 0) + n)));
 
+  function saveSessionRecords(adjusted: boolean) {
+    setSavedRecords((previous) => ({
+      ...previous,
+      ...Object.fromEntries(diffs.map((d) => [d.s.product_id, { system: d.system, counted: d.c, adjusted: adjusted && d.delta !== 0 }])),
+    }));
+  }
+
+  if (step === "pick") {
+    return (
+      <CountOverview
+        items={countable}
+        records={savedRecords}
+        loading={loading}
+        error={error ? friendlyError(error) : null}
+        onRegister={() => start(null)}
+        onReview={(item) => start(item.category ?? "Sin categoría", item.product_id)}
+      />
+    );
+  }
+
   return (
     <div className="cntscreen">
       <NxPage
-        title={step === "pick" ? "Conteo físico" : (category ?? "Todo el inventario")}
-        subtitle={
-          step === "pick"
-            ? "Contá por nevera o estante, sin mirar lo que dice el sistema."
-            : `Conteo físico · ${doneIds.length} de ${list.length} contados`
-        }
+        title={category ?? "Todo el inventario"}
+        subtitle={`Conteo físico · ${doneIds.length} de ${list.length} contados`}
         actions={
           <Link href="/inventario" className="nxbtn">
             Salir del conteo
           </Link>
         }
       >
-        {step !== "pick" && step !== "done" && (
+        {step !== "done" && (
           <div
             className="cntprogress"
             role="progressbar"
@@ -162,43 +180,6 @@ export function CountScreen() {
           <NxPanel>
             <p className="mxerror">{friendlyError(error)}</p>
           </NxPanel>
-        ) : step === "pick" ? (
-          <>
-            <NxPanel title="¿Qué vas a contar?">
-              <p className="cnthint">Elegí una parte. Es mejor contar por nevera o estante que todo de una.</p>
-              <NxTable
-                head={[<th key="c">Categoría</th>, <th key="n" className="num">Productos</th>, <th key="a" className="num" aria-label="Acción" />]}
-                isEmpty={categories.length === 0}
-                empty="Todavía no hay productos para contar."
-              >
-                {categories.map(([cat, n]) => (
-                  <tr key={cat}>
-                    <td>
-                      <b>{cat}</b>
-                    </td>
-                    <td className="num">
-                      {n} {n === 1 ? "producto" : "productos"}
-                    </td>
-                    <td className="num">
-                      <button type="button" onClick={() => start(cat)}>
-                        Contar
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </NxTable>
-              {countable.length > 0 && (
-                <div className="cntactions">
-                  <button type="button" className="primary" onClick={() => start(null)}>
-                    Contar todo el inventario ({countable.length})
-                  </button>
-                </div>
-              )}
-            </NxPanel>
-            <NexiNote expr="happy">
-              Contá sin mirar el sistema: no te mostramos cuántas debería haber, así el número es el real.
-            </NexiNote>
-          </>
         ) : step === "count" && current ? (
           <>
             <NxPanel className="cntcard">
@@ -363,7 +344,7 @@ export function CountScreen() {
             </NexiNote>
             {sendError && <p className="mxnotice bad">{sendError}</p>}
             <div className="cntbar">
-              <button type="button" className="primary" onClick={withDiff.length ? send : () => setStep("done")} disabled={sending}>
+              <button type="button" className="primary" onClick={withDiff.length ? send : () => { saveSessionRecords(false); setStep("done"); }} disabled={sending}>
                 {sending ? "Ajustando…" : withDiff.length ? `Ajustar ${withDiff.length} productos` : "Terminar"}
               </button>
               <button type="button" onClick={() => setStep("count")} disabled={sending}>
@@ -388,7 +369,7 @@ export function CountScreen() {
                   setResult(null);
                 }}
               >
-                Contar otra parte
+                Ver conteos
               </button>
               <Link href="/inventario" className="nxbtn primary">
                 Ir a inventario

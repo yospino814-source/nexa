@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Check, Clock3, MapPin, Minus, Plus, Search, ShieldCheck, ShoppingBag, ShoppingCart, Truck, X } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { Check, Clock3, MapPin, Minus, Plus, Search, ShieldCheck, ShoppingBag, ShoppingCart, Trash2, Truck, X } from "lucide-react";
 
 import { formatCOP } from "@/lib/format";
 
@@ -87,6 +87,9 @@ export function StorefrontPreview() {
   const [cartOpen, setCartOpen] = useState(false);
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [notice, setNotice] = useState(false);
+  const cartButtonRef = useRef<HTMLButtonElement>(null);
+  const mobileCartRef = useRef<HTMLButtonElement>(null);
+  const cartPanelRef = useRef<HTMLElement>(null);
 
   const store = STORES.find((item) => item.id === storeId) ?? STORES[0];
   const products = useMemo(() => store.products.filter((product) =>
@@ -106,7 +109,52 @@ export function StorefrontPreview() {
   }
 
   function changeQuantity(id: string, delta: number) {
+    setNotice(false);
     setCart((current) => ({ ...current, [id]: Math.max(0, (current[id] ?? 0) + delta) }));
+  }
+
+  function removeProduct(id: string) {
+    setNotice(false);
+    setCart((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  }
+
+  function animateToCart(icon: string, source: HTMLElement) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const target = cartOpen
+      ? cartPanelRef.current
+      : window.matchMedia("(max-width: 750px)").matches
+        ? mobileCartRef.current
+        : cartButtonRef.current;
+    if (!target) return;
+
+    const from = source.getBoundingClientRect();
+    const to = target.getBoundingClientRect();
+    const x = from.left + from.width / 2;
+    const y = from.top + from.height / 2;
+    const dx = to.left + to.width / 2 - x;
+    const dy = to.top + Math.min(to.height / 2, 28) - y;
+    const flying = document.createElement("span");
+    flying.textContent = icon;
+    flying.setAttribute("aria-hidden", "true");
+    flying.className = styles.flyingProduct;
+    flying.style.left = `${x}px`;
+    flying.style.top = `${y}px`;
+    document.body.appendChild(flying);
+    const motion = flying.animate([
+      { transform: "translate(-50%, -50%) scale(1)", opacity: 1 },
+      { transform: `translate(calc(-50% + ${dx * .45}px), calc(-50% + ${dy * .45 - 65}px)) scale(.9)`, opacity: 1, offset: .5 },
+      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.25)`, opacity: .15 },
+    ], { duration: 620, easing: "cubic-bezier(.22,.8,.3,1)" });
+    void motion.finished.finally(() => flying.remove()).catch(() => flying.remove());
+  }
+
+  function addProduct(product: Product, source: HTMLElement) {
+    changeQuantity(product.id, 1);
+    animateToCart(product.icon, source);
   }
 
   return (
@@ -122,10 +170,10 @@ export function StorefrontPreview() {
         <header className={styles.header}>
           <div className={styles.identity}><span className={styles.identityIcon}>{storeId === "mercado" ? "🛒" : storeId === "licorera" ? "♜" : storeId === "restaurante" ? "♨" : "✦"}</span><span><strong>{store.name}</strong><small>{store.kind}</small></span></div>
           <nav className={styles.headerNav} aria-label="Navegación de la tienda"><a href="#inicio" className={styles.activeLink}>Inicio</a><a href="#productos">Productos</a><a href="#entregas">Domicilios</a></nav>
-          <button type="button" className={styles.cartToggle} onClick={() => setCartOpen(true)} aria-label={`Ver pedido: ${count} productos`}><ShoppingCart size={19} /><span>{count}</span></button>
+          <button ref={cartButtonRef} type="button" className={styles.cartToggle} onClick={() => setCartOpen((open) => !open)} aria-expanded={cartOpen} aria-controls="storefront-cart" aria-label={`Ver pedido: ${count} productos`}><ShoppingCart size={19} /><span>{count}</span></button>
         </header>
 
-        <div className={styles.content} id="inicio">
+        <div className={`${styles.content} ${cartOpen ? styles.contentCartOpen : ""}`} id="inicio">
           <main className={styles.main}>
             <section className={styles.hero} style={{ backgroundImage: `url(${store.hero})` }}>
               <div className={styles.heroCopy}><span>{store.subtitle}</span><h1>{store.headline}</h1><p>{store.description}</p><a href="#productos" className={styles.heroAction}>{store.action}</a></div>
@@ -135,15 +183,43 @@ export function StorefrontPreview() {
               <div className={styles.searchRow}><label className={styles.search}><Search size={18} /><span className="sr-only">Buscar productos</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscá productos..." /></label>{query && <button type="button" onClick={() => setQuery("")}>Limpiar</button>}</div>
               <div className={styles.categories} aria-label="Categorías">{store.categories.map((item) => <button type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)}>{item}</button>)}</div>
               <div className={styles.sectionTitle}><div><small>Elegidos para vos</small><h2>{query ? "Resultados de búsqueda" : "Lo más pedido"}</h2></div><span>{products.length} productos</span></div>
-              {products.length === 0 ? <div className={styles.empty}>No encontramos productos con esa búsqueda. Probá otra palabra o categoría.</div> : <div className={styles.products}>{products.map((product) => <article key={product.id} className={styles.product}><div className={styles.productArt} style={{ background: product.tint }} aria-hidden>{product.icon}</div><div className={styles.productBody}><h3>{product.name}</h3><p>{product.detail}</p><div><strong>{formatCOP(product.price)}</strong><button type="button" onClick={() => changeQuantity(product.id, 1)} aria-label={`Agregar ${product.name}`}><Plus size={17} /></button></div></div></article>)}</div>}
+              {products.length === 0 ? <div className={styles.empty}>No encontramos productos con esa búsqueda. Probá otra palabra o categoría.</div> : <div className={styles.products}>{products.map((product) => <article key={product.id} className={styles.product}><button type="button" className={`${styles.productArt} ${(cart[product.id] ?? 0) > 0 ? styles.productArtAdded : ""}`} style={{ background: product.tint }} onClick={(event) => addProduct(product, event.currentTarget)} aria-label={`Agregar ${product.name} al pedido`}><span key={cart[product.id] ?? 0} aria-hidden="true">{product.icon}</span></button><div className={styles.productBody}><h3>{product.name}</h3><p>{product.detail}</p><div><strong>{formatCOP(product.price)}</strong><button type="button" onClick={(event) => addProduct(product, event.currentTarget)} aria-label={`Agregar ${product.name}`}><Plus size={17} /></button></div></div></article>)}</div>}
             </section>
           </main>
-          <aside className={`${styles.cart} ${cartOpen ? styles.cartOpen : ""}`} aria-label="Mi pedido"><div className={styles.cartHeading}><strong>Mi pedido ({count})</strong><button type="button" className={styles.closeCart} onClick={() => setCartOpen(false)} aria-label="Cerrar pedido"><X size={19} /></button></div>{cartItems.length === 0 ? <div className={styles.cartEmpty}><ShoppingBag size={28} /><p>Tu pedido está vacío</p><span>Agregá productos para verlos acá.</span></div> : <div className={styles.cartItems}>{cartItems.map((product) => <div className={styles.cartItem} key={product.id}><span className={styles.cartEmoji}>{product.icon}</span><div><strong>{product.name}</strong><small>{formatCOP(product.price)}</small></div><div className={styles.quantity}><button type="button" onClick={() => changeQuantity(product.id, -1)} aria-label={`Quitar uno de ${product.name}`}><Minus size={13} /></button><span>{cart[product.id]}</span><button type="button" onClick={() => changeQuantity(product.id, 1)} aria-label={`Agregar uno de ${product.name}`}><Plus size={13} /></button></div></div>)}</div>}<div className={styles.cartFooter}><div><span>Subtotal</span><strong>{formatCOP(total)}</strong></div><div><span>Domicilio</span><span>Por definir</span></div><div className={styles.total}><strong>Total de productos</strong><strong>{formatCOP(total)}</strong></div><button type="button" disabled={count === 0} onClick={() => setNotice(true)}>Ver pedido de ejemplo</button>{notice && <p role="status" className={styles.notice}><Check size={15} /> Esta vista es de prueba. Todavía no recibe pedidos reales.</p>}</div></aside>
+          <aside ref={cartPanelRef} id="storefront-cart" className={`${styles.cart} ${cartOpen ? styles.cartOpen : ""}`} aria-label="Mi pedido">
+            <div className={styles.cartHeading}>
+              <strong>Mi pedido ({count})</strong>
+              <button type="button" className={styles.closeCart} onClick={() => setCartOpen(false)} aria-label="Cerrar pedido"><X size={19} /></button>
+            </div>
+            {cartItems.length === 0 ? (
+              <div className={styles.cartEmpty}><ShoppingBag size={28} /><p>Tu pedido está vacío</p><span>Agregá productos para verlos acá.</span></div>
+            ) : (
+              <div className={styles.cartItems}>{cartItems.map((product) => (
+                <div className={styles.cartItem} key={product.id}>
+                  <span className={styles.cartEmoji}>{product.icon}</span>
+                  <div><strong>{product.name}</strong><small>{formatCOP(product.price)}</small></div>
+                  <div className={styles.quantity}>
+                    <button type="button" onClick={() => changeQuantity(product.id, -1)} aria-label={`Quitar uno de ${product.name}`}><Minus size={13} /></button>
+                    <span>{cart[product.id]}</span>
+                    <button type="button" onClick={() => changeQuantity(product.id, 1)} aria-label={`Agregar uno de ${product.name}`}><Plus size={13} /></button>
+                  </div>
+                  <button type="button" className={styles.removeItem} onClick={() => removeProduct(product.id)} aria-label={`Eliminar ${product.name} del pedido`} title="Eliminar producto"><Trash2 size={15} /></button>
+                </div>
+              ))}</div>
+            )}
+            <div className={styles.cartFooter}>
+              <div><span>Subtotal</span><strong>{formatCOP(total)}</strong></div>
+              <div><span>Domicilio</span><span>Por definir</span></div>
+              <div className={styles.total}><strong>Total de productos</strong><strong>{formatCOP(total)}</strong></div>
+              <button type="button" disabled={count === 0} onClick={() => setNotice(true)}>Ver pedido de ejemplo</button>
+              {notice && <p role="status" className={styles.notice}><Check size={15} /> Esta vista es de prueba. Todavía no recibe pedidos reales.</p>}
+            </div>
+          </aside>
         </div>
         <footer className={styles.footer}><MapPin size={14} /> Tu tienda de confianza <span>Tecnología de NEXA POS</span></footer>
       </div>
       {storeId === "licorera" && !ageConfirmed && <div className={styles.ageOverlay}><div className={styles.ageDialog} role="dialog" aria-modal="true" aria-labelledby="age-title"><strong id="age-title">¿Sos mayor de edad?</strong><p>Para ver esta licorera, confirmá que tenés 18 años o más.</p><button type="button" onClick={() => setAgeConfirmed(true)}>Sí, soy mayor de edad</button><button type="button" onClick={() => chooseStore("mercado")}>No, salir</button></div></div>}
-      <button type="button" className={styles.mobileCart} onClick={() => setCartOpen(true)}><ShoppingCart size={18} /> Ver pedido ({count})</button>
+      <button ref={mobileCartRef} type="button" className={styles.mobileCart} onClick={() => setCartOpen(true)} aria-expanded={cartOpen} aria-controls="storefront-cart"><ShoppingCart size={18} /> Ver pedido ({count})</button>
     </div>
   );
 }

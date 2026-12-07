@@ -306,16 +306,32 @@ pub async fn sales_by_day_data(
                 devoluciones: m.refunds,
                 venta_neta: m.net_sale,
                 ticket_promedio: m.avg_ticket,
-                cost_of_sales: if can_costs { Some(m.cost_of_sales) } else { None },
-                margen: if can_margins { Some(m.gross_margin) } else { None },
-                cost_missing_lines: if can_costs { Some(m.cost_missing_lines) } else { None },
+                cost_of_sales: if can_costs {
+                    Some(m.cost_of_sales)
+                } else {
+                    None
+                },
+                margen: if can_margins {
+                    Some(m.gross_margin)
+                } else {
+                    None
+                },
+                cost_missing_lines: if can_costs {
+                    Some(m.cost_missing_lines)
+                } else {
+                    None
+                },
             }
         })
         .collect();
 
     Ok(SalesByDayResponse {
         period,
-        cost_missing_lines: if can_costs { Some(total_cost_missing) } else { None },
+        cost_missing_lines: if can_costs {
+            Some(total_cost_missing)
+        } else {
+            None
+        },
         rows,
         can_costs,
         can_margins,
@@ -485,14 +501,22 @@ pub async fn sales_by_product_data(
                 costo: if can_costs { Some(costo) } else { None },
                 margen: if can_margins { Some(margen) } else { None },
                 pct_margen: if can_margins { Some(pct_margen) } else { None },
-                cost_missing_lines: if can_costs { Some(r.cost_missing_lines) } else { None },
+                cost_missing_lines: if can_costs {
+                    Some(r.cost_missing_lines)
+                } else {
+                    None
+                },
             }
         })
         .collect();
 
     Ok(SalesByProductResponse {
         period,
-        cost_missing_lines: if can_costs { Some(total_cost_missing) } else { None },
+        cost_missing_lines: if can_costs {
+            Some(total_cost_missing)
+        } else {
+            None
+        },
         rows,
         can_costs,
         can_margins,
@@ -633,14 +657,22 @@ pub async fn sales_by_category_data(
                 costo: if can_costs { Some(costo) } else { None },
                 margen: if can_margins { Some(margen) } else { None },
                 pct_margen: if can_margins { Some(pct_margen) } else { None },
-                cost_missing_lines: if can_costs { Some(r.cost_missing_lines) } else { None },
+                cost_missing_lines: if can_costs {
+                    Some(r.cost_missing_lines)
+                } else {
+                    None
+                },
             }
         })
         .collect();
 
     Ok(SalesByCategoryResponse {
         period,
-        cost_missing_lines: if can_costs { Some(total_cost_missing) } else { None },
+        cost_missing_lines: if can_costs {
+            Some(total_cost_missing)
+        } else {
+            None
+        },
         rows,
         can_costs,
         can_margins,
@@ -807,7 +839,11 @@ pub async fn sales_by_cashier_data(
                 costo: if can_costs { Some(costo) } else { None },
                 margen: if can_margins { Some(margen) } else { None },
                 pct_margen: if can_margins { Some(pct_margen) } else { None },
-                cost_missing_lines: if can_costs { Some(r.cost_missing_lines) } else { None },
+                cost_missing_lines: if can_costs {
+                    Some(r.cost_missing_lines)
+                } else {
+                    None
+                },
             }
         })
         .collect();
@@ -1063,7 +1099,11 @@ impl InventoryValuationResponse {
                     csv::format_qty(r.existencias),
                 ];
                 if self.can_costs {
-                    row.push(r.costo_promedio.map(csv::format_decimal_2).unwrap_or_default());
+                    row.push(
+                        r.costo_promedio
+                            .map(csv::format_decimal_2)
+                            .unwrap_or_default(),
+                    );
                     row.push(r.valor.map(csv::format_decimal_2).unwrap_or_default());
                 }
                 row
@@ -1133,7 +1173,11 @@ pub async fn inventory_valuation_data(
                 producto: r.producto,
                 ubicacion: r.ubicacion,
                 existencias: r.existencias,
-                costo_promedio: if can_costs { Some(money(r.costo_promedio)) } else { None },
+                costo_promedio: if can_costs {
+                    Some(money(r.costo_promedio))
+                } else {
+                    None
+                },
                 valor: if can_costs { Some(valor) } else { None },
             }
         })

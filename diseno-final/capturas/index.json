@@ -1,0 +1,1187 @@
+{
+ "index": [
+  {
+   "biz": "rest",
+   "id": "home",
+   "label": "Inicio",
+   "file": "rest__home.png"
+  },
+  {
+   "biz": "rest",
+   "id": "pos",
+   "label": "Punto de venta › Punto de venta",
+   "file": "rest__pos.png"
+  },
+  {
+   "biz": "rest",
+   "id": "billing",
+   "label": "Punto de venta › Cobros y facturación",
+   "file": "rest__billing.png"
+  },
+  {
+   "biz": "rest",
+   "id": "room",
+   "label": "Salón y mesas › Mesas del salón",
+   "file": "rest__room.png"
+  },
+  {
+   "biz": "rest",
+   "id": "reservations",
+   "label": "Salón y mesas › Reservas",
+   "file": "rest__reservations.png"
+  },
+  {
+   "biz": "rest",
+   "id": "qrtest",
+   "label": "Salón y mesas › Pedidos por QR",
+   "file": "rest__qrtest.png"
+  },
+  {
+   "biz": "rest",
+   "id": "orders",
+   "label": "Órdenes y cocina › Órdenes activas",
+   "file": "rest__orders.png"
+  },
+  {
+   "biz": "rest",
+   "id": "kitchen",
+   "label": "Órdenes y cocina › Pantalla de cocina",
+   "file": "rest__kitchen.png"
+  },
+  {
+   "biz": "rest",
+   "id": "delivery",
+   "label": "Domicilios y recogidas",
+   "file": "rest__delivery.png"
+  },
+  {
+   "biz": "rest",
+   "id": "catalog",
+   "label": "Inventario › Platos y menú · conectado",
+   "file": "rest__catalog.png"
+  },
+  {
+   "biz": "rest",
+   "id": "inv0",
+   "label": "Inventario › Productos e inventario",
+   "file": "rest__inv0.png"
+  },
+  {
+   "biz": "rest",
+   "id": "inv1",
+   "label": "Inventario › Ingredientes e insumos",
+   "file": "rest__inv1.png"
+  },
+  {
+   "biz": "rest",
+   "id": "inv2",
+   "label": "Inventario › Recetas",
+   "file": "rest__inv2.png"
+  },
+  {
+   "biz": "rest",
+   "id": "inv3",
+   "label": "Inventario › Producción",
+   "file": "rest__inv3.png"
+  },
+  {
+   "biz": "rest",
+   "id": "inv4",
+   "label": "Inventario › Movimientos de inventario",
+   "file": "rest__inv4.png"
+  },
+  {
+   "biz": "rest",
+   "id": "inv5",
+   "label": "Inventario › Desperdicios y sobrantes",
+   "file": "rest__inv5.png"
+  },
+  {
+   "biz": "rest",
+   "id": "inv6",
+   "label": "Inventario › Conteo físico",
+   "file": "rest__inv6.png"
+  },
+  {
+   "biz": "rest",
+   "id": "inv7",
+   "label": "Inventario › Traslados",
+   "file": "rest__inv7.png"
+  },
+  {
+   "biz": "rest",
+   "id": "inv8",
+   "label": "Inventario › Alertas y reglas",
+   "file": "rest__inv8.png"
+  },
+  {
+   "biz": "rest",
+   "id": "buy0",
+   "label": "Compras › Órdenes de compra",
+   "file": "rest__buy0.png"
+  },
+  {
+   "biz": "rest",
+   "id": "buy1",
+   "label": "Compras › Recepción",
+   "file": "rest__buy1.png"
+  },
+  {
+   "biz": "rest",
+   "id": "buy2",
+   "label": "Compras › Proveedores",
+   "file": "rest__buy2.png"
+  },
+  {
+   "biz": "rest",
+   "id": "buy3",
+   "label": "Compras › Facturas recibidas",
+   "file": "rest__buy3.png"
+  },
+  {
+   "biz": "rest",
+   "id": "buy4",
+   "label": "Compras › Cuentas por pagar",
+   "file": "rest__buy4.png"
+  },
+  {
+   "biz": "rest",
+   "id": "buy5",
+   "label": "Compras › Comparar proveedores",
+   "file": "rest__buy5.png"
+  },
+  {
+   "biz": "rest",
+   "id": "cash",
+   "label": "Caja y personal › Caja en tiempo real",
+   "file": "rest__cash.png"
+  },
+  {
+   "biz": "rest",
+   "id": "paid",
+   "label": "Caja y personal › Dinero recibido",
+   "file": "rest__paid.png"
+  },
+  {
+   "biz": "rest",
+   "id": "due",
+   "label": "Caja y personal › Por recaudar",
+   "file": "rest__due.png"
+  },
+  {
+   "biz": "rest",
+   "id": "cash1",
+   "label": "Caja y personal › Cuadre y cierre (historial)",
+   "file": "rest__cash1.png"
+  },
+  {
+   "biz": "rest",
+   "id": "cash2",
+   "label": "Caja y personal › Gastos",
+   "file": "rest__cash2.png"
+  },
+  {
+   "biz": "rest",
+   "id": "staff",
+   "label": "Caja y personal › Empleados",
+   "file": "rest__staff.png"
+  },
+  {
+   "biz": "rest",
+   "id": "staff1",
+   "label": "Caja y personal › Turnos",
+   "file": "rest__staff1.png"
+  },
+  {
+   "biz": "rest",
+   "id": "staff2",
+   "label": "Caja y personal › Asistencia",
+   "file": "rest__staff2.png"
+  },
+  {
+   "biz": "rest",
+   "id": "staff3",
+   "label": "Caja y personal › Roles y permisos",
+   "file": "rest__staff3.png"
+  },
+  {
+   "biz": "rest",
+   "id": "staff4",
+   "label": "Caja y personal › Propinas",
+   "file": "rest__staff4.png"
+  },
+  {
+   "biz": "rest",
+   "id": "staff5",
+   "label": "Caja y personal › Actividad",
+   "file": "rest__staff5.png"
+  },
+  {
+   "biz": "rest",
+   "id": "web",
+   "label": "Página web y promociones › Mi página web",
+   "file": "rest__web.png"
+  },
+  {
+   "biz": "rest",
+   "id": "web1",
+   "label": "Página web y promociones › Carta digital",
+   "file": "rest__web1.png"
+  },
+  {
+   "biz": "rest",
+   "id": "web2",
+   "label": "Página web y promociones › Promociones",
+   "file": "rest__web2.png"
+  },
+  {
+   "biz": "rest",
+   "id": "web3",
+   "label": "Página web y promociones › Horarios",
+   "file": "rest__web3.png"
+  },
+  {
+   "biz": "rest",
+   "id": "web4",
+   "label": "Página web y promociones › Códigos QR",
+   "file": "rest__web4.png"
+  },
+  {
+   "biz": "rest",
+   "id": "store",
+   "label": "Página web y promociones › Tienda pública",
+   "file": "rest__store.png"
+  },
+  {
+   "biz": "rest",
+   "id": "carta",
+   "label": "Página web y promociones › Carta pública",
+   "file": "rest__carta.png"
+  },
+  {
+   "biz": "rest",
+   "id": "reports",
+   "label": "Reportes y auditoría › Reportes",
+   "file": "rest__reports.png"
+  },
+  {
+   "biz": "rest",
+   "id": "audit",
+   "label": "Reportes y auditoría › Auditoría",
+   "file": "rest__audit.png"
+  },
+  {
+   "biz": "rest",
+   "id": "tax0",
+   "label": "Control tributario › Documentos electrónicos",
+   "file": "rest__tax0.png"
+  },
+  {
+   "biz": "rest",
+   "id": "tax1",
+   "label": "Control tributario › Resumen de impuestos",
+   "file": "rest__tax1.png"
+  },
+  {
+   "biz": "rest",
+   "id": "tax2",
+   "label": "Control tributario › Configuración fiscal",
+   "file": "rest__tax2.png"
+  },
+  {
+   "biz": "rest",
+   "id": "tax3",
+   "label": "Control tributario › Obligaciones y vencimientos",
+   "file": "rest__tax3.png"
+  },
+  {
+   "biz": "rest",
+   "id": "settings",
+   "label": "Configuración › Configuración general",
+   "file": "rest__settings.png"
+  },
+  {
+   "biz": "rest",
+   "id": "set1",
+   "label": "Configuración › Mi negocio",
+   "file": "rest__set1.png"
+  },
+  {
+   "biz": "rest",
+   "id": "set2",
+   "label": "Configuración › Sedes",
+   "file": "rest__set2.png"
+  },
+  {
+   "biz": "rest",
+   "id": "set3",
+   "label": "Configuración › Pagos",
+   "file": "rest__set3.png"
+  },
+  {
+   "biz": "rest",
+   "id": "set5",
+   "label": "Configuración › Servicios y domicilios",
+   "file": "rest__set5.png"
+  },
+  {
+   "biz": "rest",
+   "id": "set6",
+   "label": "Configuración › Seguridad",
+   "file": "rest__set6.png"
+  },
+  {
+   "biz": "rest",
+   "id": "set7",
+   "label": "Configuración › Notificaciones",
+   "file": "rest__set7.png"
+  },
+  {
+   "biz": "rest",
+   "id": "set8",
+   "label": "Configuración › Plan y Nexi",
+   "file": "rest__set8.png"
+  },
+  {
+   "biz": "licor",
+   "id": "home",
+   "label": "Inicio",
+   "file": "licor__home.png"
+  },
+  {
+   "biz": "licor",
+   "id": "pos",
+   "label": "Punto de venta › Vender",
+   "file": "licor__pos.png"
+  },
+  {
+   "biz": "licor",
+   "id": "billing",
+   "label": "Punto de venta › Cobros y facturación",
+   "file": "licor__billing.png"
+  },
+  {
+   "biz": "licor",
+   "id": "delivery",
+   "label": "Domicilios y recogidas",
+   "file": "licor__delivery.png"
+  },
+  {
+   "biz": "licor",
+   "id": "catalog",
+   "label": "Inventario › Productos y códigos",
+   "file": "licor__catalog.png"
+  },
+  {
+   "biz": "licor",
+   "id": "inv0",
+   "label": "Inventario › Existencias",
+   "file": "licor__inv0.png"
+  },
+  {
+   "biz": "licor",
+   "id": "lots",
+   "label": "Inventario › Lotes y vencimientos",
+   "file": "licor__lots.png"
+  },
+  {
+   "biz": "licor",
+   "id": "inv4",
+   "label": "Inventario › Movimientos",
+   "file": "licor__inv4.png"
+  },
+  {
+   "biz": "licor",
+   "id": "inv5",
+   "label": "Inventario › Pérdidas y sobrantes",
+   "file": "licor__inv5.png"
+  },
+  {
+   "biz": "licor",
+   "id": "inv6",
+   "label": "Inventario › Conteo físico",
+   "file": "licor__inv6.png"
+  },
+  {
+   "biz": "licor",
+   "id": "inv7",
+   "label": "Inventario › Traslados",
+   "file": "licor__inv7.png"
+  },
+  {
+   "biz": "licor",
+   "id": "inv8",
+   "label": "Inventario › Alertas",
+   "file": "licor__inv8.png"
+  },
+  {
+   "biz": "licor",
+   "id": "buy0",
+   "label": "Compras › Compras y recepción",
+   "file": "licor__buy0.png"
+  },
+  {
+   "biz": "licor",
+   "id": "buy2",
+   "label": "Compras › Proveedores",
+   "file": "licor__buy2.png"
+  },
+  {
+   "biz": "licor",
+   "id": "buy3",
+   "label": "Compras › Facturas recibidas",
+   "file": "licor__buy3.png"
+  },
+  {
+   "biz": "licor",
+   "id": "buy4",
+   "label": "Compras › Cuentas por pagar",
+   "file": "licor__buy4.png"
+  },
+  {
+   "biz": "licor",
+   "id": "cash",
+   "label": "Caja y personal › Caja en tiempo real",
+   "file": "licor__cash.png"
+  },
+  {
+   "biz": "licor",
+   "id": "paid",
+   "label": "Caja y personal › Dinero recibido",
+   "file": "licor__paid.png"
+  },
+  {
+   "biz": "licor",
+   "id": "due",
+   "label": "Caja y personal › Por recaudar",
+   "file": "licor__due.png"
+  },
+  {
+   "biz": "licor",
+   "id": "cash1",
+   "label": "Caja y personal › Cuadre y cierre",
+   "file": "licor__cash1.png"
+  },
+  {
+   "biz": "licor",
+   "id": "cash2",
+   "label": "Caja y personal › Gastos",
+   "file": "licor__cash2.png"
+  },
+  {
+   "biz": "licor",
+   "id": "staff",
+   "label": "Caja y personal › Empleados",
+   "file": "licor__staff.png"
+  },
+  {
+   "biz": "licor",
+   "id": "staff1",
+   "label": "Caja y personal › Turnos",
+   "file": "licor__staff1.png"
+  },
+  {
+   "biz": "licor",
+   "id": "staff3",
+   "label": "Caja y personal › Roles y permisos",
+   "file": "licor__staff3.png"
+  },
+  {
+   "biz": "licor",
+   "id": "web",
+   "label": "Página web y promociones › Mi página web",
+   "file": "licor__web.png"
+  },
+  {
+   "biz": "licor",
+   "id": "web1",
+   "label": "Página web y promociones › Catálogo digital",
+   "file": "licor__web1.png"
+  },
+  {
+   "biz": "licor",
+   "id": "web2",
+   "label": "Página web y promociones › Promociones",
+   "file": "licor__web2.png"
+  },
+  {
+   "biz": "licor",
+   "id": "web3",
+   "label": "Página web y promociones › Horarios",
+   "file": "licor__web3.png"
+  },
+  {
+   "biz": "licor",
+   "id": "store",
+   "label": "Página web y promociones › Tienda pública",
+   "file": "licor__store.png"
+  },
+  {
+   "biz": "licor",
+   "id": "reports",
+   "label": "Reportes y auditoría › Reportes",
+   "file": "licor__reports.png"
+  },
+  {
+   "biz": "licor",
+   "id": "audit",
+   "label": "Reportes y auditoría › Auditoría",
+   "file": "licor__audit.png"
+  },
+  {
+   "biz": "licor",
+   "id": "tax0",
+   "label": "Control tributario › Documentos electrónicos",
+   "file": "licor__tax0.png"
+  },
+  {
+   "biz": "licor",
+   "id": "tax1",
+   "label": "Control tributario › Resumen de impuestos",
+   "file": "licor__tax1.png"
+  },
+  {
+   "biz": "licor",
+   "id": "tax2",
+   "label": "Control tributario › Configuración fiscal",
+   "file": "licor__tax2.png"
+  },
+  {
+   "biz": "licor",
+   "id": "tax3",
+   "label": "Control tributario › Obligaciones",
+   "file": "licor__tax3.png"
+  },
+  {
+   "biz": "licor",
+   "id": "settings",
+   "label": "Configuración › Todos los ajustes",
+   "file": "licor__settings.png"
+  },
+  {
+   "biz": "licor",
+   "id": "set1",
+   "label": "Configuración › Mi negocio",
+   "file": "licor__set1.png"
+  },
+  {
+   "biz": "licor",
+   "id": "set2",
+   "label": "Configuración › Sedes",
+   "file": "licor__set2.png"
+  },
+  {
+   "biz": "licor",
+   "id": "set3",
+   "label": "Configuración › Pagos",
+   "file": "licor__set3.png"
+  },
+  {
+   "biz": "licor",
+   "id": "set5",
+   "label": "Configuración › Servicios y domicilios",
+   "file": "licor__set5.png"
+  },
+  {
+   "biz": "licor",
+   "id": "set6",
+   "label": "Configuración › Seguridad",
+   "file": "licor__set6.png"
+  },
+  {
+   "biz": "licor",
+   "id": "set7",
+   "label": "Configuración › Notificaciones",
+   "file": "licor__set7.png"
+  },
+  {
+   "biz": "licor",
+   "id": "set8",
+   "label": "Configuración › Plan y Nexi",
+   "file": "licor__set8.png"
+  },
+  {
+   "biz": "licor",
+   "id": "set9",
+   "label": "Configuración › Mi cuenta",
+   "file": "licor__set9.png"
+  },
+  {
+   "biz": "pan",
+   "id": "home",
+   "label": "Inicio",
+   "file": "pan__home.png"
+  },
+  {
+   "biz": "pan",
+   "id": "pos",
+   "label": "Punto de venta › Vender",
+   "file": "pan__pos.png"
+  },
+  {
+   "biz": "pan",
+   "id": "billing",
+   "label": "Punto de venta › Cobros y facturación",
+   "file": "pan__billing.png"
+  },
+  {
+   "biz": "pan",
+   "id": "room",
+   "label": "Salón y atención › Mesas del salón",
+   "file": "pan__room.png"
+  },
+  {
+   "biz": "pan",
+   "id": "reservations",
+   "label": "Salón y atención › Pedidos programados",
+   "file": "pan__reservations.png"
+  },
+  {
+   "biz": "pan",
+   "id": "kitchen",
+   "label": "Barra de café",
+   "file": "pan__kitchen.png"
+  },
+  {
+   "biz": "pan",
+   "id": "delivery",
+   "label": "Domicilios y recogidas",
+   "file": "pan__delivery.png"
+  },
+  {
+   "biz": "pan",
+   "id": "catalog",
+   "label": "Inventario › Productos y carta",
+   "file": "pan__catalog.png"
+  },
+  {
+   "biz": "pan",
+   "id": "inv0",
+   "label": "Inventario › Existencias",
+   "file": "pan__inv0.png"
+  },
+  {
+   "biz": "pan",
+   "id": "inv1",
+   "label": "Inventario › Ingredientes",
+   "file": "pan__inv1.png"
+  },
+  {
+   "biz": "pan",
+   "id": "inv2",
+   "label": "Inventario › Recetas",
+   "file": "pan__inv2.png"
+  },
+  {
+   "biz": "pan",
+   "id": "inv3",
+   "label": "Inventario › Producción",
+   "file": "pan__inv3.png"
+  },
+  {
+   "biz": "pan",
+   "id": "lots",
+   "label": "Inventario › Lotes y vencimientos",
+   "file": "pan__lots.png"
+  },
+  {
+   "biz": "pan",
+   "id": "inv4",
+   "label": "Inventario › Movimientos",
+   "file": "pan__inv4.png"
+  },
+  {
+   "biz": "pan",
+   "id": "inv5",
+   "label": "Inventario › Pérdidas y sobrantes",
+   "file": "pan__inv5.png"
+  },
+  {
+   "biz": "pan",
+   "id": "inv6",
+   "label": "Inventario › Conteo físico",
+   "file": "pan__inv6.png"
+  },
+  {
+   "biz": "pan",
+   "id": "inv7",
+   "label": "Inventario › Traslados",
+   "file": "pan__inv7.png"
+  },
+  {
+   "biz": "pan",
+   "id": "inv8",
+   "label": "Inventario › Alertas",
+   "file": "pan__inv8.png"
+  },
+  {
+   "biz": "pan",
+   "id": "buy0",
+   "label": "Compras › Compras y recepción",
+   "file": "pan__buy0.png"
+  },
+  {
+   "biz": "pan",
+   "id": "buy2",
+   "label": "Compras › Proveedores",
+   "file": "pan__buy2.png"
+  },
+  {
+   "biz": "pan",
+   "id": "buy3",
+   "label": "Compras › Facturas recibidas",
+   "file": "pan__buy3.png"
+  },
+  {
+   "biz": "pan",
+   "id": "buy4",
+   "label": "Compras › Cuentas por pagar",
+   "file": "pan__buy4.png"
+  },
+  {
+   "biz": "pan",
+   "id": "cash",
+   "label": "Caja y personal › Caja en tiempo real",
+   "file": "pan__cash.png"
+  },
+  {
+   "biz": "pan",
+   "id": "paid",
+   "label": "Caja y personal › Dinero recibido",
+   "file": "pan__paid.png"
+  },
+  {
+   "biz": "pan",
+   "id": "due",
+   "label": "Caja y personal › Por recaudar",
+   "file": "pan__due.png"
+  },
+  {
+   "biz": "pan",
+   "id": "cash1",
+   "label": "Caja y personal › Cuadre y cierre",
+   "file": "pan__cash1.png"
+  },
+  {
+   "biz": "pan",
+   "id": "cash2",
+   "label": "Caja y personal › Gastos",
+   "file": "pan__cash2.png"
+  },
+  {
+   "biz": "pan",
+   "id": "staff",
+   "label": "Caja y personal › Empleados",
+   "file": "pan__staff.png"
+  },
+  {
+   "biz": "pan",
+   "id": "staff1",
+   "label": "Caja y personal › Turnos",
+   "file": "pan__staff1.png"
+  },
+  {
+   "biz": "pan",
+   "id": "staff3",
+   "label": "Caja y personal › Roles y permisos",
+   "file": "pan__staff3.png"
+  },
+  {
+   "biz": "pan",
+   "id": "web",
+   "label": "Página web y promociones › Mi página web",
+   "file": "pan__web.png"
+  },
+  {
+   "biz": "pan",
+   "id": "web1",
+   "label": "Página web y promociones › Catálogo digital",
+   "file": "pan__web1.png"
+  },
+  {
+   "biz": "pan",
+   "id": "web2",
+   "label": "Página web y promociones › Promociones",
+   "file": "pan__web2.png"
+  },
+  {
+   "biz": "pan",
+   "id": "web3",
+   "label": "Página web y promociones › Horarios",
+   "file": "pan__web3.png"
+  },
+  {
+   "biz": "pan",
+   "id": "store",
+   "label": "Página web y promociones › Tienda pública",
+   "file": "pan__store.png"
+  },
+  {
+   "biz": "pan",
+   "id": "carta",
+   "label": "Página web y promociones › Carta pública",
+   "file": "pan__carta.png"
+  },
+  {
+   "biz": "pan",
+   "id": "reports",
+   "label": "Reportes y auditoría › Reportes",
+   "file": "pan__reports.png"
+  },
+  {
+   "biz": "pan",
+   "id": "audit",
+   "label": "Reportes y auditoría › Auditoría",
+   "file": "pan__audit.png"
+  },
+  {
+   "biz": "pan",
+   "id": "tax0",
+   "label": "Control tributario › Documentos electrónicos",
+   "file": "pan__tax0.png"
+  },
+  {
+   "biz": "pan",
+   "id": "tax1",
+   "label": "Control tributario › Resumen de impuestos",
+   "file": "pan__tax1.png"
+  },
+  {
+   "biz": "pan",
+   "id": "tax2",
+   "label": "Control tributario › Configuración fiscal",
+   "file": "pan__tax2.png"
+  },
+  {
+   "biz": "pan",
+   "id": "tax3",
+   "label": "Control tributario › Obligaciones",
+   "file": "pan__tax3.png"
+  },
+  {
+   "biz": "pan",
+   "id": "settings",
+   "label": "Configuración › Todos los ajustes",
+   "file": "pan__settings.png"
+  },
+  {
+   "biz": "pan",
+   "id": "set1",
+   "label": "Configuración › Mi negocio",
+   "file": "pan__set1.png"
+  },
+  {
+   "biz": "pan",
+   "id": "set2",
+   "label": "Configuración › Sedes",
+   "file": "pan__set2.png"
+  },
+  {
+   "biz": "pan",
+   "id": "set3",
+   "label": "Configuración › Pagos",
+   "file": "pan__set3.png"
+  },
+  {
+   "biz": "pan",
+   "id": "set5",
+   "label": "Configuración › Servicios y domicilios",
+   "file": "pan__set5.png"
+  },
+  {
+   "biz": "pan",
+   "id": "set6",
+   "label": "Configuración › Seguridad",
+   "file": "pan__set6.png"
+  },
+  {
+   "biz": "pan",
+   "id": "set7",
+   "label": "Configuración › Notificaciones",
+   "file": "pan__set7.png"
+  },
+  {
+   "biz": "pan",
+   "id": "set8",
+   "label": "Configuración › Plan y Nexi",
+   "file": "pan__set8.png"
+  },
+  {
+   "biz": "pan",
+   "id": "set9",
+   "label": "Configuración › Mi cuenta",
+   "file": "pan__set9.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "home",
+   "label": "Inicio",
+   "file": "mercado__home.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "pos",
+   "label": "Punto de venta › Vender",
+   "file": "mercado__pos.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "billing",
+   "label": "Punto de venta › Cobros y facturación",
+   "file": "mercado__billing.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "orders",
+   "label": "Órdenes activas",
+   "file": "mercado__orders.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "delivery",
+   "label": "Domicilios y recogidas",
+   "file": "mercado__delivery.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "catalog",
+   "label": "Inventario › Productos y códigos",
+   "file": "mercado__catalog.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "inv0",
+   "label": "Inventario › Existencias",
+   "file": "mercado__inv0.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "lots",
+   "label": "Inventario › Lotes y vencimientos",
+   "file": "mercado__lots.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "inv4",
+   "label": "Inventario › Movimientos",
+   "file": "mercado__inv4.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "inv5",
+   "label": "Inventario › Pérdidas y sobrantes",
+   "file": "mercado__inv5.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "inv6",
+   "label": "Inventario › Conteo físico",
+   "file": "mercado__inv6.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "inv7",
+   "label": "Inventario › Traslados",
+   "file": "mercado__inv7.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "inv8",
+   "label": "Inventario › Alertas",
+   "file": "mercado__inv8.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "buy0",
+   "label": "Compras › Compras y recepción",
+   "file": "mercado__buy0.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "buy2",
+   "label": "Compras › Proveedores",
+   "file": "mercado__buy2.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "buy3",
+   "label": "Compras › Facturas recibidas",
+   "file": "mercado__buy3.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "buy4",
+   "label": "Compras › Cuentas por pagar",
+   "file": "mercado__buy4.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "cash",
+   "label": "Caja y personal › Caja en tiempo real",
+   "file": "mercado__cash.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "paid",
+   "label": "Caja y personal › Dinero recibido",
+   "file": "mercado__paid.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "due",
+   "label": "Caja y personal › Por recaudar",
+   "file": "mercado__due.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "cash1",
+   "label": "Caja y personal › Cuadre y cierre",
+   "file": "mercado__cash1.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "cash2",
+   "label": "Caja y personal › Gastos",
+   "file": "mercado__cash2.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "staff",
+   "label": "Caja y personal › Empleados",
+   "file": "mercado__staff.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "staff1",
+   "label": "Caja y personal › Turnos",
+   "file": "mercado__staff1.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "staff3",
+   "label": "Caja y personal › Roles y permisos",
+   "file": "mercado__staff3.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "web",
+   "label": "Página web y promociones › Mi página web",
+   "file": "mercado__web.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "web1",
+   "label": "Página web y promociones › Catálogo digital",
+   "file": "mercado__web1.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "web2",
+   "label": "Página web y promociones › Promociones",
+   "file": "mercado__web2.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "web3",
+   "label": "Página web y promociones › Horarios",
+   "file": "mercado__web3.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "store",
+   "label": "Página web y promociones › Tienda pública",
+   "file": "mercado__store.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "reports",
+   "label": "Reportes y auditoría › Reportes",
+   "file": "mercado__reports.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "audit",
+   "label": "Reportes y auditoría › Auditoría",
+   "file": "mercado__audit.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "tax0",
+   "label": "Control tributario › Documentos electrónicos",
+   "file": "mercado__tax0.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "tax1",
+   "label": "Control tributario › Resumen de impuestos",
+   "file": "mercado__tax1.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "tax2",
+   "label": "Control tributario › Configuración fiscal",
+   "file": "mercado__tax2.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "tax3",
+   "label": "Control tributario › Obligaciones",
+   "file": "mercado__tax3.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "settings",
+   "label": "Configuración › Todos los ajustes",
+   "file": "mercado__settings.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "set1",
+   "label": "Configuración › Mi negocio",
+   "file": "mercado__set1.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "set2",
+   "label": "Configuración › Sedes",
+   "file": "mercado__set2.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "set3",
+   "label": "Configuración › Pagos",
+   "file": "mercado__set3.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "set5",
+   "label": "Configuración › Servicios y domicilios",
+   "file": "mercado__set5.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "set6",
+   "label": "Configuración › Seguridad",
+   "file": "mercado__set6.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "set7",
+   "label": "Configuración › Notificaciones",
+   "file": "mercado__set7.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "set8",
+   "label": "Configuración › Plan y Nexi",
+   "file": "mercado__set8.png"
+  },
+  {
+   "biz": "mercado",
+   "id": "set9",
+   "label": "Configuración › Mi cuenta",
+   "file": "mercado__set9.png"
+  }
+ ],
+ "errors": []
+}

@@ -1,10 +1,11 @@
 "use client";
 
 import { NxIcon } from "@/components/nexa/nx";
-import type { AccountDetail, CatalogItem } from "@/lib/api";
+import { USE_MOCKS, type AccountDetail, type CatalogItem } from "@/lib/api";
 import { formatCOP, formatTime } from "@/lib/format";
 
 import { minutesSince, tableNumber } from "./salon-panel";
+import { MesaSplitPreview } from "./mesa-split-preview";
 
 function BackIcon() {
   return (
@@ -132,6 +133,9 @@ export function TableTicketPanel({
       </div>
 
       <div className="pvtf">
+        {USE_MOCKS && account && !unpaid && canOrder && !empty && (
+          <MesaSplitPreview key={account.id} account={account} catalog={catalog} />
+        )}
         <div className="pvtot">
           <span>Total de la mesa</span>
           <b>{formatCOP(total)}</b>

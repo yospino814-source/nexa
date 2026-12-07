@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   api,
+  USE_MOCKS,
   friendlyError,
   type AccountSummary,
   type CatalogItem,
@@ -24,6 +25,7 @@ import { useApi } from "@/lib/api/use-api";
 import { formatCOP, formatTime } from "@/lib/format";
 import { useCurrentBranch, useSession } from "@/lib/stores/session";
 import { cn } from "@/lib/utils";
+import { MesaSplitPreview } from "@/components/pos/mesa-split-preview";
 
 import { CobrarDialog } from "./cobrar-dialog";
 import { NuevaCuentaDialog } from "./nueva-cuenta-dialog";
@@ -267,6 +269,10 @@ export function CuentasScreen() {
                   </span>
                 </div>
               </div>
+
+              {USE_MOCKS && activeAccount.table_id && activeAccount.status === "ABIERTA" && activeAccount.lines.length > 0 && can("pos:order") && (
+                <MesaSplitPreview key={activeAccount.id} account={activeAccount} catalog={catalog ?? []} />
+              )}
 
               {/* Buscador de productos */}
               <div className="relative">
