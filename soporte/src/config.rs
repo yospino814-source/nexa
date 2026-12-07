@@ -70,6 +70,12 @@ impl Config {
         })
     }
 
+    /// Con el secreto de Turnstile configurado y sin sitekey, el widget no puede
+    /// pedir token y cada consulta respondería 400: mejor no arrancar.
+    pub fn turnstile_mal_configurado(&self) -> bool {
+        self.turnstile_secret.is_some() && self.turnstile_site_key.is_none()
+    }
+
     /// El nombre público del estado del proveedor, sin filtrar la clave.
     pub fn llm_status(&self) -> &'static str {
         if self.llm.is_some() {
@@ -108,6 +114,34 @@ fn parse_bool(name: &'static str, default: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detecta_turnstile_sin_sitekey() {
+        let mut config = Config {
+            port: 8081,
+            enabled: true,
+            corpus_dir: "corpus".into(),
+            corpus_max_bytes: 1,
+            llm: None,
+            turnstile_secret: Some("secreto".into()),
+            turnstile_site_key: None,
+            turnstile_url: crate::limitador::TURNSTILE_URL.to_string(),
+            daily_token_budget: 1,
+            rate_per_ip: 8,
+            rate_window_secs: 3_600,
+            trust_proxy: false,
+            database_url: None,
+        };
+
+        assert!(config.turnstile_mal_configurado());
+
+        config.turnstile_site_key = Some("0xclave".into());
+        assert!(!config.turnstile_mal_configurado());
+
+        config.turnstile_secret = None;
+        config.turnstile_site_key = None;
+        assert!(!config.turnstile_mal_configurado());
+    }
 
     #[test]
     fn llm_status_no_filtra_la_clave() {

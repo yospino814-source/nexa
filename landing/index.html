@@ -745,6 +745,7 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
       : "00000000-0000-4000-8000-" + String(Date.now()).slice(-12);
     var ocupado = false;
     var tokenListo = null;
+    var turnstileMontado = false;
     var sitekey; // undefined = sin pedir todavía; null = el servicio no usa Turnstile
 
     function alternar(estado) {
@@ -821,12 +822,17 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
           script.async = true;
           script.onload = function () {
             if (!window.turnstile) return resolver(null);
-            window.turnstile.render("#bot-turnstile", {
-              sitekey: clave,
-              size: "invisible",
-              callback: function (token) { resolver(token); },
-              "error-callback": function () { resolver(null); }
-            });
+            if (!turnstileMontado) {
+              window.turnstile.render("#bot-turnstile", {
+                sitekey: clave,
+                size: "invisible",
+                callback: function (token) { resolver(token); },
+                "error-callback": function () { resolver(null); }
+              });
+              turnstileMontado = true;
+            }
+            // El token de Turnstile es de un solo uso: cada mensaje pide uno nuevo.
+            window.turnstile.reset("#bot-turnstile");
             window.turnstile.execute("#bot-turnstile");
           };
           script.onerror = function () { resolver(null); };
@@ -877,6 +883,8 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
         pintar("No pude conectarme. Revisá la conexión y probá de nuevo.", "bot");
       }).then(function () {
         ocupado = false;
+        // El token de Turnstile no se puede reutilizar: el próximo mensaje pide otro.
+        tokenListo = null;
         enviarBtn.disabled = false;
         texto.focus();
       });
