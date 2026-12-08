@@ -63,7 +63,35 @@ fn init_tracing() {
 }
 
 async fn shutdown_signal() {
-    if tokio::signal::ctrl_c().await.is_ok() {
-        info!("cortando por señal");
+    let interrumpir = async {
+        if tokio::signal::ctrl_c().await.is_ok() {
+            info!("cortando por SIGINT");
+        }
+    };
+
+    // Docker corta con SIGTERM, no con SIGINT: sin escucharlo, el contenedor
+    // espera el `stop_grace_period` y mata el proceso sin cerrar en orden.
+    #[cfg(unix)]
+    let terminar = async {
+        use tokio::signal::unix::{SignalKind, signal};
+
+        match signal(SignalKind::terminate()) {
+            Ok(mut senal) => {
+                senal.recv().await;
+                info!("cortando por SIGTERM");
+            }
+            Err(error) => {
+                warn!(%error, "no se pudo escuchar SIGTERM");
+                std::future::pending::<()>().await;
+            }
+        }
+    };
+
+    #[cfg(not(unix))]
+    let terminar = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = interrumpir => {}
+        _ = terminar => {}
     }
 }
