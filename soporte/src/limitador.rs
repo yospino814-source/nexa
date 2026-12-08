@@ -198,9 +198,11 @@ impl Limiter {
 }
 
 /// Cuenta un uso en un mapa de ventanas. Con el tope de entradas alcanzado se
-/// poda y, si nada venció, la clave nueva se rechaza: si no, una clave nueva por
-/// request hace crecer el mapa sin fin.
-fn contar<K: std::hash::Hash + Eq>(
+/// poda y, si nada venció, se desaloja la ventana más vieja: rechazar la clave
+/// nueva dejaba afuera a una IP que nunca gastó su cupo, que es justo lo que
+/// busca una inundación de IPs. El mapa sigue acotado y el cupo por clave se
+/// sigue cortando como siempre.
+fn contar<K: std::hash::Hash + Eq + Clone>(
     mapa: &mut HashMap<K, Ventana>,
     clave: K,
     ventana: Duration,
@@ -211,8 +213,13 @@ fn contar<K: std::hash::Hash + Eq>(
 
     if mapa.len() >= tope_entradas && !mapa.contains_key(&clave) {
         mapa.retain(|_, v| ahora.duration_since(v.inicio) < ventana);
-        if mapa.len() >= tope_entradas {
-            return false;
+        if mapa.len() >= tope_entradas
+            && let Some(vieja) = mapa
+                .iter()
+                .min_by_key(|(_, ventana)| ventana.inicio)
+                .map(|(clave, _)| clave.clone())
+        {
+            mapa.remove(&vieja);
         }
     }
 
@@ -326,6 +333,21 @@ mod tests {
     }
 
     #[test]
+    fn con_el_mapa_lleno_admite_una_ip_que_no_gasto_su_cupo() {
+        // Ventana larga: nada vence, así que el mapa no puede podar.
+        let limiter = Limiter::with_cap(1, Duration::from_secs(60), 1000, 1);
+
+        assert!(limiter.permite(ip("10.0.0.1")));
+        // IP nueva: el mapa está lleno, pero esta IP no gastó nada.
+        assert!(limiter.permite(ip("10.0.0.2")));
+        // La desalojada arranca de cero en vez de quedar afuera...
+        assert!(limiter.permite(ip("10.0.0.1")));
+        // ...y su cupo propio sigue cortando.
+        assert!(!limiter.permite(ip("10.0.0.1")));
+        assert_eq!(limiter.entradas(), 1);
+    }
+
+    #[test]
     fn agota_el_presupuesto_diario() {
         let limiter = Limiter::new(10, Duration::from_secs(60), 100);
 
@@ -367,12 +389,12 @@ mod tests {
     }
 
     #[test]
-    fn rechaza_la_ip_nueva_cuando_el_mapa_esta_lleno() {
+    fn con_el_mapa_lleno_la_ip_nueva_pasa_y_desaloja_a_la_mas_vieja() {
         let limiter = Limiter::with_cap(5, Duration::from_secs(60), 1000, 2);
 
         assert!(limiter.permite(ip("10.0.0.1")));
         assert!(limiter.permite(ip("10.0.0.2")));
-        assert!(!limiter.permite(ip("10.0.0.3")));
+        assert!(limiter.permite(ip("10.0.0.3")));
         assert_eq!(limiter.entradas(), 2);
     }
 
@@ -398,12 +420,12 @@ mod tests {
     }
 
     #[test]
-    fn rechaza_la_sesion_nueva_cuando_el_mapa_esta_lleno() {
+    fn con_el_mapa_lleno_la_sesion_nueva_pasa_y_desaloja_a_la_mas_vieja() {
         let limiter = Limiter::with_cap(5, Duration::from_secs(60), 1000, 2);
 
         assert!(limiter.permitir_sesion("sesion-a"));
         assert!(limiter.permitir_sesion("sesion-b"));
-        assert!(!limiter.permitir_sesion("sesion-c"));
+        assert!(limiter.permitir_sesion("sesion-c"));
     }
 
     #[test]
