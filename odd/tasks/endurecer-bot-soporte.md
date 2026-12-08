@@ -58,6 +58,20 @@ y `soporte/openapi.yaml` describen lo que el código hace: limitador propio en m
 por IP, sesión, global o presupuesto agotado, 400 también con cuerpo malformado y
 `session_id` como UUID v4. No se documentan funciones que no existan.
 
+S11. Plazo del widget: el `AbortController` cubre la respuesta entera, no sólo las
+cabeceras. Con el plazo liberado al llegar los headers, un cuerpo que se corta a mitad de
+camino dejaba `respuesta.json()` pendiente y el chat trabado en "Pensando…" con el botón
+deshabilitado hasta recargar (hallazgo 1 de la verificación independiente).
+
+S12. Cobertura restante del contrato: 400 por tipo equivocado y por cuerpo vacío, la
+aserción de que el sobre `{error}` se declara como `application/json`, el 429 del tope
+global del servicio, y prueba de que un rechazo por presupuesto no llega a llamar al
+proveedor (hallazgo 4).
+
+S13. Precedencia del interruptor: con `SUPPORT_ENABLED=false` el chat responde 503 aunque
+el cuerpo venga ilegíble, porque el interruptor se mira antes de parsear. README y openapi
+tienen que decirlo, no prometer 400 "siempre" (hallazgo 5).
+
 ## Tasks
 
 - T1 · Andamiaje de pruebas del endpoint con Axum en memoria (dev-deps + `soporte/tests/endpoint.rs` con health, config pública, 503 sin clave, 200 con proveedor falso) — S9 — inline — `e493429`
@@ -68,6 +82,7 @@ por IP, sesión, global o presupuesto agotado, 400 también con cuerpo malformad
 - T6 · Apagado ordenado con SIGTERM además de SIGINT — S5 — inline — `993d558`
 - T7 · El widget corta por tiempo las llamadas `fetch` y deja el chat usable — S7 — inline — `263f42c`
 - T8 · README, openapi y S3/S7 del documento de origen alineados con el limitador propio — S8, S10 — inline — `64d9b25`
+- T9 · Cierra los hallazgos de la verificación independiente: cobertura de rechazos y tope global, precedencia del 503 en docs, nota del desalojo en el limitador — S12, S13 — inline — esta ronda (S11 ya quedó en `8577c72`)
 
 ## Log
 
@@ -78,3 +93,10 @@ por IP, sesión, global o presupuesto agotado, 400 también con cuerpo malformad
 - L5 (corrección de premisa): el `openapi.yaml` sí documenta `GET /v1/soporte/config` y el sobre `Error`; lo que falta es el motivo del 429 (hoy dice sólo IP y presupuesto) y que el 400 cubre el cuerpo malformado. La tarea T8 se limita a eso.
 - L6 (verificación observada, 2026-12-08): `cd soporte && ./scripts/test.sh` → `cargo fmt --check` limpio, `cargo clippy --all-targets -- -D warnings` limpio y **63 pruebas verdes** (50 unitarias + 13 del endpoint). RED observado antes de cada arreglo: los tres rechazos del cuerpo fallaban con texto plano de Axum (`Failed to parse the request body as JSON…`, `Expected request with Content-Type…`), el UUID v1 pasaba la validación, la IP nueva caía en 429 con el mapa lleno, el corpus con una línea `---pega` no cargaba, y el binario salía con **143** al recibir SIGTERM (SIGINT ya salía con 0) — después del cambio SIGTERM sale con 0 y loguea `cortando por SIGTERM`. El helper real del widget, extraído del HTML, aborta con `AbortError` a los 409 ms contra un servidor mudo y devuelve 200 contra uno sano; `fetch` sin señal seguía colgado a los 690 ms, que era el defecto. No verificado: el widget en un navegador real (no hay navegador en esta máquina).
 - L7 (forma de entrega, 2026-12-08): la rama `feat/soporte-bot` acumula ~3.640 líneas autoradas en 19 commits desde `origin/main`, muy por encima del corte de revisión de ~400 líneas. Los commits de esta feature son ocho, chicos y separables (`e493429`, `2eb8595`, `e459c75`, `61e3571`, `8287ec4`, `993d558`, `263f42c`, `64d9b25`); el push y la forma de publicación (¿PR encadenado?) los decide Pedro.
+- L8 (verificación independiente, 2026-12-08): veredicto por spec con el baseline `0dee19b` al lado: S1-S6, S8 y S10 cumplen con RED reproducido en el baseline (SIGTERM salía con 143, la IP nueva caía en 429, `es_uuid` aceptaba un v1, el corpus con `---pega` no cargaba); S7 y S9 parciales. Cinco hallazgos advisory y qué se hizo con cada uno:
+  1. El plazo del widget se liberaba al llegar las cabeceras y `respuesta.json()` quedaba fuera del `AbortController`: corregido en `8577c72`, el cuerpo se lee dentro del mismo plazo (sonda: aborta a los 399 ms con el cuerpo colgado, antes resolvía 200 en 5 ms y colgaba).
+  2. El desalojo permite que una clave que agotó su cupo reinicie su contador: **decisión**, no se corrige. Con el mapa lleno hay que elegir entre bloquear visitantes nuevos (el bug que se cerró) o perder contadores viejos; el costo lo acotan el tope global de la ventana y el presupuesto diario, y `client_ip` toma la última IP del `X-Forwarded-For`, así que una sola conexión no puede inundar el mapa. Queda escrito en `soporte/src/limitador.rs`.
+  3. El mismo arreglo cambia el mapa de sesiones, no sólo el de IPs: es el mismo helper (`contar`), el defecto era idéntico y no agrega bypass, porque rotar `session_id` ya saltaba el tope por sesión. Se registra acá.
+  4. Faltaba cobertura de rechazos y del tope global: cubierto en `768327d` (400 por tipo equivocado y cuerpo vacío, `content-type` del sobre, 429 global, y el rechazo por presupuesto afirma que el proveedor no fue llamado).
+  5. Con `SUPPORT_ENABLED=false` un cuerpo ilegíble recibe 503, no 400: documentado en `31fc48f` en vez de cambiar el orden del código, porque un servicio apagado debe decir que está apagado. Sin prueba automatizada del widget en navegador ni de las señales: se verificaron a mano y así queda dicho.
+- L9 (verificación observada, 2026-12-08): `cd soporte && ./scripts/test.sh` → `cargo fmt --check` limpio, `cargo clippy --all-targets -- -D warnings` limpio, **69 pruebas verdes** (53 unitarias + 16 del endpoint).
