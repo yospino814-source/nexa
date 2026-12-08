@@ -4,6 +4,7 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use axum::body::Body;
 use axum::extract::ConnectInfo;
@@ -84,14 +85,23 @@ fn estado(config: Config, llm: Option<LlmConfig>) -> Arc<AppState> {
 
 /// Proveedor falso: acepta conexiones de a una y siempre contesta lo mismo.
 async fn proveedor_falso(status: &'static str, body: &'static str) -> String {
+    proveedor_contado(status, body).await.0
+}
+
+/// Igual, pero cuenta cuántas veces se lo llamó: sirve para afirmar que un
+/// rechazo cortó antes de gastar tokens.
+async fn proveedor_contado(status: &'static str, body: &'static str) -> (String, Arc<AtomicUsize>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let addr = listener.local_addr().expect("addr");
+    let llamadas = Arc::new(AtomicUsize::new(0));
+    let contador = Arc::clone(&llamadas);
 
     tokio::spawn(async move {
         for _ in 0..8 {
             let Ok((mut stream, _)) = listener.accept().await else {
                 return;
             };
+            contador.fetch_add(1, Ordering::SeqCst);
             let mut buffer = [0u8; 8192];
             let _ = stream.read(&mut buffer).await;
             let response = format!(
@@ -103,14 +113,27 @@ async fn proveedor_falso(status: &'static str, body: &'static str) -> String {
         }
     });
 
-    format!("http://{addr}")
+    (format!("http://{addr}"), llamadas)
 }
 
 const CUERPO_OK: &str = r#"{"choices":[{"message":{"content":"El plan Inicio cuesta $50.000 al mes [[planes-y-precios]]."}}],"usage":{"prompt_tokens":120,"completion_tokens":14}}"#;
 
 async fn pedir(state: Arc<AppState>, request: Request<Body>) -> (StatusCode, Value, String) {
+    let (status, cuerpo, texto, _) = pedir_completo(state, request).await;
+    (status, cuerpo, texto)
+}
+
+async fn pedir_completo(
+    state: Arc<AppState>,
+    request: Request<Body>,
+) -> (StatusCode, Value, String, Option<String>) {
     let response = app(state).oneshot(request).await.expect("respuesta");
     let status = response.status();
+    let tipo = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|valor| valor.to_str().ok())
+        .map(str::to_string);
     let bytes = response
         .into_body()
         .collect()
@@ -119,7 +142,7 @@ async fn pedir(state: Arc<AppState>, request: Request<Body>) -> (StatusCode, Val
         .to_bytes();
     let texto = String::from_utf8_lossy(&bytes).to_string();
     let cuerpo = serde_json::from_str(&texto).unwrap_or(Value::Null);
-    (status, cuerpo, texto)
+    (status, cuerpo, texto, tipo)
 }
 
 fn get(uri: &str) -> Request<Body> {
@@ -300,8 +323,32 @@ async fn la_ip_se_corta_al_llegar_al_tope() {
 }
 
 #[tokio::test]
-async fn sin_presupuesto_de_tokens_responde_429_y_no_llama_al_modelo() {
+async fn el_tope_global_del_servicio_responde_429() {
     let base_url = proveedor_falso("200 OK", CUERPO_OK).await;
+    let mut config = config_de_prueba();
+    config.global_rate_per_window = 1;
+    let state = estado(config, Some(llm_config(base_url)));
+
+    // El primero gasta el único turno de la ventana del servicio.
+    let (primera, _, _) = pedir(state.clone(), chat("10.0.0.1:50000", &una_pregunta(SESION))).await;
+    // Otra IP y otra sesión, sin cupo propio gastado: el tope es del servicio.
+    let (segunda, cuerpo, _) = pedir(
+        state,
+        chat(
+            "10.0.0.2:50000",
+            &una_pregunta("1f0a3b52-0c3c-4d0e-8f7a-6b5c4d3e2f10"),
+        ),
+    )
+    .await;
+
+    assert_eq!(primera, StatusCode::OK);
+    assert_eq!(segunda, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(cuerpo["error"], "Probá de nuevo en un rato");
+}
+
+#[tokio::test]
+async fn sin_presupuesto_de_tokens_responde_429_y_no_llama_al_modelo() {
+    let (base_url, llamadas) = proveedor_contado("200 OK", CUERPO_OK).await;
     let mut config = config_de_prueba();
     config.daily_token_budget = 1;
     let state = estado(config, Some(llm_config(base_url)));
@@ -310,11 +357,14 @@ async fn sin_presupuesto_de_tokens_responde_429_y_no_llama_al_modelo() {
 
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(cuerpo["error"], "Probá de nuevo en un rato");
+    // El rechazo corta antes del proveedor: no se gastó un solo token.
+    assert_eq!(llamadas.load(Ordering::SeqCst), 0);
 }
 
-/// Exige el sobre `{error}`: el widget y cualquier cliente leen el motivo del
-/// cuerpo, no del status ni de un texto plano de Axum.
-fn exigir_sobre_de_error(status: StatusCode, cuerpo: &Value, texto: &str) {
+/// Exige el sobre `{error}` y que venga declarado como JSON: el widget y
+/// cualquier cliente leen el motivo del cuerpo, no del status ni de un texto
+/// plano de Axum.
+fn exigir_sobre_de_error(status: StatusCode, cuerpo: &Value, texto: &str, tipo: Option<&str>) {
     assert_eq!(status, StatusCode::BAD_REQUEST, "cuerpo: {texto}");
     assert!(
         cuerpo["error"]
@@ -322,32 +372,63 @@ fn exigir_sobre_de_error(status: StatusCode, cuerpo: &Value, texto: &str) {
             .is_some_and(|motivo| !motivo.is_empty()),
         "el cuerpo no trae el sobre {{error}}: {texto}"
     );
+    assert!(
+        tipo.is_some_and(|tipo| tipo.starts_with("application/json")),
+        "el sobre {{error}} no se declara como JSON: {tipo:?}"
+    );
 }
 
 #[tokio::test]
 async fn el_cuerpo_malformado_responde_400_con_el_sobre_de_error() {
     let state = estado(config_de_prueba(), None);
 
-    let (status, cuerpo, texto) = pedir(
+    let (status, cuerpo, texto, tipo) = pedir_completo(
         state,
         chat_crudo("10.0.0.1:50000", "{esto no es json", true),
     )
     .await;
 
-    exigir_sobre_de_error(status, &cuerpo, &texto);
+    exigir_sobre_de_error(status, &cuerpo, &texto, tipo.as_deref());
 }
 
 #[tokio::test]
 async fn sin_content_type_responde_400_con_el_sobre_de_error() {
     let state = estado(config_de_prueba(), None);
 
-    let (status, cuerpo, texto) = pedir(
+    let (status, cuerpo, texto, tipo) = pedir_completo(
         state,
         chat_crudo("10.0.0.1:50000", &una_pregunta(SESION).to_string(), false),
     )
     .await;
 
-    exigir_sobre_de_error(status, &cuerpo, &texto);
+    exigir_sobre_de_error(status, &cuerpo, &texto, tipo.as_deref());
+}
+
+#[tokio::test]
+async fn un_tipo_equivocado_responde_400_con_el_sobre_de_error() {
+    let state = estado(config_de_prueba(), None);
+
+    let (status, cuerpo, texto, tipo) = pedir_completo(
+        state,
+        chat_crudo(
+            "10.0.0.1:50000",
+            r#"{"session_id":123,"messages":"hola"}"#,
+            true,
+        ),
+    )
+    .await;
+
+    exigir_sobre_de_error(status, &cuerpo, &texto, tipo.as_deref());
+}
+
+#[tokio::test]
+async fn un_cuerpo_vacio_responde_400_con_el_sobre_de_error() {
+    let state = estado(config_de_prueba(), None);
+
+    let (status, cuerpo, texto, tipo) =
+        pedir_completo(state, chat_crudo("10.0.0.1:50000", "", true)).await;
+
+    exigir_sobre_de_error(status, &cuerpo, &texto, tipo.as_deref());
 }
 
 #[tokio::test]
@@ -372,11 +453,11 @@ async fn un_campo_faltante_responde_400_con_el_sobre_de_error() {
     let state = estado(config_de_prueba(), None);
     let incompleto = json!({ "session_id": SESION });
 
-    let (status, cuerpo, texto) = pedir(
+    let (status, cuerpo, texto, tipo) = pedir_completo(
         state,
         chat_crudo("10.0.0.1:50000", &incompleto.to_string(), true),
     )
     .await;
 
-    exigir_sobre_de_error(status, &cuerpo, &texto);
+    exigir_sobre_de_error(status, &cuerpo, &texto, tipo.as_deref());
 }

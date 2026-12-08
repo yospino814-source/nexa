@@ -360,4 +360,32 @@ mod tests {
         assert_eq!(corpus.sections()[0].body, "Desde $50.000 al mes.");
         fs::remove_dir_all(dir).ok();
     }
+
+    #[test]
+    fn carga_igual_una_seccion_con_finales_de_linea_windows() {
+        let linux = dir_with(&[("precios.md", VALID)]);
+        let windows = dir_with(&[("precios.md", &VALID.replace('\n', "\r\n"))]);
+
+        let esperado = Corpus::load(&linux, 10_000).expect("corpus de referencia");
+        let con_crlf = Corpus::load(&windows, 10_000).expect("corpus con CRLF");
+
+        assert_eq!(con_crlf.len(), 1);
+        assert_eq!(con_crlf.sections(), esperado.sections());
+        assert_eq!(con_crlf.sections()[0].body, "Desde $50.000 al mes.");
+        fs::remove_dir_all(linux).ok();
+        fs::remove_dir_all(windows).ok();
+    }
+
+    #[test]
+    fn conserva_una_linea_de_guiones_dentro_del_cuerpo() {
+        // El frontmatter cierra en el primer `---` solo: una regla markdown en
+        // el cuerpo no vuelve a cerrarlo ni se pierde.
+        let con_regla = VALID.replace("Desde $50.000 al mes.", "Antes.\n\n---\n\nDespués.");
+        let dir = dir_with(&[("precios.md", &con_regla)]);
+        let corpus = Corpus::load(&dir, 10_000).expect("corpus válido");
+
+        assert_eq!(corpus.len(), 1);
+        assert_eq!(corpus.sections()[0].body, "Antes.\n\n---\n\nDespués.");
+        fs::remove_dir_all(dir).ok();
+    }
 }

@@ -202,6 +202,11 @@ impl Limiter {
 /// nueva dejaba afuera a una IP que nunca gastó su cupo, que es justo lo que
 /// busca una inundación de IPs. El mapa sigue acotado y el cupo por clave se
 /// sigue cortando como siempre.
+///
+/// Costo aceptado: desalojar puede reiniciar el contador de una clave que ya
+/// había agotado su cupo. Se acepta porque lo acotan el tope global de la
+/// ventana y el presupuesto diario de tokens; rechazar la clave nueva, en
+/// cambio, dejaba afuera a visitantes legítimos durante toda la ventana.
 fn contar<K: std::hash::Hash + Eq + Clone>(
     mapa: &mut HashMap<K, Ventana>,
     clave: K,
@@ -345,6 +350,26 @@ mod tests {
         // ...y su cupo propio sigue cortando.
         assert!(!limiter.permite(ip("10.0.0.1")));
         assert_eq!(limiter.entradas(), 1);
+    }
+
+    #[test]
+    fn con_el_mapa_en_el_tope_real_una_ip_nueva_sigue_pasando() {
+        use std::net::Ipv4Addr;
+
+        let limiter = Limiter::new(1, Duration::from_secs(600), 1_000_000);
+
+        // Ventana larga: nada vence, así que el mapa llega al tope real.
+        for n in 1u32..=10_000 {
+            assert!(
+                limiter.permite(IpAddr::V4(Ipv4Addr::from(n))),
+                "la ip {n} no gastó su cupo"
+            );
+        }
+        assert_eq!(limiter.entradas(), 10_000);
+
+        // Una IP nueva entra igual: desaloja a la ventana más vieja.
+        assert!(limiter.permite(IpAddr::V4(Ipv4Addr::from(20_001))));
+        assert_eq!(limiter.entradas(), 10_000);
     }
 
     #[test]
