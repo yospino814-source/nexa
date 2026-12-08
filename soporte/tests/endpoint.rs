@@ -351,7 +351,24 @@ async fn sin_content_type_responde_400_con_el_sobre_de_error() {
 }
 
 #[tokio::test]
-async fn sin_messages_responde_400_con_el_sobre_de_error() {
+async fn un_session_id_que_no_es_v4_responde_400() {
+    let state = estado(config_de_prueba(), None);
+
+    let (status, cuerpo, _) = pedir(
+        state,
+        chat(
+            "10.0.0.1:50000",
+            &una_pregunta("2c5ea4c0-4067-11e9-8bad-9b1deb4d3b7d"),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(cuerpo["error"], "session_id debe ser un UUID v4");
+}
+
+#[tokio::test]
+async fn un_campo_faltante_responde_400_con_el_sobre_de_error() {
     let state = estado(config_de_prueba(), None);
     let incompleto = json!({ "session_id": SESION });
 

@@ -188,7 +188,7 @@ pub async fn chat(
 /// Valida el cuerpo y devuelve los turnos listos para el modelo.
 pub fn validar(request: &ChatRequest) -> Result<Vec<ChatTurn>, ChatError> {
     if !es_uuid(&request.session_id) {
-        return Err(ChatError::BadRequest("session_id debe ser un UUID"));
+        return Err(ChatError::BadRequest("session_id debe ser un UUID v4"));
     }
     if request.messages.is_empty() {
         return Err(ChatError::BadRequest("falta el mensaje"));
@@ -233,15 +233,20 @@ pub fn validar(request: &ChatRequest) -> Result<Vec<ChatTurn>, ChatError> {
     Ok(turns)
 }
 
+/// `session_id` es el UUID v4 que genera `crypto.randomUUID()`, no cualquier
+/// cadena con forma de UUID: se exige la versión 4 y la variante RFC 4122.
 fn es_uuid(value: &str) -> bool {
     let bytes = value.as_bytes();
     if bytes.len() != 36 {
         return false;
     }
-    bytes.iter().enumerate().all(|(index, byte)| match index {
+
+    let forma = bytes.iter().enumerate().all(|(index, byte)| match index {
         8 | 13 | 18 | 23 => *byte == b'-',
         _ => byte.is_ascii_hexdigit(),
-    })
+    });
+
+    forma && bytes[14] == b'4' && matches!(bytes[19], b'8' | b'9' | b'a' | b'b' | b'A' | b'B')
 }
 
 /// System prompt: reglas fijas más el corpus completo, con sus ids citables.
@@ -431,8 +436,25 @@ mod tests {
         req.session_id = "abc".to_string();
         assert!(matches!(
             validar(&req),
-            Err(ChatError::BadRequest("session_id debe ser un UUID"))
+            Err(ChatError::BadRequest("session_id debe ser un UUID v4"))
         ));
+    }
+
+    #[test]
+    fn acepta_el_uuid_v4_que_genera_el_navegador() {
+        assert!(es_uuid("0b6a3f36-1b4a-4a5b-9c1d-2f6e7d8c9a01"));
+    }
+
+    #[test]
+    fn rechaza_un_uuid_de_otra_version() {
+        // Misma forma que un v4: sólo cambia el dígito de versión.
+        assert!(!es_uuid("2c5ea4c0-4067-11e9-8bad-9b1deb4d3b7d"));
+        assert!(!es_uuid("0b6a3f36-1b4a-5a5b-9c1d-2f6e7d8c9a01"));
+    }
+
+    #[test]
+    fn rechaza_un_uuid_con_variante_rfc_4122_invalida() {
+        assert!(!es_uuid("0b6a3f36-1b4a-4a5b-1c1d-2f6e7d8c9a01"));
     }
 
     #[test]
