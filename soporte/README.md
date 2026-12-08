@@ -122,7 +122,23 @@ cd soporte && ./scripts/test.sh
   para reintentar. Nunca inventa una respuesta.
 - **Privacidad**: se manda al proveedor lo que el visitante escribe. No se piden datos
   personales ni se envían datos de ningún negocio.
-- **Logs**: una línea por turno con `session_id`, cantidad de mensajes, tokens y fuentes.
+- **Logs**: una línea por turno, sin datos personales, con `session_id` (el id de
+  correlación entre el widget y el servidor: el mismo en toda la conversación),
+  `latencia_ms`, `prompt_tokens`, `completion_tokens`, `prompt_cache_hit_tokens`,
+  `prompt_cache_miss_tokens`, `fuentes` y `escalate`.
+- **Cómo leer la línea del turno**: `latencia_ms` son los milisegundos desde que entra
+  el handler hasta que se arma la respuesta: es lo que espera el visitante, no sólo la
+  llamada al modelo. Los dos campos de caché dicen cuánta entrada salió del caché del
+  proveedor (`hit`) y cuánta hubo que procesar de nuevo (`miss`); los dos suman
+  `prompt_tokens`. Si el proveedor no los informa, quedan en cero y el turno funciona
+  igual.
+- **Caché del proveedor**: no se activa nada, DeepSeek cachea prefijos en disco solo.
+  Un hit se factura del orden de un 10% del input normal, y sólo acierta si el prefijo
+  es idéntico desde el token cero: por eso el corpus va siempre al inicio del system
+  prompt y en el mismo orden (sus secciones ordenadas por `id`). Meter algo variable
+  adelante —una fecha, un nombre— rompe el prefijo y no se ahorra nada. Cachear no
+  descuenta del presupuesto diario: un hit sigue contando como token de entrada, así que
+  el tope queda conservador y el ahorro real se ve en la factura, no en el cupo.
 - **Apagado**: `SIGTERM` (lo que manda Docker) y `SIGINT` cierran en orden. El drenaje tiene
   tope —`SUPPORT_TIMEOUT_SECS` más 2 s, para que la consulta más larga pueda terminar— y
   después el proceso corta igual; el `stop_grace_period` del compose (20 s) queda por encima

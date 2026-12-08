@@ -3,6 +3,7 @@
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
+use std::time::Instant;
 
 use axum::{
     Json,
@@ -89,6 +90,10 @@ pub async fn chat(
     headers: HeaderMap,
     payload: Result<Json<ChatRequest>, JsonRejection>,
 ) -> Result<Json<ChatResponse>, ChatError> {
+    // La latencia se mide desde que entra el handler: es lo que espera el
+    // visitante, no sólo lo que tarda el proveedor.
+    let inicio = Instant::now();
+
     if !state.config.enabled {
         return Err(ChatError::Unavailable);
     }
@@ -171,8 +176,11 @@ pub async fn chat(
     tracing::info!(
         session_id = %request.session_id,
         mensajes = turns.len(),
+        latencia_ms = inicio.elapsed().as_millis() as u64,
         prompt_tokens = completion.prompt_tokens,
         completion_tokens = completion.completion_tokens,
+        prompt_cache_hit_tokens = completion.prompt_cache_hit_tokens,
+        prompt_cache_miss_tokens = completion.prompt_cache_miss_tokens,
         fuentes = sources.len(),
         escalate,
         "turno respondido"
