@@ -845,7 +845,13 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
         script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
         script.async = true;
         script.onload = function () { montarTurnstile(clave); };
-        script.onerror = function () { resolverPendiente(null); };
+        script.onerror = function () {
+          // Si el script no carga, se descarta y se permite reintentar en el
+          // próximo mensaje: sin esto la espera quedaría colgada para siempre.
+          scriptPedido = false;
+          if (script.parentNode) script.parentNode.removeChild(script);
+          resolverPendiente(null);
+        };
         document.head.appendChild(script);
         return;
       }
