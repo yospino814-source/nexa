@@ -131,11 +131,20 @@ fn get(uri: &str) -> Request<Body> {
 }
 
 fn chat(peer: &str, cuerpo: &Value) -> Request<Body> {
-    Request::builder()
+    chat_crudo(peer, &cuerpo.to_string(), true)
+}
+
+fn chat_crudo(peer: &str, cuerpo: &str, con_content_type: bool) -> Request<Body> {
+    let builder = Request::builder()
         .method("POST")
         .uri("/v1/soporte/chat")
-        .extension(ConnectInfo(ip(peer)))
-        .header(header::CONTENT_TYPE, "application/json")
+        .extension(ConnectInfo(ip(peer)));
+    let builder = if con_content_type {
+        builder.header(header::CONTENT_TYPE, "application/json")
+    } else {
+        builder
+    };
+    builder
         .body(Body::from(cuerpo.to_string()))
         .expect("request")
 }
@@ -301,4 +310,56 @@ async fn sin_presupuesto_de_tokens_responde_429_y_no_llama_al_modelo() {
 
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(cuerpo["error"], "Probá de nuevo en un rato");
+}
+
+/// Exige el sobre `{error}`: el widget y cualquier cliente leen el motivo del
+/// cuerpo, no del status ni de un texto plano de Axum.
+fn exigir_sobre_de_error(status: StatusCode, cuerpo: &Value, texto: &str) {
+    assert_eq!(status, StatusCode::BAD_REQUEST, "cuerpo: {texto}");
+    assert!(
+        cuerpo["error"]
+            .as_str()
+            .is_some_and(|motivo| !motivo.is_empty()),
+        "el cuerpo no trae el sobre {{error}}: {texto}"
+    );
+}
+
+#[tokio::test]
+async fn el_cuerpo_malformado_responde_400_con_el_sobre_de_error() {
+    let state = estado(config_de_prueba(), None);
+
+    let (status, cuerpo, texto) = pedir(
+        state,
+        chat_crudo("10.0.0.1:50000", "{esto no es json", true),
+    )
+    .await;
+
+    exigir_sobre_de_error(status, &cuerpo, &texto);
+}
+
+#[tokio::test]
+async fn sin_content_type_responde_400_con_el_sobre_de_error() {
+    let state = estado(config_de_prueba(), None);
+
+    let (status, cuerpo, texto) = pedir(
+        state,
+        chat_crudo("10.0.0.1:50000", &una_pregunta(SESION).to_string(), false),
+    )
+    .await;
+
+    exigir_sobre_de_error(status, &cuerpo, &texto);
+}
+
+#[tokio::test]
+async fn sin_messages_responde_400_con_el_sobre_de_error() {
+    let state = estado(config_de_prueba(), None);
+    let incompleto = json!({ "session_id": SESION });
+
+    let (status, cuerpo, texto) = pedir(
+        state,
+        chat_crudo("10.0.0.1:50000", &incompleto.to_string(), true),
+    )
+    .await;
+
+    exigir_sobre_de_error(status, &cuerpo, &texto);
 }

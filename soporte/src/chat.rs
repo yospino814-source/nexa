@@ -8,6 +8,7 @@ use axum::{
     Json,
     extract::ConnectInfo,
     extract::State,
+    extract::rejection::JsonRejection,
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
@@ -20,6 +21,11 @@ use crate::llm::{ChatTurn, Role};
 
 /// Mensaje que muestra el widget cuando el servicio no está configurado.
 pub const TEXTO_APAGADO: &str = "Todavía no estoy activada en este servidor";
+
+/// Motivo único para cualquier cuerpo que no se pueda leer. El contrato promete
+/// el mismo sobre `{error}` en todos los rechazos, no sólo en los de validación.
+pub const TEXTO_CUERPO_INVALIDO: &str =
+    "no pude leer la consulta: tiene que ser JSON con session_id y messages";
 
 pub const MAX_MENSAJES: usize = 12;
 pub const MAX_CARACTERES: usize = 1500;
@@ -81,11 +87,18 @@ pub async fn chat(
     State(state): State<Arc<AppState>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
-    Json(request): Json<ChatRequest>,
+    payload: Result<Json<ChatRequest>, JsonRejection>,
 ) -> Result<Json<ChatResponse>, ChatError> {
     if !state.config.enabled {
         return Err(ChatError::Unavailable);
     }
+
+    // Axum rechaza el cuerpo ilegíble con texto plano y con status variable
+    // (400, 415 o 422): se traduce al mismo sobre que el resto del endpoint.
+    let Json(request) = payload.map_err(|rejection| {
+        tracing::info!(motivo = %rejection, "no se pudo leer el cuerpo");
+        ChatError::BadRequest(TEXTO_CUERPO_INVALIDO)
+    })?;
 
     let ip = client_ip(&headers, peer, state.config.trust_proxy);
     if !state.limiter.permite(ip) {
