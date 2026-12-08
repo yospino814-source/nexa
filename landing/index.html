@@ -733,10 +733,13 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
 
     // Una conexión colgada no puede dejar el chat en "Pensando…" hasta recargar
     // la página: cada llamada se corta sola. El chat da más margen porque el
-    // servicio corta al proveedor a los 12 s.
+    // servicio corta al proveedor a los 12 s; el token espera más todavía porque
+    // un desafío de Turnstile legítimo puede tardar.
     var MS_CONFIG = 5000;
-    var MS_TOKEN = 10000;
+    var MS_TOKEN = 60000;
     var MS_CHAT = 20000;
+    // Marca de "no llegó el token": con Turnstile activo el servicio lo exige.
+    var SIN_TOKEN = "sin-token";
 
     function pedirConTiempo(url, opciones, ms) {
       var control = new AbortController();
@@ -857,14 +860,18 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
     function pedirToken() {
       return pedirSitekey().then(function (clave) {
         if (!clave) return null;
-        if (tokenListo) return conTiempoMaximo(tokenListo, MS_TOKEN, null);
-
-        tokenListo = new Promise(function (resolver) {
-          resolverActual = resolver;
-          montarTurnstile(clave);
-        });
-
-        return conTiempoMaximo(tokenListo, MS_TOKEN, null);
+        if (!tokenListo) {
+          tokenListo = new Promise(function (resolver) {
+            resolverActual = resolver;
+            montarTurnstile(clave);
+          });
+        }
+        return conTiempoMaximo(tokenListo, MS_TOKEN, SIN_TOKEN);
+      }).then(function (token) {
+        // Sin token no se manda la consulta: el servicio respondería 400. Es
+        // mejor avisar que gastar el turno en un rechazo seguro.
+        if (token === SIN_TOKEN) throw new Error(SIN_TOKEN);
+        return token;
       });
     }
 
@@ -944,9 +951,13 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
           var mensaje = resultado.cuerpo.error || "No pude responder ahora. Probá de nuevo en un rato.";
           pintar(mensaje, "bot");
         }
-      }).catch(function () {
+      }).catch(function (error) {
         pensando.remove();
-        pintar("No pude conectarme. Revisá la conexión y probá de nuevo.", "bot");
+        if (error && error.message === SIN_TOKEN) {
+          pintar("No pude verificar que seas una persona. Probá de nuevo.", "bot");
+        } else {
+          pintar("No pude conectarme. Revisá la conexión y probá de nuevo.", "bot");
+        }
       }).then(function () {
         ocupado = false;
         // El token de Turnstile no se puede reutilizar: el próximo mensaje pide otro.
