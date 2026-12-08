@@ -66,7 +66,7 @@ Todo rechazo del chat sale con el mismo sobre `{"error":"<motivo>"}` y
 | `400` | Cuerpo ilegíble (JSON malformado, campo faltante, sin `content-type`), `session_id` que no es UUID v4, conversación inválida o Turnstile sin verificar. |
 | `429` | Se agotó la ventana de la IP, la del `session_id`, la del servicio o el presupuesto diario de tokens. |
 | `502` | El proveedor falló o no contestó a tiempo. |
-| `503` | `SUPPORT_ENABLED=false` o sin `SUPPORT_LLM_API_KEY`. |
+| `503` | `SUPPORT_ENABLED=false` o sin `SUPPORT_LLM_API_KEY`. Con `SUPPORT_ENABLED=false` el chat responde `503` siempre, incluso si el cuerpo viene ilegíble: el interruptor se mira antes de parsear, así que gana sobre el `400`. |
 
 ## Corpus
 
