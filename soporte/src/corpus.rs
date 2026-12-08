@@ -158,6 +158,21 @@ impl Corpus {
     }
 }
 
+/// Posición del cierre del frontmatter: sólo lo cierra una línea que sea
+/// exactamente `---` (se toleran espacios al final). Buscar `"\n---"` truncaba
+/// la sección en cuanto una línea empezaba con guiones.
+fn fin_del_frontmatter(texto: &str) -> Option<(usize, usize)> {
+    let mut offset = 0;
+    for linea in texto.split_inclusive('\n') {
+        let inicio = offset;
+        offset += linea.len();
+        if linea.trim_end() == "---" {
+            return Some((inicio, offset));
+        }
+    }
+    None
+}
+
 fn parse_section(raw: &str, path: &Path) -> Result<Section, CorpusError> {
     let text = raw.replace("\r\n", "\n");
     let body_start = text
@@ -166,14 +181,13 @@ fn parse_section(raw: &str, path: &Path) -> Result<Section, CorpusError> {
             path: path.to_path_buf(),
         })?;
 
-    let close = body_start
-        .find("\n---")
-        .ok_or_else(|| CorpusError::MissingFrontmatter {
+    let (cierre, despues) =
+        fin_del_frontmatter(body_start).ok_or_else(|| CorpusError::MissingFrontmatter {
             path: path.to_path_buf(),
         })?;
 
-    let frontmatter = &body_start[..close];
-    let body = body_start[close + 4..].trim().to_string();
+    let frontmatter = &body_start[..cierre];
+    let body = body_start[despues..].trim().to_string();
 
     let mut id = String::new();
     let mut title = String::new();
@@ -321,6 +335,29 @@ mod tests {
         let error = Corpus::load(&dir, 10_000).expect_err("sin secciones");
 
         assert!(matches!(error, CorpusError::Empty { .. }));
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn el_cierre_del_frontmatter_tiene_que_ser_una_linea_sola() {
+        // Una línea que sólo empieza con `---` no cierra el frontmatter: si no,
+        // la sección se trunca en silencio y pierde los campos que vienen después.
+        let con_guiones = "---\nid: precios\ntitulo: Precios\nactualizado: 2026-12-06\n---pega\npublico: true\n---\n\nDesde $50.000 al mes.\n";
+        let dir = dir_with(&[("precios.md", con_guiones)]);
+        let corpus = Corpus::load(&dir, 10_000).expect("corpus válido");
+
+        assert_eq!(corpus.len(), 1);
+        assert_eq!(corpus.sections()[0].body, "Desde $50.000 al mes.");
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn tolera_espacios_despues_del_cierre() {
+        let con_espacios = VALID.replace("publico: true\n---", "publico: true\n---   ");
+        let dir = dir_with(&[("precios.md", &con_espacios)]);
+        let corpus = Corpus::load(&dir, 10_000).expect("corpus válido");
+
+        assert_eq!(corpus.sections()[0].body, "Desde $50.000 al mes.");
         fs::remove_dir_all(dir).ok();
     }
 }
