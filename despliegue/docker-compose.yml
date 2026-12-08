@@ -72,6 +72,9 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+    # Tiene que superar el drenaje del servicio (SUPPORT_TIMEOUT_SECS + 2 s, 14 s
+    # por defecto): si no, Docker manda SIGKILL antes de que el cierre termine.
+    stop_grace_period: 20s
     mem_limit: 256m
     logging: *logs
 

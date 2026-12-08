@@ -1,5 +1,6 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use nexa_soporte::{AppState, app, config::Config, corpus::Corpus, llm::LlmClient};
 use tracing::{info, warn};
@@ -42,6 +43,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     let port = config.port;
+    // El drenaje tiene que durar más que la petición más larga posible: la
+    // llamada al proveedor corta en `SUPPORT_TIMEOUT_SECS`, así que se le suman
+    // dos segundos. El `stop_grace_period` del compose queda por encima.
+    let tope_drenaje = Duration::from_secs(
+        config
+            .llm
+            .as_ref()
+            .map_or(DRENAJE_SIN_LLM_SECS, |llm| llm.timeout_secs + 2),
+    );
     let state = Arc::new(AppState::new(config, corpus, llm));
 
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
@@ -51,7 +61,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         listener,
         app(state).into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .with_graceful_shutdown(shutdown_signal())
+    .with_graceful_shutdown(apagar(tope_drenaje))
     .await?;
 
     Ok(())
@@ -94,4 +104,25 @@ async fn shutdown_signal() {
         _ = interrumpir => {}
         _ = terminar => {}
     }
+}
+
+/// Tope del cierre ordenado cuando el servicio no tiene proveedor configurado
+/// (sin llamadas en vuelo, no hay nada que esperar).
+const DRENAJE_SIN_LLM_SECS: u64 = 2;
+
+/// Escucha la señal, deja drenar al servidor y, si el drenaje no termina dentro
+/// de `tope`, corta igual. Sin ese tope, una conexión que no cierra deja el
+/// proceso vivo hasta que Docker lo mata con SIGKILL, que es justo lo que la
+/// señal buscaba evitar.
+async fn apagar(tope: Duration) {
+    shutdown_signal().await;
+
+    tokio::spawn(async move {
+        tokio::time::sleep(tope).await;
+        warn!(
+            segundos = tope.as_secs(),
+            "el drenaje no terminó a tiempo: cortando igual"
+        );
+        std::process::exit(0);
+    });
 }

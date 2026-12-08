@@ -123,3 +123,7 @@ cd soporte && ./scripts/test.sh
 - **Privacidad**: se manda al proveedor lo que el visitante escribe. No se piden datos
   personales ni se envían datos de ningún negocio.
 - **Logs**: una línea por turno con `session_id`, cantidad de mensajes, tokens y fuentes.
+- **Apagado**: `SIGTERM` (lo que manda Docker) y `SIGINT` cierran en orden. El drenaje tiene
+  tope —`SUPPORT_TIMEOUT_SECS` más 2 s, para que la consulta más larga pueda terminar— y
+  después el proceso corta igual; el `stop_grace_period` del compose (20 s) queda por encima
+  para que el corte ordenado gane al `SIGKILL`.
