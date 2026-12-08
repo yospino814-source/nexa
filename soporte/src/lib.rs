@@ -32,10 +32,12 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(config: Config, corpus: Corpus, llm: Option<LlmClient>) -> Self {
-        let limiter = Limiter::new(
+        let limiter = Limiter::with_limits(
             config.rate_per_ip,
             Duration::from_secs(config.rate_window_secs),
             config.daily_token_budget,
+            config.global_rate_per_window,
+            config.session_max_turns,
         );
 
         Self {
@@ -75,4 +77,59 @@ async fn health(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
         },
         "tokens_del_dia": state.limiter.tokens_del_dia(),
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config_de_prueba(session_max_turns: u32) -> Config {
+        Config {
+            port: 8081,
+            enabled: true,
+            corpus_dir: "corpus".into(),
+            corpus_max_bytes: 100_000,
+            llm: None,
+            turnstile_secret: None,
+            turnstile_site_key: None,
+            turnstile_url: crate::limitador::TURNSTILE_URL.to_string(),
+            daily_token_budget: 1_000,
+            rate_per_ip: 8,
+            rate_window_secs: 3_600,
+            global_rate_per_window: crate::limitador::MAX_GLOBAL,
+            session_max_turns,
+            trust_proxy: false,
+            database_url: None,
+        }
+    }
+
+    fn corpus_de_prueba() -> Corpus {
+        let dir = std::env::temp_dir().join(format!(
+            "corpus-lib-{}-{:?}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("reloj")
+                .as_nanos(),
+            std::thread::current().id()
+        ));
+        std::fs::create_dir_all(&dir).expect("dir");
+        std::fs::write(
+            dir.join("precios.md"),
+            "---\nid: planes-y-precios\ntitulo: Planes y precios\nactualizado: 2026-12-06\npublico: true\n---\n\nInicio cuesta $50.000.\n",
+        )
+        .expect("archivo");
+        let corpus = Corpus::load(&dir, 100_000).expect("corpus");
+        std::fs::remove_dir_all(dir).ok();
+        corpus
+    }
+
+    #[test]
+    fn el_tope_por_sesion_sale_de_la_configuracion() {
+        let state = AppState::new(config_de_prueba(1), corpus_de_prueba(), None);
+
+        // Con el defecto de `Limiter::new` (30) esta segunda llamada pasaría.
+        assert!(state.limiter.permitir_sesion("sesion-a"));
+        assert!(!state.limiter.permitir_sesion("sesion-a"));
+        assert!(state.limiter.permitir_sesion("sesion-b"));
+    }
 }

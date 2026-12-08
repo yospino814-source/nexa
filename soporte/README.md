@@ -10,8 +10,8 @@ JWT de Supabase y no usa la capa multi-tenant. Un visitante anónimo no tiene te
 ## Cómo funciona
 
 1. El widget de `landing/index.html` manda la conversación a `POST /v1/soporte/chat`.
-2. El servicio valida la entrada, aplica el límite por IP y el presupuesto de tokens,
-   y opcionalmente verifica Turnstile.
+2. El servicio valida la entrada, aplica el límite por IP, el tope por sesión, el
+   límite global y el presupuesto de tokens, y opcionalmente verifica Turnstile.
 3. Arma el system prompt con el corpus completo y llama al proveedor (`/chat/completions`
    con dialecto OpenAI; por defecto DeepSeek).
 4. El modelo cita secciones con marcas `[[id]]`. El servicio las extrae, las borra del
@@ -39,6 +39,8 @@ Todas se leen al arrancar. Ninguna clave va en el repositorio: van en `soporte/.
 | `SUPPORT_DAILY_TOKEN_BUDGET` | `400000` | Presupuesto diario de tokens. |
 | `SUPPORT_RATE_PER_IP` | `8` | Mensajes por IP en la ventana. |
 | `SUPPORT_RATE_WINDOW_SECS` | `3600` | Tamaño de la ventana del límite. |
+| `SUPPORT_GLOBAL_RATE_PER_WINDOW` | `200` | Turnos por ventana en todo el servicio, sumando todas las IPs. |
+| `SUPPORT_SESSION_MAX_TURNS` | `30` | Turnos por sesión del navegador en la ventana. |
 | `SUPPORT_TRUST_PROXY` | `false` | Tomar la IP de `X-Forwarded-For`. En el VPS va `true`. |
 | `DATABASE_URL` | vacía | Reservado para persistencia; sin ella no se guarda nada. |
 | `RUST_LOG` | `info` | Nivel de logs. |
@@ -97,9 +99,10 @@ cd soporte && ./scripts/test.sh
 
 ## Operación
 
-- **Costo**: cada turno gasta tokens del proveedor. El presupuesto diario y el límite
-  por IP son la primera defensa; el interruptor `SUPPORT_ENABLED=false` corta el chat
-  sin bajar el servicio.
+- **Costo**: cada turno gasta tokens del proveedor. El presupuesto diario (que nunca
+  se pasa del tope, aunque el proveedor informe más gasto que la estimación), el
+  límite por IP, el tope por sesión y el límite global son la defensa; el interruptor
+  `SUPPORT_ENABLED=false` corta el chat sin bajar el servicio.
 - **Degradación**: si el proveedor falla o tarda, el chat responde 502 con un mensaje
   para reintentar. Nunca inventa una respuesta.
 - **Privacidad**: se manda al proveedor lo que el visitante escribe. No se piden datos

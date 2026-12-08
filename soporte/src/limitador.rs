@@ -1,6 +1,7 @@
-//! Anti-abuso del bot público: verificación de Turnstile, límite por IP y
-//! presupuesto diario de tokens. Todo en memoria: si el proceso se reinicia,
-//! los contadores vuelven a cero, que es aceptable para un bot público.
+//! Anti-abuso del bot público: verificación de Turnstile, límites por IP, por
+//! sesión y global, y presupuesto diario de tokens. Todo en memoria: si el
+//! proceso se reinicia, los contadores vuelven a cero, que es aceptable para un
+//! bot público.
 
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -10,8 +11,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 /// Verificación anti-bots de Cloudflare.
 pub const TURNSTILE_URL: &str = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
-/// Tope de IPs seguidas a la vez: sin poda el mapa crece sin límite.
+/// Tope de IPs y de sesiones seguidas a la vez: sin poda los mapas crecen sin
+/// límite.
 const MAX_IPS: usize = 10_000;
+const MAX_SESIONES: usize = 10_000;
+
+/// Topes por defecto del límite global y del tope de turnos por sesión.
+pub const MAX_GLOBAL: u32 = 200;
+pub const MAX_SESION: u32 = 30;
 
 struct Ventana {
     inicio: Instant,
@@ -25,30 +32,60 @@ struct Presupuesto {
 
 pub struct Limiter {
     por_ip: Mutex<HashMap<IpAddr, Ventana>>,
+    por_sesion: Mutex<HashMap<String, Ventana>>,
+    global: Mutex<Ventana>,
     presupuesto: Mutex<Presupuesto>,
     max_por_ip: u32,
+    max_global: u32,
+    max_por_sesion: u32,
     ventana: Duration,
     tope_diario: u64,
     tope_ips: usize,
+    tope_sesiones: usize,
 }
 
 impl Limiter {
     pub fn new(max_por_ip: u32, ventana: Duration, tope_diario: u64) -> Self {
-        Self::with_cap(max_por_ip, ventana, tope_diario, MAX_IPS)
+        Self::with_limits(max_por_ip, ventana, tope_diario, MAX_GLOBAL, MAX_SESION)
     }
 
-    fn with_cap(max_por_ip: u32, ventana: Duration, tope_diario: u64, tope_ips: usize) -> Self {
+    /// Igual que `new` pero con los topes a la vista: lo usan las pruebas para
+    /// fijarlos sin depender de los defectos.
+    pub fn with_limits(
+        max_por_ip: u32,
+        ventana: Duration,
+        tope_diario: u64,
+        max_global: u32,
+        max_por_sesion: u32,
+    ) -> Self {
         Self {
             por_ip: Mutex::new(HashMap::new()),
+            por_sesion: Mutex::new(HashMap::new()),
+            global: Mutex::new(Ventana {
+                inicio: Instant::now(),
+                usos: 0,
+            }),
             presupuesto: Mutex::new(Presupuesto {
                 dia: dia_actual(),
                 tokens: 0,
             }),
             max_por_ip,
+            max_global,
+            max_por_sesion,
             ventana,
             tope_diario,
-            tope_ips,
+            tope_ips: MAX_IPS,
+            tope_sesiones: MAX_SESIONES,
         }
+    }
+
+    /// Sólo para las pruebas: acota también los mapas para poder podarlos.
+    #[cfg(test)]
+    fn with_cap(max_por_ip: u32, ventana: Duration, tope_diario: u64, tope_ips: usize) -> Self {
+        let mut limiter = Self::new(max_por_ip, ventana, tope_diario);
+        limiter.tope_ips = tope_ips;
+        limiter.tope_sesiones = tope_ips;
+        limiter
     }
 
     /// Cuántas IPs se están siguiendo ahora mismo; sólo para las pruebas.
@@ -66,27 +103,38 @@ impl Limiter {
             .por_ip
             .lock()
             .unwrap_or_else(|error| error.into_inner());
+        contar(&mut mapa, ip, self.ventana, self.max_por_ip, self.tope_ips)
+    }
+
+    /// Cuenta un turno para esa sesión del navegador. Falso al pasarse.
+    pub fn permitir_sesion(&self, sesion: &str) -> bool {
+        let mut mapa = self
+            .por_sesion
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        contar(
+            &mut mapa,
+            sesion.to_string(),
+            self.ventana,
+            self.max_por_sesion,
+            self.tope_sesiones,
+        )
+    }
+
+    /// Tope de turnos de todo el servicio en la ventana: sin él, unas pocas IPs
+    /// se comen el presupuesto del día y los visitantes legítimos quedan en 429.
+    pub fn permitir_global(&self) -> bool {
+        let mut ventana = self
+            .global
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         let ahora = Instant::now();
-
-        // Con el tope alcanzado se poda y, si nada venció, la IP nueva se
-        // rechaza: si no, una IP nueva por request hace crecer el mapa sin fin.
-        if mapa.len() >= self.tope_ips && !mapa.contains_key(&ip) {
-            mapa.retain(|_, v| ahora.duration_since(v.inicio) < self.ventana);
-            if mapa.len() >= self.tope_ips {
-                return false;
-            }
-        }
-
-        let ventana = mapa.entry(ip).or_insert(Ventana {
-            inicio: ahora,
-            usos: 0,
-        });
 
         if ahora.duration_since(ventana.inicio) >= self.ventana {
             ventana.inicio = ahora;
             ventana.usos = 0;
         }
-        if ventana.usos >= self.max_por_ip {
+        if ventana.usos >= self.max_global {
             return false;
         }
         ventana.usos += 1;
@@ -120,7 +168,12 @@ impl Limiter {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         if real > estimado {
-            presupuesto.tokens = presupuesto.tokens.saturating_add(real - estimado);
+            // El proveedor puede gastar más que la estimación: se suma el
+            // gasto, pero el contador nunca queda por encima del tope del día.
+            presupuesto.tokens = presupuesto
+                .tokens
+                .saturating_add(real - estimado)
+                .min(self.tope_diario);
         } else {
             presupuesto.tokens = presupuesto.tokens.saturating_sub(estimado - real);
         }
@@ -142,6 +195,41 @@ impl Limiter {
             .unwrap_or_else(|error| error.into_inner());
         presupuesto.tokens
     }
+}
+
+/// Cuenta un uso en un mapa de ventanas. Con el tope de entradas alcanzado se
+/// poda y, si nada venció, la clave nueva se rechaza: si no, una clave nueva por
+/// request hace crecer el mapa sin fin.
+fn contar<K: std::hash::Hash + Eq>(
+    mapa: &mut HashMap<K, Ventana>,
+    clave: K,
+    ventana: Duration,
+    max: u32,
+    tope_entradas: usize,
+) -> bool {
+    let ahora = Instant::now();
+
+    if mapa.len() >= tope_entradas && !mapa.contains_key(&clave) {
+        mapa.retain(|_, v| ahora.duration_since(v.inicio) < ventana);
+        if mapa.len() >= tope_entradas {
+            return false;
+        }
+    }
+
+    let celda = mapa.entry(clave).or_insert(Ventana {
+        inicio: ahora,
+        usos: 0,
+    });
+
+    if ahora.duration_since(celda.inicio) >= ventana {
+        celda.inicio = ahora;
+        celda.usos = 0;
+    }
+    if celda.usos >= max {
+        return false;
+    }
+    celda.usos += 1;
+    true
 }
 
 fn dia_actual() -> u64 {
@@ -286,6 +374,46 @@ mod tests {
         assert!(limiter.permite(ip("10.0.0.2")));
         assert!(!limiter.permite(ip("10.0.0.3")));
         assert_eq!(limiter.entradas(), 2);
+    }
+
+    #[test]
+    fn el_tope_global_corta_y_reabre_al_vencer_la_ventana() {
+        let limiter = Limiter::with_limits(10, Duration::from_millis(20), 1000, 2, 10);
+
+        assert!(limiter.permitir_global());
+        assert!(limiter.permitir_global());
+        assert!(!limiter.permitir_global());
+
+        std::thread::sleep(Duration::from_millis(30));
+        assert!(limiter.permitir_global());
+    }
+
+    #[test]
+    fn el_tope_por_sesion_no_frena_a_otra_sesion() {
+        let limiter = Limiter::with_limits(10, Duration::from_secs(60), 1000, 100, 1);
+
+        assert!(limiter.permitir_sesion("sesion-a"));
+        assert!(!limiter.permitir_sesion("sesion-a"));
+        assert!(limiter.permitir_sesion("sesion-b"));
+    }
+
+    #[test]
+    fn rechaza_la_sesion_nueva_cuando_el_mapa_esta_lleno() {
+        let limiter = Limiter::with_cap(5, Duration::from_secs(60), 1000, 2);
+
+        assert!(limiter.permitir_sesion("sesion-a"));
+        assert!(limiter.permitir_sesion("sesion-b"));
+        assert!(!limiter.permitir_sesion("sesion-c"));
+    }
+
+    #[test]
+    fn el_gasto_real_satura_en_el_tope_diario() {
+        let limiter = Limiter::new(10, Duration::from_secs(60), 100);
+
+        assert!(limiter.reservar_tokens(10));
+        limiter.ajustar_tokens(10, 500);
+        assert_eq!(limiter.tokens_del_dia(), 100);
+        assert!(!limiter.reservar_tokens(1));
     }
 
     #[tokio::test]

@@ -1,10 +1,22 @@
 use std::env;
 
 /// Error de configuración: siempre nombra la variable que falló.
-#[derive(Debug, thiserror::Error)]
+#[derive(thiserror::Error)]
 pub enum ConfigError {
     #[error("la variable {name} debe ser un número entero (valor recibido: {value})")]
     NotANumber { name: &'static str, value: String },
+    #[error(
+        "la variable {name} debe ser true o false (acepta sí/no, 1/0, on/off; valor recibido: {value})"
+    )]
+    NotABool { name: &'static str, value: String },
+}
+
+/// `main` devuelve el error de configuración y Rust lo imprime con `Debug`: se
+/// escribe como el mensaje, que es lo que el operador necesita leer al arrancar.
+impl std::fmt::Debug for ConfigError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
 }
 
 /// Parámetros del proveedor de IA. Sin clave el servicio queda apagado.
@@ -32,6 +44,10 @@ pub struct Config {
     pub daily_token_budget: u64,
     pub rate_per_ip: u32,
     pub rate_window_secs: u64,
+    /// Turnos por ventana en todo el servicio, sumando todas las IPs.
+    pub global_rate_per_window: u32,
+    /// Turnos por sesión del navegador en la ventana.
+    pub session_max_turns: u32,
     pub trust_proxy: bool,
     pub database_url: Option<String>,
 }
@@ -54,7 +70,7 @@ impl Config {
 
         Ok(Self {
             port: parse_num("PORT", 8081)?,
-            enabled: parse_bool("SUPPORT_ENABLED", true),
+            enabled: parse_bool("SUPPORT_ENABLED", true)?,
             corpus_dir: env::var("SUPPORT_CORPUS_DIR").unwrap_or_else(|_| "corpus".to_string()),
             corpus_max_bytes: parse_num("SUPPORT_CORPUS_MAX_BYTES", 48_000)?,
             llm,
@@ -65,7 +81,9 @@ impl Config {
             daily_token_budget: parse_num("SUPPORT_DAILY_TOKEN_BUDGET", 400_000)?,
             rate_per_ip: parse_num("SUPPORT_RATE_PER_IP", 8)?,
             rate_window_secs: parse_num("SUPPORT_RATE_WINDOW_SECS", 3_600)?,
-            trust_proxy: parse_bool("SUPPORT_TRUST_PROXY", false),
+            global_rate_per_window: parse_num("SUPPORT_GLOBAL_RATE_PER_WINDOW", 200)?,
+            session_max_turns: parse_num("SUPPORT_SESSION_MAX_TURNS", 30)?,
+            trust_proxy: parse_bool("SUPPORT_TRUST_PROXY", false)?,
             database_url: non_empty(env::var("DATABASE_URL").ok()),
         })
     }
@@ -100,14 +118,24 @@ fn parse_num<T: std::str::FromStr>(name: &'static str, default: T) -> Result<T, 
     }
 }
 
-fn parse_bool(name: &'static str, default: bool) -> bool {
+fn parse_bool(name: &'static str, default: bool) -> Result<bool, ConfigError> {
     match env::var(name) {
-        Ok(raw) => match raw.trim().to_ascii_lowercase().as_str() {
-            "1" | "true" | "si" | "sí" | "yes" | "on" => true,
-            "0" | "false" | "no" | "off" => false,
-            _ => default,
-        },
-        Err(_) => default,
+        Ok(raw) => interpretar_bool(name, &raw, default),
+        Err(_) => Ok(default),
+    }
+}
+
+/// Un valor desconocido no cae al defecto en silencio: con `SUPPORT_ENABLED=flase`
+/// el chat arrancaría encendido creyendo que está apagado.
+fn interpretar_bool(name: &'static str, raw: &str, default: bool) -> Result<bool, ConfigError> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "" => Ok(default),
+        "1" | "true" | "si" | "sí" | "yes" | "on" => Ok(true),
+        "0" | "false" | "no" | "off" => Ok(false),
+        _ => Err(ConfigError::NotABool {
+            name,
+            value: raw.to_string(),
+        }),
     }
 }
 
@@ -129,6 +157,8 @@ mod tests {
             daily_token_budget: 1,
             rate_per_ip: 8,
             rate_window_secs: 3_600,
+            global_rate_per_window: 200,
+            session_max_turns: 30,
             trust_proxy: false,
             database_url: None,
         };
@@ -163,11 +193,25 @@ mod tests {
             daily_token_budget: 1,
             rate_per_ip: 8,
             rate_window_secs: 3_600,
+            global_rate_per_window: 200,
+            session_max_turns: 30,
             trust_proxy: false,
             database_url: None,
         };
 
         assert_eq!(config.llm_status(), "configured");
         assert!(!config.llm_status().contains("secreto"));
+    }
+
+    #[test]
+    fn un_booleano_desconocido_falla_nombrando_la_variable_y_el_valor() {
+        // SAFETY: ninguna otra prueba lee esta variable de entorno.
+        unsafe { env::set_var("SUPPORT_ENABLED", "flase") };
+        let resultado = Config::from_env();
+        unsafe { env::remove_var("SUPPORT_ENABLED") };
+
+        let error = resultado.expect_err("flase no es un booleano").to_string();
+        assert!(error.contains("SUPPORT_ENABLED"), "{error}");
+        assert!(error.contains("flase"), "{error}");
     }
 }

@@ -89,7 +89,7 @@ pub async fn chat(
 
     let ip = client_ip(&headers, peer, state.config.trust_proxy);
     if !state.limiter.permite(ip) {
-        tracing::info!(%ip, "límite por IP alcanzado");
+        tracing::info!("límite por IP alcanzado");
         return Err(ChatError::RateLimited);
     }
 
@@ -107,6 +107,20 @@ pub async fn chat(
     let Some(llm) = state.llm.as_ref() else {
         return Err(ChatError::Unavailable);
     };
+
+    // Los dos topes se cuentan siempre, sin cortocircuito: un intento cuenta
+    // igual para el global aunque esa sesión ya esté cortada.
+    let cupo_sesion = state.limiter.permitir_sesion(&request.session_id);
+    let cupo_global = state.limiter.permitir_global();
+    if !cupo_sesion || !cupo_global {
+        tracing::info!(
+            session_id = %request.session_id,
+            cupo_sesion,
+            cupo_global,
+            "límite por sesión o global alcanzado"
+        );
+        return Err(ChatError::RateLimited);
+    }
 
     let system = system_prompt(&state.corpus);
 
@@ -133,7 +147,11 @@ pub async fn chat(
     })?;
 
     let gastado = u64::from(completion.prompt_tokens) + u64::from(completion.completion_tokens);
-    state.limiter.ajustar_tokens(estimado, gastado);
+    // Sin `usage` del proveedor no hay gasto que registrar: dejando la reserva
+    // como está, el presupuesto avanza igual en vez de devolverse entero.
+    if gastado > 0 {
+        state.limiter.ajustar_tokens(estimado, gastado);
+    }
 
     let (reply, sources, escalate) = extraer_marcas(&completion.text, &state.corpus);
 
@@ -258,9 +276,10 @@ pub fn extraer_marcas(text: &str, corpus: &Corpus) -> (String, Vec<Source>, bool
         limpio.push_str(&resto[..inicio]);
         let despues = &resto[inicio + 2..];
         let Some(fin) = despues.find("]]") else {
-            // Marca sin cerrar: se descarta el resto de la marca y se sigue.
-            resto = "";
-            break;
+            // Marca sin cerrar: se descarta sólo la marca y se conserva el texto
+            // que la sigue, por si el modelo citó bien más adelante.
+            resto = despues;
+            continue;
         };
         let marca = despues[..fin].trim();
 
@@ -500,7 +519,22 @@ mod tests {
     #[test]
     fn tolera_marca_sin_cerrar() {
         let (texto, fuentes, _) = extraer_marcas("Precio [[planes", &corpus_de_prueba());
-        assert_eq!(texto, "Precio");
+        assert_eq!(texto, "Precio planes");
         assert!(fuentes.is_empty());
+    }
+
+    #[test]
+    fn descarta_solo_la_marca_malformada_y_conserva_el_resto() {
+        let (texto, fuentes, _) = extraer_marcas(
+            "El plan Inicio cuesta $50.000 [[planes-y-precios]]. Dudas [[abre y no cierra",
+            &corpus_de_prueba(),
+        );
+
+        assert_eq!(
+            texto,
+            "El plan Inicio cuesta $50.000. Dudas abre y no cierra"
+        );
+        assert_eq!(fuentes.len(), 1);
+        assert_eq!(fuentes[0].id, "planes-y-precios");
     }
 }
