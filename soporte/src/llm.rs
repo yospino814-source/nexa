@@ -37,6 +37,13 @@ pub struct Completion {
     pub text: String,
     pub prompt_tokens: u32,
     pub completion_tokens: u32,
+    /// Tokens de entrada que salieron del caché del proveedor: un acierto se
+    /// factura mucho más barato que un token de entrada normal.
+    pub prompt_cache_hit_tokens: u32,
+    /// Tokens de entrada que hubo que procesar de nuevo. El caché del proveedor
+    /// es por prefijo: sólo acierta si el arranque del prompt es idéntico desde el
+    /// token cero, por eso el corpus va siempre primero y en el mismo orden.
+    pub prompt_cache_miss_tokens: u32,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -137,6 +144,14 @@ impl LlmClient {
                 .usage
                 .as_ref()
                 .map_or(0, |usage| usage.completion_tokens),
+            prompt_cache_hit_tokens: parsed
+                .usage
+                .as_ref()
+                .map_or(0, |usage| usage.prompt_cache_hit_tokens),
+            prompt_cache_miss_tokens: parsed
+                .usage
+                .as_ref()
+                .map_or(0, |usage| usage.prompt_cache_miss_tokens),
         })
     }
 }
@@ -186,6 +201,13 @@ struct Usage {
     prompt_tokens: u32,
     #[serde(default)]
     completion_tokens: u32,
+    // Caché del proveedor: un hit se factura mucho más barato que un token de
+    // entrada normal. `default` porque no todos los proveedores compatibles los
+    // mandan; si faltan, se reportan en cero y el turno funciona igual.
+    #[serde(default)]
+    prompt_cache_hit_tokens: u32,
+    #[serde(default)]
+    prompt_cache_miss_tokens: u32,
 }
 
 #[cfg(test)]
@@ -226,6 +248,8 @@ mod tests {
 
     const OK_BODY: &str = r#"{"choices":[{"message":{"content":"El plan Inicio cuesta $50.000 al mes."}}],"usage":{"prompt_tokens":120,"completion_tokens":14}}"#;
 
+    const CACHE_BODY: &str = r#"{"choices":[{"message":{"content":"Desde $50.000 al mes."}}],"usage":{"prompt_tokens":120,"completion_tokens":14,"prompt_cache_hit_tokens":112,"prompt_cache_miss_tokens":8}}"#;
+
     #[tokio::test]
     async fn devuelve_el_texto_y_los_tokens() {
         let base_url = fake_server("200 OK", OK_BODY).await;
@@ -245,6 +269,28 @@ mod tests {
         assert_eq!(completion.text, "El plan Inicio cuesta $50.000 al mes.");
         assert_eq!(completion.prompt_tokens, 120);
         assert_eq!(completion.completion_tokens, 14);
+        // Sin campos de caché en el sobre, el turno sigue y se reporta cero.
+        assert_eq!(completion.prompt_cache_hit_tokens, 0);
+        assert_eq!(completion.prompt_cache_miss_tokens, 0);
+    }
+
+    #[tokio::test]
+    async fn lee_los_tokens_de_cache_del_proveedor() {
+        let base_url = fake_server("200 OK", CACHE_BODY).await;
+        let client = LlmClient::new(config(base_url)).expect("cliente");
+
+        let completion = client
+            .complete("sos el bot de Nexa", &[])
+            .await
+            .expect("respuesta ok");
+
+        assert_eq!(completion.prompt_tokens, 120);
+        assert_eq!(completion.prompt_cache_hit_tokens, 112);
+        assert_eq!(completion.prompt_cache_miss_tokens, 8);
+        assert_eq!(
+            completion.prompt_cache_hit_tokens + completion.prompt_cache_miss_tokens,
+            completion.prompt_tokens
+        );
     }
 
     #[tokio::test]
