@@ -60,14 +60,14 @@ por IP, sesión, global o presupuesto agotado, 400 también con cuerpo malformad
 
 ## Tasks
 
-- T1 · Andamiaje de pruebas del endpoint con Axum en memoria (dev-deps + `soporte/tests/endpoint.rs` con health, config pública, 503 sin clave, 200 con proveedor falso) — S9 — inline — `feat/soporte-bot`
-- T2 · Todo rechazo del endpoint responde el sobre `{error}` (JSON malformado incluido) — S3 — inline — misma rama
-- T3 · `session_id` exige UUID v4 (versión y variante), no sólo forma — S4 — inline — misma rama
-- T4 · El limitador admite una IP nueva con el mapa lleno desalojando la ventana más vieja — S2 — inline — misma rama
-- T5 · El frontmatter del corpus cierra sólo en una línea `---` sola — S6 — inline — misma rama
-- T6 · Apagado ordenado con SIGTERM además de SIGINT — S5 — inline — misma rama
-- T7 · El widget corta por tiempo las dos llamadas `fetch` y deja el chat usable — S7 — inline — misma rama
-- T8 · README, openapi y S3/S7 del documento de origen alineados con el limitador propio — S8, S10 — inline — misma rama
+- T1 · Andamiaje de pruebas del endpoint con Axum en memoria (dev-deps + `soporte/tests/endpoint.rs` con health, config pública, 503 sin clave, 200 con proveedor falso) — S9 — inline — `e493429`
+- T2 · Todo rechazo del endpoint responde el sobre `{error}` (JSON malformado incluido) — S3 — inline — `2eb8595`
+- T3 · `session_id` exige UUID v4 (versión y variante), no sólo forma — S4 — inline — `e459c75`
+- T4 · El limitador admite una IP nueva con el mapa lleno desalojando la ventana más vieja — S2 — inline — `61e3571`
+- T5 · El frontmatter del corpus cierra sólo en una línea `---` sola — S6 — inline — `8287ec4`
+- T6 · Apagado ordenado con SIGTERM además de SIGINT — S5 — inline — `993d558`
+- T7 · El widget corta por tiempo las llamadas `fetch` y deja el chat usable — S7 — inline — `263f42c`
+- T8 · README, openapi y S3/S7 del documento de origen alineados con el limitador propio — S8, S10 — inline — `64d9b25`
 
 ## Log
 
@@ -76,4 +76,5 @@ por IP, sesión, global o presupuesto agotado, 400 también con cuerpo malformad
 - L3 (relevamiento, 2026-12-08): de los siete follow-ups del documento `odd/tasks/microservicio-soporte.md:131-137`, seis siguen abiertos en el código real —`soporte/src/limitador.rs:230-234` rechaza la clave nueva con el mapa lleno, `soporte/src/chat.rs:79` recibe `Json<ChatRequest>` y deja los rechazos de Axum en texto plano, `soporte/src/chat.rs:223-233` valida sólo longitud y guiones, `soporte/src/main.rs:67-71` escucha sólo `ctrl_c`, `soporte/src/corpus.rs:165-171` cierra con `find("\n---")`, y `landing/index.html:806,886` llama `fetch` sin `AbortController`— y uno ya está resuelto: `parse_bool` propaga `ConfigError::NotABool` en `soporte/src/config.rs:112-140`. Además no existe `soporte/tests/`: el handler sólo se cubre por sus funciones puras.
 - L4 (corrección de premisa): el documento de origen dice en S3 y S7 que el anti-abuso usa `tower_governor`; el crate no lo tiene en `Cargo.toml` y el limitador es propio (`soporte/src/limitador.rs`). No se agrega la dependencia: se corrige el documento, porque el comportamiento pedido ya está implementado y probado sin ella.
 - L5 (corrección de premisa): el `openapi.yaml` sí documenta `GET /v1/soporte/config` y el sobre `Error`; lo que falta es el motivo del 429 (hoy dice sólo IP y presupuesto) y que el 400 cubre el cuerpo malformado. La tarea T8 se limita a eso.
-- L6 (verificación, 2026-12-08): `cd soporte && ./scripts/test.sh` → (`por registrar`)
+- L6 (verificación observada, 2026-12-08): `cd soporte && ./scripts/test.sh` → `cargo fmt --check` limpio, `cargo clippy --all-targets -- -D warnings` limpio y **63 pruebas verdes** (50 unitarias + 13 del endpoint). RED observado antes de cada arreglo: los tres rechazos del cuerpo fallaban con texto plano de Axum (`Failed to parse the request body as JSON…`, `Expected request with Content-Type…`), el UUID v1 pasaba la validación, la IP nueva caía en 429 con el mapa lleno, el corpus con una línea `---pega` no cargaba, y el binario salía con **143** al recibir SIGTERM (SIGINT ya salía con 0) — después del cambio SIGTERM sale con 0 y loguea `cortando por SIGTERM`. El helper real del widget, extraído del HTML, aborta con `AbortError` a los 409 ms contra un servidor mudo y devuelve 200 contra uno sano; `fetch` sin señal seguía colgado a los 690 ms, que era el defecto. No verificado: el widget en un navegador real (no hay navegador en esta máquina).
+- L7 (forma de entrega, 2026-12-08): la rama `feat/soporte-bot` acumula ~3.640 líneas autoradas en 19 commits desde `origin/main`, muy por encima del corte de revisión de ~400 líneas. Los commits de esta feature son ocho, chicos y separables (`e493429`, `2eb8595`, `e459c75`, `61e3571`, `8287ec4`, `993d558`, `263f42c`, `64d9b25`); el push y la forma de publicación (¿PR encadenado?) los decide Pedro.
