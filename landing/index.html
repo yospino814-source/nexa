@@ -742,9 +742,15 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
       var control = new AbortController();
       var reloj = setTimeout(function () { control.abort(); }, ms);
       var completas = Object.assign({}, opciones, { signal: control.signal });
+      // El plazo cubre la respuesta entera: abortar al llegar las cabeceras no
+      // sirve si el cuerpo se cuelga a mitad de camino.
       return fetch(url, completas).then(function (respuesta) {
+        return respuesta.text().then(function (cuerpo) {
+          return { ok: respuesta.ok, status: respuesta.status, cuerpo: cuerpo };
+        });
+      }).then(function (resultado) {
         clearTimeout(reloj);
-        return respuesta;
+        return resultado;
       }, function (error) {
         clearTimeout(reloj);
         throw error;
@@ -838,7 +844,7 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
       if (sitekey !== undefined) return Promise.resolve(sitekey);
       return pedirConTiempo(CONFIG_URL, {}, MS_CONFIG).then(function (respuesta) {
         if (!respuesta.ok) throw new Error("config");
-        return respuesta.json();
+        return JSON.parse(respuesta.cuerpo);
       }).then(function (cuerpo) {
         sitekey = (cuerpo && cuerpo.turnstile_site_key) ? cuerpo.turnstile_site_key : null;
         return sitekey;
@@ -926,9 +932,9 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
           })
         }, MS_CHAT);
       }).then(function (respuesta) {
-        return respuesta.json().catch(function () { return {}; }).then(function (cuerpo) {
-          return { ok: respuesta.ok, status: respuesta.status, cuerpo: cuerpo };
-        });
+        var cuerpo = {};
+        try { cuerpo = JSON.parse(respuesta.cuerpo); } catch (e) { cuerpo = {}; }
+        return { ok: respuesta.ok, status: respuesta.status, cuerpo: cuerpo };
       }).then(function (resultado) {
         pensando.remove();
         if (resultado.ok && resultado.cuerpo.reply) {
