@@ -746,6 +746,9 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
     var ocupado = false;
     var tokenListo = null;
     var turnstileMontado = false;
+    var turnstileId = null; // id que devuelve render: reset y execute lo piden
+    var resolverActual = null; // resolver del token que se espera en este turno
+    var scriptPedido = false; // el script de Turnstile se pide una sola vez
     var sitekey; // undefined = sin pedir todavía; null = el servicio no usa Turnstile
 
     function alternar(estado) {
@@ -801,13 +804,14 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
     function pedirSitekey() {
       if (sitekey !== undefined) return Promise.resolve(sitekey);
       return fetch(CONFIG_URL).then(function (respuesta) {
-        return respuesta.ok ? respuesta.json() : {};
+        if (!respuesta.ok) throw new Error("config");
+        return respuesta.json();
       }).then(function (cuerpo) {
         sitekey = (cuerpo && cuerpo.turnstile_site_key) ? cuerpo.turnstile_site_key : null;
         return sitekey;
       }).catch(function () {
-        sitekey = null;
-        return null;
+        // Sin respuesta válida no se cachea el fallo: el próximo mensaje reintenta.
+        return undefined;
       });
     }
 
@@ -817,30 +821,47 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
         if (tokenListo) return tokenListo;
 
         tokenListo = new Promise(function (resolver) {
-          var script = document.createElement("script");
-          script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-          script.async = true;
-          script.onload = function () {
-            if (!window.turnstile) return resolver(null);
-            if (!turnstileMontado) {
-              window.turnstile.render("#bot-turnstile", {
-                sitekey: clave,
-                size: "invisible",
-                callback: function (token) { resolver(token); },
-                "error-callback": function () { resolver(null); }
-              });
-              turnstileMontado = true;
-            }
-            // El token de Turnstile es de un solo uso: cada mensaje pide uno nuevo.
-            window.turnstile.reset("#bot-turnstile");
-            window.turnstile.execute("#bot-turnstile");
-          };
-          script.onerror = function () { resolver(null); };
-          document.head.appendChild(script);
+          resolverActual = resolver;
+          montarTurnstile(clave);
         });
 
         return tokenListo;
       });
+    }
+
+    // El callback del widget resuelve la promesa del turno actual, no la del
+    // primer render: si no, el segundo turno queda colgado en "Pensando…".
+    function resolverPendiente(token) {
+      var resolver = resolverActual;
+      resolverActual = null;
+      if (resolver) resolver(token);
+    }
+
+    function montarTurnstile(clave) {
+      if (!window.turnstile) {
+        if (scriptPedido) return; // todavía cargando: el onload vuelve a entrar
+        scriptPedido = true;
+        var script = document.createElement("script");
+        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        script.async = true;
+        script.onload = function () { montarTurnstile(clave); };
+        script.onerror = function () { resolverPendiente(null); };
+        document.head.appendChild(script);
+        return;
+      }
+      if (!turnstileMontado) {
+        turnstileId = window.turnstile.render("#bot-turnstile", {
+          sitekey: clave,
+          size: "invisible",
+          callback: function (token) { resolverPendiente(token); },
+          "error-callback": function () { resolverPendiente(null); }
+        });
+        turnstileMontado = true;
+      }
+      // El token es de un solo uso: reset y execute piden uno nuevo, con el id
+      // del widget que devolvió render (no el selector CSS).
+      window.turnstile.reset(turnstileId);
+      window.turnstile.execute(turnstileId);
     }
 
     form.addEventListener("submit", function (evento) {

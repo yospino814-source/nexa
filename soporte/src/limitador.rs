@@ -68,10 +68,13 @@ impl Limiter {
             .unwrap_or_else(|error| error.into_inner());
         let ahora = Instant::now();
 
-        // Con el tope alcanzado se descartan las ventanas vencidas antes de
-        // insertar: si no, una IP nueva por request hace crecer el mapa sin fin.
+        // Con el tope alcanzado se poda y, si nada venció, la IP nueva se
+        // rechaza: si no, una IP nueva por request hace crecer el mapa sin fin.
         if mapa.len() >= self.tope_ips && !mapa.contains_key(&ip) {
             mapa.retain(|_, v| ahora.duration_since(v.inicio) < self.ventana);
+            if mapa.len() >= self.tope_ips {
+                return false;
+            }
         }
 
         let ventana = mapa.entry(ip).or_insert(Ventana {
@@ -90,8 +93,10 @@ impl Limiter {
         true
     }
 
-    /// Falso cuando el gasto del día ya llegó al tope.
-    pub fn hay_presupuesto(&self) -> bool {
+    /// Reserva el gasto estimado antes de llamar al proveedor. Falso si no
+    /// entra en el tope del día: sin reserva, N turnos simultáneos ven el mismo
+    /// presupuesto libre y lo pasan entre todos.
+    pub fn reservar_tokens(&self, estimado: u64) -> bool {
         let mut presupuesto = self
             .presupuesto
             .lock()
@@ -101,15 +106,33 @@ impl Limiter {
             presupuesto.dia = hoy;
             presupuesto.tokens = 0;
         }
-        presupuesto.tokens < self.tope_diario
+        if presupuesto.tokens.saturating_add(estimado) > self.tope_diario {
+            return false;
+        }
+        presupuesto.tokens = presupuesto.tokens.saturating_add(estimado);
+        true
     }
 
-    pub fn registrar_tokens(&self, tokens: u64) {
+    /// Cambia la reserva por el gasto real que informa el proveedor.
+    pub fn ajustar_tokens(&self, estimado: u64, real: u64) {
         let mut presupuesto = self
             .presupuesto
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        presupuesto.tokens = presupuesto.tokens.saturating_add(tokens);
+        if real > estimado {
+            presupuesto.tokens = presupuesto.tokens.saturating_add(real - estimado);
+        } else {
+            presupuesto.tokens = presupuesto.tokens.saturating_sub(estimado - real);
+        }
+    }
+
+    /// Devuelve la reserva cuando la llamada al proveedor falla.
+    pub fn devolver_tokens(&self, estimado: u64) {
+        let mut presupuesto = self
+            .presupuesto
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        presupuesto.tokens = presupuesto.tokens.saturating_sub(estimado);
     }
 
     pub fn tokens_del_dia(&self) -> u64 {
@@ -218,12 +241,51 @@ mod tests {
     fn agota_el_presupuesto_diario() {
         let limiter = Limiter::new(10, Duration::from_secs(60), 100);
 
-        assert!(limiter.hay_presupuesto());
-        limiter.registrar_tokens(60);
-        assert!(limiter.hay_presupuesto());
-        limiter.registrar_tokens(40);
-        assert!(!limiter.hay_presupuesto());
+        assert!(limiter.reservar_tokens(60));
+        assert!(limiter.reservar_tokens(40));
+        assert!(!limiter.reservar_tokens(1));
         assert_eq!(limiter.tokens_del_dia(), 100);
+    }
+
+    #[test]
+    fn la_reserva_rechazada_no_consume() {
+        let limiter = Limiter::new(10, Duration::from_secs(60), 100);
+
+        assert!(limiter.reservar_tokens(90));
+        assert!(!limiter.reservar_tokens(20));
+        assert_eq!(limiter.tokens_del_dia(), 90);
+        assert!(limiter.reservar_tokens(10));
+    }
+
+    #[test]
+    fn ajustar_con_menos_devuelve_el_excedente() {
+        let limiter = Limiter::new(10, Duration::from_secs(60), 100);
+
+        assert!(limiter.reservar_tokens(50));
+        limiter.ajustar_tokens(50, 20);
+        assert_eq!(limiter.tokens_del_dia(), 20);
+
+        limiter.ajustar_tokens(50, 80);
+        assert_eq!(limiter.tokens_del_dia(), 50);
+    }
+
+    #[test]
+    fn devolver_la_reserva_no_baja_de_cero() {
+        let limiter = Limiter::new(10, Duration::from_secs(60), 100);
+        assert!(limiter.reservar_tokens(40));
+        limiter.devolver_tokens(100);
+        assert_eq!(limiter.tokens_del_dia(), 0);
+        assert!(limiter.reservar_tokens(100));
+    }
+
+    #[test]
+    fn rechaza_la_ip_nueva_cuando_el_mapa_esta_lleno() {
+        let limiter = Limiter::with_cap(5, Duration::from_secs(60), 1000, 2);
+
+        assert!(limiter.permite(ip("10.0.0.1")));
+        assert!(limiter.permite(ip("10.0.0.2")));
+        assert!(!limiter.permite(ip("10.0.0.3")));
+        assert_eq!(limiter.entradas(), 2);
     }
 
     #[tokio::test]

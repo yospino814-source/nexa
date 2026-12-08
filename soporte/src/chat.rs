@@ -104,18 +104,26 @@ pub async fn chat(
         }
     }
 
-    if !state.limiter.hay_presupuesto() {
-        tracing::warn!("presupuesto diario de tokens agotado");
-        return Err(ChatError::RateLimited);
-    }
-
     let Some(llm) = state.llm.as_ref() else {
         return Err(ChatError::Unavailable);
     };
 
     let system = system_prompt(&state.corpus);
 
+    // Se reserva antes de llamar: consultar y cobrar al volver deja que N
+    // turnos en vuelo vean el mismo cupo libre y pasen el tope entre todos.
+    let caracteres = system.len() + turns.iter().map(|turn| turn.content.len()).sum::<usize>();
+    let config_llm = state.config.llm.as_ref();
+    let max_tokens = config_llm.map_or(700, |config| config.max_tokens);
+    let estimado = caracteres as u64 / 4 + u64::from(max_tokens);
+
+    if !state.limiter.reservar_tokens(estimado) {
+        tracing::warn!("presupuesto diario de tokens agotado");
+        return Err(ChatError::RateLimited);
+    }
+
     let completion = llm.complete(&system, &turns).await.map_err(|error| {
+        state.limiter.devolver_tokens(estimado);
         tracing::warn!(
             session_id = %request.session_id,
             %error,
@@ -124,11 +132,8 @@ pub async fn chat(
         ChatError::Upstream
     })?;
 
-    state.limiter.registrar_tokens(u64::from(
-        completion
-            .prompt_tokens
-            .saturating_add(completion.completion_tokens),
-    ));
+    let gastado = u64::from(completion.prompt_tokens) + u64::from(completion.completion_tokens);
+    state.limiter.ajustar_tokens(estimado, gastado);
 
     let (reply, sources, escalate) = extraer_marcas(&completion.text, &state.corpus);
 
