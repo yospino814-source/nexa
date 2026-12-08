@@ -94,17 +94,24 @@ paths:
                     title: Planes y precios
                 escalate: false
         "400":
-          description: Entrada inválida o verificación anti-bots fallida
+          description: |
+            Entrada inválida o verificación anti-bots fallida. También cubre el cuerpo
+            ilegíble: JSON malformado, campo faltante o `content-type` ausente responden
+            este mismo sobre, no el texto plano por defecto de Axum.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "429":
-          description: Límite por IP o presupuesto diario agotado
+          description: |
+            Algún tope de costo se agotó: la ventana de la IP, la del `session_id`, la
+            del servicio entero o el presupuesto diario de tokens.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+              example:
+                error: Probá de nuevo en un rato
         "502":
           description: El proveedor del modelo falló o no respondió a tiempo
           content:
@@ -138,7 +145,10 @@ components:
         session_id:
           type: string
           format: uuid
-          description: Identificador de la conversación que genera el navegador.
+          description: |
+            Identificador de la conversación que genera el navegador. Tiene que ser un
+            UUID v4 (versión 4 y variante RFC 4122), el mismo que produce
+            `crypto.randomUUID()`; cualquier otra forma responde 400.
         messages:
           type: array
           minItems: 1

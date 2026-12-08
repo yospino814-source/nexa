@@ -50,10 +50,23 @@ Todas se leen al arrancar. Ninguna clave va en el repositorio: van en `soporte/.
 | Método | Ruta | Qué hace |
 |---|---|---|
 | `GET` | `/v1/health` | Estado, si el modelo está configurado, tamaño del corpus y tokens del día. |
+| `GET` | `/v1/soporte/config` | Lo único que necesita el widget: la sitekey pública de Turnstile (o `null`). |
 | `POST` | `/v1/soporte/chat` | Un turno de conversación. Contrato en `openapi.yaml`. |
 
 En producción Caddy publica el servicio en `/soporte/*`, así que el navegador llama
 a `/soporte/v1/soporte/chat` y el prefijo se quita antes de llegar acá.
+
+## Errores
+
+Todo rechazo del chat sale con el mismo sobre `{"error":"<motivo>"}` y
+`content-type: application/json`, incluso cuando lo que no se puede leer es el cuerpo:
+
+| Status | Cuándo |
+|---|---|
+| `400` | Cuerpo ilegíble (JSON malformado, campo faltante, sin `content-type`), `session_id` que no es UUID v4, conversación inválida o Turnstile sin verificar. |
+| `429` | Se agotó la ventana de la IP, la del `session_id`, la del servicio o el presupuesto diario de tokens. |
+| `502` | El proveedor falló o no contestó a tiempo. |
+| `503` | `SUPPORT_ENABLED=false` o sin `SUPPORT_LLM_API_KEY`. |
 
 ## Corpus
 
@@ -73,6 +86,8 @@ Texto que el modelo puede citar.
 Reglas:
 
 - `id` único, sin espacios; es lo que el modelo escribe en `[[id]]`.
+- El frontmatter cierra con una línea que sea exactamente `---`: una línea que sólo
+  empieza con guiones no lo cierra.
 - El arranque falla si falta un campo, si se repite un `id`, si una sección no es
   `publico: true` o si el corpus pasa el tope de bytes.
 - Precios y planes salen **sólo** de este corpus. Si cambia un precio, se cambia acá.

@@ -18,7 +18,7 @@ negocio, no se toca `tenancy::begin` y el servicio no recibe JWT de Supabase. Cu
 del negocio queda fuera de este servicio por diseño.
 
 S3. Stack (decisión del usuario): "Rust + Axum (como el backend)". Se reutiliza el estilo y
-las librerías del backend (axum 0.8, tokio, tracing, tower_governor, thiserror, reqwest),
+las librerías del backend (axum 0.8, tokio, tracing, thiserror, reqwest),
 no el código (`crate::tenancy`, `crate::security::AuthUser`, `crate::db` son de otro
 binario). Rust 2024, mismo `rustfmt`/`clippy`.
 
@@ -52,7 +52,8 @@ POS sin internet, comandas por estación).
 S7. Anti-abuso, porque el costo queda abierto: verificación server-side de Turnstile
 (`SUPPORT_TURNSTILE_SECRET`, `POST https://challenges.cloudflare.com/turnstile/v0/siteverify`)
 cuando la variable existe; sin la variable se saltea y se registra un warning (modo local).
-Además: límite por IP y límite global con `tower_governor`, tope de mensajes por sesión,
+Además: límite por IP, límite por `session_id` y límite global con un limitador propio
+en memoria (`soporte/src/limitador.rs`, sin dependencias extra), tope de mensajes por sesión,
 presupuesto diario de tokens en memoria (`SUPPORT_DAILY_TOKEN_BUDGET`, defecto 400 000) y
 `SUPPORT_ENABLED=false` como interruptor de corte. Al agotarse la cuota → 429
 `{"error":"Probá de nuevo en un rato"}`.
@@ -134,3 +135,8 @@ Tres transacciones, 15 corridas de modelo (~US$0,80 en total). Ninguna terminó 
 Lo que el gate **no** verificó: los tres críticos de la ronda 3 (límite global, límite por sesión, presupuesto como tope duro) y la regresión de la ronda 2 ya corregida. Lo que el gate **sí** verificó: los cinco críticos de la ronda 2 (`original_criteria.passed: true`).
 
 Follow-ups no bloqueantes que quedaron sin tocar, todos conocidos: bloqueo de IPs nuevas cuando el mapa está lleno (una inundación de 10.000 IPs deja afuera a visitantes legítimos durante la ventana), rechazo de Axum con cuerpo distinto al sobre `{error}` cuando el JSON llega malformado, `es_uuid` acepta UUID con forma v4 falsa, apagado sin SIGTERM (Docker corta con SIGTERM, no SIGINT), delimitador de frontmatter no exige línea sola, `parse_bool` de `SUPPORT_TRUST_PROXY` también falla en silencio, y el `fetch` del widget sin timeout (una conexión colgada deja el chat deshabilitado hasta recargar).
+
+## Log de la feature de endurecimiento
+
+- L12 (corrección de spec, 2026-12-08): S3 y S7 decían `tower_governor`. El crate nunca lo tuvo en `Cargo.toml`: el anti-abuso es un limitador propio en memoria (`soporte/src/limitador.rs`), con ventana por IP, por `session_id`, global y presupuesto diario de tokens. Se corrigen las dos specs para que digan lo que el código hace; no se agrega la dependencia.
+- L13 (follow-ups cerrados, 2026-12-08, rama `feat/soporte-bot`): `e493429` pruebas del endpoint con Axum en memoria (`soporte/tests/endpoint.rs`, lo que prometía S11); `2eb8595` todo rechazo del chat responde el sobre `{error}`, JSON malformado incluido; `e459c75` `session_id` exige UUID v4 real (versión y variante); `61e3571` el mapa de límites lleno admite la IP nueva desalojando la ventana más vieja; `8287ec4` el frontmatter cierra sólo en una línea `---` sola; `993d558` apagado ordenado con SIGTERM (antes salía con 143); `263f42c` el widget corta por tiempo sus dos `fetch` y la espera del token de Turnstile. El follow-up de `parse_bool` ya estaba resuelto en `config.rs:interpretar_bool`: no se tocó código.
