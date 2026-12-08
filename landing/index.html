@@ -731,6 +731,39 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
     var CONFIG_URL = "/soporte/v1/soporte/config";
     var MAX_HISTORIAL = 12;
 
+    // Una conexión colgada no puede dejar el chat en "Pensando…" hasta recargar
+    // la página: cada llamada se corta sola. El chat da más margen porque el
+    // servicio corta al proveedor a los 12 s.
+    var MS_CONFIG = 5000;
+    var MS_TOKEN = 10000;
+    var MS_CHAT = 20000;
+
+    function pedirConTiempo(url, opciones, ms) {
+      var control = new AbortController();
+      var reloj = setTimeout(function () { control.abort(); }, ms);
+      var completas = Object.assign({}, opciones, { signal: control.signal });
+      return fetch(url, completas).then(function (respuesta) {
+        clearTimeout(reloj);
+        return respuesta;
+      }, function (error) {
+        clearTimeout(reloj);
+        throw error;
+      });
+    }
+
+    // Turnstile puede no contestar (script cargado, execute sin callback):
+    // vencido el plazo se sigue sin token en vez de esperar para siempre.
+    function conTiempoMaximo(promesa, ms, defecto) {
+      var reloj;
+      var limite = new Promise(function (resolver) {
+        reloj = setTimeout(function () { resolver(defecto); }, ms);
+      });
+      return Promise.race([promesa, limite]).then(function (valor) {
+        clearTimeout(reloj);
+        return valor;
+      });
+    }
+
     var abrir = document.getElementById("bot-abrir");
     var caja = document.getElementById("bot-caja");
     var cerrar = document.getElementById("bot-cerrar");
@@ -803,7 +836,7 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
 
     function pedirSitekey() {
       if (sitekey !== undefined) return Promise.resolve(sitekey);
-      return fetch(CONFIG_URL).then(function (respuesta) {
+      return pedirConTiempo(CONFIG_URL, {}, MS_CONFIG).then(function (respuesta) {
         if (!respuesta.ok) throw new Error("config");
         return respuesta.json();
       }).then(function (cuerpo) {
@@ -818,14 +851,14 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
     function pedirToken() {
       return pedirSitekey().then(function (clave) {
         if (!clave) return null;
-        if (tokenListo) return tokenListo;
+        if (tokenListo) return conTiempoMaximo(tokenListo, MS_TOKEN, null);
 
         tokenListo = new Promise(function (resolver) {
           resolverActual = resolver;
           montarTurnstile(clave);
         });
 
-        return tokenListo;
+        return conTiempoMaximo(tokenListo, MS_TOKEN, null);
       });
     }
 
@@ -883,7 +916,7 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
       var pensando = pintar("Pensando…", "bot pensando");
 
       pedirToken().then(function (token) {
-        return fetch(BOT_URL, {
+        return pedirConTiempo(BOT_URL, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
@@ -891,7 +924,7 @@ footer { background: var(--carbon); color: #9AA1B2; font-size: 14px; padding: 22
             messages: recortar(),
             turnstile_token: token || null
           })
-        });
+        }, MS_CHAT);
       }).then(function (respuesta) {
         return respuesta.json().catch(function () { return {}; }).then(function (cuerpo) {
           return { ok: respuesta.ok, status: respuesta.status, cuerpo: cuerpo };
