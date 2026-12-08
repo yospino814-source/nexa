@@ -118,6 +118,26 @@ async fn proveedor_contado(status: &'static str, body: &'static str) -> (String,
 
 const CUERPO_OK: &str = r#"{"choices":[{"message":{"content":"El plan Inicio cuesta $50.000 al mes [[planes-y-precios]]."}}],"usage":{"prompt_tokens":120,"completion_tokens":14}}"#;
 
+const CUERPO_CON_CACHE: &str = r#"{"choices":[{"message":{"content":"El plan Inicio cuesta $50.000 al mes [[planes-y-precios]]."}}],"usage":{"prompt_tokens":120,"completion_tokens":14,"prompt_cache_hit_tokens":112,"prompt_cache_miss_tokens":8}}"#;
+
+/// Escritor en memoria para capturar la línea de log del turno en una prueba.
+#[derive(Clone)]
+struct Escritor(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Escritor {
+    fn write(&mut self, datos: &[u8]) -> std::io::Result<usize> {
+        self.0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .extend_from_slice(datos);
+        Ok(datos.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 async fn pedir(state: Arc<AppState>, request: Request<Body>) -> (StatusCode, Value, String) {
     let (status, cuerpo, texto, _) = pedir_completo(state, request).await;
     (status, cuerpo, texto)
@@ -344,6 +364,48 @@ async fn el_tope_global_del_servicio_responde_429() {
     assert_eq!(primera, StatusCode::OK);
     assert_eq!(segunda, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(cuerpo["error"], "Probá de nuevo en un rato");
+}
+
+#[tokio::test]
+async fn el_turno_loguea_latencia_y_cache_sin_datos_del_visitante() {
+    let buffer = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let escritor = Escritor(Arc::clone(&buffer));
+    // Subscriptor global: el handler corre en el runtime, no en este hilo, así
+    // que `with_default` no alcanza. Si otra prueba ya lo instaló, se sigue.
+    let _ = tracing_subscriber::fmt()
+        .with_writer(move || escritor.clone())
+        .with_ansi(false)
+        .with_max_level(tracing::Level::INFO)
+        .try_init();
+
+    let base_url = proveedor_falso("200 OK", CUERPO_CON_CACHE).await;
+    let state = estado(config_de_prueba(), Some(llm_config(base_url)));
+    let (status, _, _) = pedir(state, chat("10.0.0.1:50000", &una_pregunta(SESION))).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let registro =
+        String::from_utf8_lossy(&buffer.lock().unwrap_or_else(|error| error.into_inner()))
+            .to_string();
+
+    assert!(registro.contains("turno respondido"), "log: {registro}");
+    assert!(
+        registro.contains("latencia_ms="),
+        "sin latencia: {registro}"
+    );
+    assert!(
+        registro.contains("prompt_cache_hit_tokens=112"),
+        "sin tokens de caché: {registro}"
+    );
+    assert!(
+        registro.contains("prompt_cache_miss_tokens=8"),
+        "sin tokens de caché: {registro}"
+    );
+    // La línea se loguea con el id de sesión, nunca con lo que escribió el visitante.
+    assert!(registro.contains(SESION), "sin id de sesión: {registro}");
+    assert!(
+        !registro.contains("plan Inicio"),
+        "el log filtró el texto del visitante: {registro}"
+    );
 }
 
 #[tokio::test]
