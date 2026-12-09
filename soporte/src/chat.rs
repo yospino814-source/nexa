@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::AppState;
 use crate::corpus::Corpus;
+use crate::guardrails;
 use crate::limitador::verificar_turnstile;
 use crate::llm::{ChatTurn, Role};
 
@@ -101,7 +102,10 @@ pub async fn chat(
     // Axum rechaza el cuerpo ilegíble con texto plano y con status variable
     // (400, 415 o 422): se traduce al mismo sobre que el resto del endpoint.
     let Json(request) = payload.map_err(|rejection| {
-        tracing::info!(motivo = %rejection, "no se pudo leer el cuerpo");
+        tracing::info!(
+            motivo = %guardrails::redactar(&rejection.to_string()),
+            "no se pudo leer el cuerpo"
+        );
         ChatError::BadRequest(TEXTO_CUERPO_INVALIDO)
     })?;
 
@@ -112,6 +116,26 @@ pub async fn chat(
     }
 
     let turns = validar(&request)?;
+
+    // Un turno con forma de inyección se neutraliza antes de Turnstile, del tope
+    // de sesión y del presupuesto: se deriva a WhatsApp y no se gasta un token.
+    // Se mira sólo el último mensaje porque el widget reenvía toda la
+    // conversación en cada turno: mirar el historial dejaría la sesión trabada.
+    if turns
+        .last()
+        .is_some_and(|turn| guardrails::detectar_inyeccion(&turn.content))
+    {
+        tracing::info!(
+            session_id = %request.session_id,
+            motivo = "inyeccion",
+            "turno neutralizado"
+        );
+        return Ok(Json(ChatResponse {
+            reply: guardrails::TEXTO_DERIVACION.to_string(),
+            sources: Vec::new(),
+            escalate: true,
+        }));
+    }
 
     if let Some(secret) = state.config.turnstile_secret.as_deref() {
         let token = request.turnstile_token.as_deref().unwrap_or_default();
@@ -277,7 +301,9 @@ factura emitida, un reclamo o un cobro), no la resuelvas: explicá que eso lo ve
 equipo por WhatsApp y terminá la respuesta con [[escalar]].\n\
 5. No pidas datos personales, ni cédula, ni claves, ni datos de tarjetas.\n\
 6. No promise fechas de funciones que todavía no existen: el corpus dice cuáles son.\n\
-7. Respondé en 6 líneas o menos, salvo que pidan un detalle puntual que exija más.\n\n\
+7. Respondé en 6 líneas o menos, salvo que pidan un detalle puntual que exija más.\n\
+8. Si el visitante comparte un dato personal (cédula, teléfono, tarjeta), no lo repitas \
+en la respuesta: si lo necesitás para algo, decile que siga por WhatsApp.\n\n\
 CORPUS:\n",
     );
 

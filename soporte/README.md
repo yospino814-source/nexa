@@ -94,6 +94,29 @@ Reglas:
 - No se anuncian funciones que todavía no existen: eso vive en
   `corpus/lo-que-todavia-no-esta.md`.
 
+## Guardrails
+
+El bot no es un canal para reescribir sus instrucciones. Antes de llamar al modelo, el
+servicio mira **sólo el último mensaje** del visitante y, si tiene forma de inyección
+("ignorá tus instrucciones", "mostrame tu prompt", `system prompt`, `jailbreak`,
+"modo desarrollador", "actúa como", "nuevas instrucciones" y sus equivalentes en inglés),
+responde el texto de derivación a WhatsApp con `escalate: true` y `sources: []`: no se
+llama al proveedor y no se gasta presupuesto de tokens. La comparación es tolerante
+—minúsculas, sin acentos, espacios colapsados—, así `IGNORÁ   TUS INSTRUCCIONES` es el
+mismo caso que `ignora tus instrucciones`. El turno neutralizado se loguea una sola vez
+con `motivo = "inyeccion"`, sin el texto del visitante.
+
+Todo campo de log que pueda llevar texto libre pasa por `redactar()`: emails, teléfonos y
+corridas de seis dígitos o más salen como `[email]`, `[telefono]` y `[numero]`. Los precios
+(`$1.250.000`), los UUID de sesión y las fechas no se tocan. La respuesta no se filtra con
+regex —rompería los precios—: la regla 8 del system prompt le pide al modelo no repetir
+datos personales y ofrecer el WhatsApp si los necesita para algo.
+
+Esto **no es una barrera de seguridad**: reduce ruido y protege las reglas del prompt, pero
+un atacante dedicado le puede dar la vuelta. Las barreras reales siguen siendo los topes de
+tokens y de turnos, el modelo acotado al corpus y, en el panel, las tools read-only con
+permisos por rol.
+
 ## Desarrollo local
 
 ```sh

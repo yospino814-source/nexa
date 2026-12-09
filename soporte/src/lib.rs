@@ -7,6 +7,7 @@
 pub mod chat;
 pub mod config;
 pub mod corpus;
+pub mod guardrails;
 pub mod limitador;
 pub mod llm;
 
