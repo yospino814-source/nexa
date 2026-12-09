@@ -157,9 +157,11 @@ cd soporte && ./scripts/test.sh
   igual.
 - **Caché del proveedor**: no se activa nada, DeepSeek cachea prefijos en disco solo.
   Un hit se factura del orden de un 10% del input normal, y sólo acierta si el prefijo
-  es idéntico desde el token cero: por eso el corpus va siempre al inicio del system
-  prompt y en el mismo orden (sus secciones ordenadas por `id`). Meter algo variable
-  adelante —una fecha, un nombre— rompe el prefijo y no se ahorra nada. Cachear no
+  es idéntico desde el token cero. El prefijo es todo lo que va antes del primer
+  mensaje: las reglas fijas y, detrás, el corpus completo en el mismo orden (sus
+  secciones ordenadas por `id`). Meter algo variable adelante —una fecha, un nombre—
+  rompe el prefijo y no se ahorra nada; cambiar una regla también lo invalida, porque
+  las reglas viajan dentro del prefijo. Cachear no
   descuenta del presupuesto diario: un hit sigue contando como token de entrada, así que
   el tope queda conservador y el ahorro real se ve en la factura, no en el cupo.
 - **Apagado**: `SIGTERM` (lo que manda Docker) y `SIGINT` cierran en orden. El drenaje tiene

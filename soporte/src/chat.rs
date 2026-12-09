@@ -127,6 +127,14 @@ pub async fn chat(
     {
         tracing::info!(
             session_id = %request.session_id,
+            mensajes = turns.len(),
+            latencia_ms = inicio.elapsed().as_millis() as u64,
+            prompt_tokens = 0,
+            completion_tokens = 0,
+            prompt_cache_hit_tokens = 0,
+            prompt_cache_miss_tokens = 0,
+            fuentes = 0,
+            escalate = true,
             motivo = "inyeccion",
             "turno neutralizado"
         );
