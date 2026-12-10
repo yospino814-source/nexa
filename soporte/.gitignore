@@ -1,2 +1,4 @@
 /target
-.env
+# Cualquier archivo de entorno, no sólo `.env`: un `.env.local` o un `.env.bak`
+# no estaban cubiertos. `env.ejemplo` no empieza con punto, así que sigue versionado.
+.env*
