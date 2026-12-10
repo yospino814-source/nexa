@@ -1,5 +1,5 @@
 #!/bin/sh
-# Corre los tests del backend con Docker: Postgres 17 + shim minimo de Supabase
+# Corre los tests del backend con Docker: Postgres 17 + bootstrap propio
 # + todas las migraciones. No necesita Rust ni Build Tools instalados.
 #
 #   ./scripts/test.sh            # cargo test
@@ -8,7 +8,9 @@ set -e
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 INIT="$(mktemp -d)"
-cp scripts/test-db/00_supabase_shim.sql "$INIT/"
+# PostgreSQL corre como otro usuario dentro del contenedor y debe leer los SQL.
+chmod 755 "$INIT"
+cp scripts/db/00_bootstrap_postgres.sql "$INIT/"
 for f in supabase/migrations/*.sql; do cp "$f" "$INIT/10_$(basename "$f")"; done
 
 # En Git Bash (Windows) la ruta de mktemp (/tmp/...) no existe para Docker:
@@ -26,7 +28,7 @@ trap 'docker rm -f nexa-test-pg >/dev/null 2>&1; rm -rf "$INIT"' EXIT
 until docker logs nexa-test-pg 2>&1 | grep -q "PostgreSQL init process complete"; do
   if [ "$(docker inspect -f '{{.State.Running}}' nexa-test-pg 2>/dev/null)" != "true" ]; then
     echo "La base de prueba no arranco: una migracion fallo." >&2
-    docker logs nexa-test-pg 2>&1 | grep -E "ERROR|psql:" >&2
+    docker logs nexa-test-pg >&2 2>&1
     exit 1
   fi
   sleep 1

@@ -1,24 +1,30 @@
 # nexa-backend
 
-API de Nexa POS en Rust (Axum + sqlx) sobre Supabase/PostgreSQL, multi-tenant con Row-Level Security.
+API de Nexa POS en Rust (Axum + sqlx) sobre PostgreSQL 17 propio, multi-tenant con Row-Level Security y autenticación propia (Argon2 + JWT HS256 + refresh tokens rotativos en cookie `HttpOnly`).
 
 ## Correr
 
 ```sh
-cp .env.example .env          # DATABASE_URL y SUPABASE_URL
-supabase db push              # aplica supabase/migrations
+cp .env.example .env          # DATABASE_URL y AUTH_JWT_SECRET
+../despliegue/migrar.sh       # aplica bootstrap y supabase/migrations en Postgres
 cargo run                     # escucha en :8080 (PORT para cambiarlo)
 ```
 
 | Variable | Uso |
 |---|---|
-| `DATABASE_URL` | Conexión a Postgres. El pool ejecuta como rol `authenticated`, así que RLS siempre aplica. |
-| `SUPABASE_URL` | Base del proyecto Supabase: de ahí salen el JWKS y el emisor (`iss`) que se validan. |
+| `DATABASE_URL` | Conexión a Postgres 17. El pool ejecuta como rol `authenticated`, así que RLS siempre aplica. |
+| `AUTH_JWT_SECRET` | Secreto de al menos 32 caracteres para firmar y validar los JWT de acceso (HS256). |
+| `APP_URL` | URL pública del frontend para los enlaces de verificación y restablecimiento de clave. |
+| `RESEND_API_KEY` | Llave de Resend para enviar correos de verificación y recuperación de clave. |
+| `MAIL_FROM` | Remitente de los correos transaccionales (ej. `Nexa POS <no-responder@tudominio.com>`). |
+| `TURNSTILE_SECRET_KEY` | Opcional: clave secreta de Cloudflare Turnstile para login, registro y recuperación. |
+| `AUTH_COOKIE_SECURE` | `1` por defecto (HTTPS). Poner `0` solo en desarrollo local sin HTTPS. |
+| `AUTH_AUTO_VERIFY_EMAIL` | `1` solo en desarrollo para confirmar correos automáticamente al registrarse. |
+| `AUTH_LOG_LINKS` | `1` solo en desarrollo para imprimir enlaces en el log si falta `RESEND_API_KEY`. |
 | `PORT` | Puerto HTTP (por defecto 8080). |
 | `DB_MAX_CONNECTIONS` | Tamaño del pool (por defecto 5). |
 | `ANTHROPIC_API_KEY` | Llave de Claude para leer fotos y PDF de facturas de proveedor. Sin ella, el XML de la DIAN sigue funcionando y una foto o PDF responde 422 `ia_no_configurada`. |
 | `NEXA_INVOICE_MODEL` | Modelo para leer facturas (por defecto `claude-opus-5-5`). |
-| `NEXA_ASSISTANT_MODEL` | Modelo de Nexi, el asistente con IA (por defecto `claude-haiku-5-5`). Usa la misma `ANTHROPIC_API_KEY`; sin ella `POST /v1/assistant/chat` responde 503. |
 | `ANTHROPIC_BASE_URL` | Opcional: otra URL base de la API de Claude (por defecto `https://api.anthropic.com`). |
 
 ## Conectar Supabase
@@ -143,6 +149,15 @@ Todos, salvo `health`, exigen `Authorization: Bearer <JWT de Supabase>`. Los err
 | Método | Ruta | Descripción |
 |---|---|---|
 | GET | `/v1/health`, `/v1/health/db` | Salud del servicio y de la BD |
+| POST | `/v1/auth/register` | Registro de cuenta propia (`{ email, password, full_name, captcha_token? }`) y envío de verificación |
+| POST | `/v1/auth/verify-email` | Confirmar correo con el token recibido (`{ token }`) |
+| POST | `/v1/auth/login` | Iniciar sesión (`{ email, password, remember?, captcha_token? }`), devuelve JWT y fija cookie `HttpOnly` `nexa_rt` |
+| POST | `/v1/auth/refresh` | Rotar `nexa_rt` y obtener un JWT de acceso nuevo |
+| POST | `/v1/auth/logout` | Revocar la familia del refresh token y limpiar cookies |
+| POST | `/v1/auth/forgot-password` | Enviar enlace de recuperación de clave por correo (`{ email, captcha_token? }`) |
+| POST | `/v1/auth/resend-verification` | Reenviar correo de verificación (`{ email, captcha_token? }`) |
+| POST | `/v1/auth/reset-password` | Guardar contraseña nueva con token de recuperación (`{ token, password }`) y cerrar sesiones previas |
+| GET | `/v1/auth/me` | Correo y nombre del usuario autenticado |
 | GET | `/v1/context` | uid, tenant, sucursal y rol resueltos |
 | GET | `/v1/branches` | Sucursales del usuario con su rol en cada una |
 | POST | `/v1/branches` | Crear sucursal nueva con bodega Principal y Caja 1; opcional `copy_features_from` para copiar interruptores (solo `DUENO`) |
@@ -235,15 +250,14 @@ Todos, salvo `health`, exigen `Authorization: Bearer <JWT de Supabase>`. Los err
 | POST | `/v1/inventory/adjustments/{id}/approve` | Aprobar ajuste y aplicar delta al stock (`inventory:adjust_approve`) |
 | POST | `/v1/inventory/adjustments/{id}/reject` | Rechazar solicitud de ajuste (`inventory:adjust_approve`) |
 | GET | `/v1/permissions` | Catálogo de permisos del sistema y roles |
-| GET | `/v1/permissions/roles/{role_id}` | Permisos efectivos de un rol (base + overrides de tenant) |
-| PUT | `/v1/permissions/roles/{role_id}` | Actualizar overrides de permisos de un rol (solo `DUENO`) |
+| GET | `/v1/roles/{code}/permissions` | Permisos efectivos de un rol (base + overrides de tenant) |
+| PUT | `/v1/roles/{code}/permissions` | Actualizar overrides de permisos de un rol (solo `DUENO`) |
 | GET | `/v1/settings?branch_id=` | Ajustes operativos de sucursal (POS, caja, inventario, propinas, impresión) |
-| PUT | `/v1/settings?branch_id=` | Modificar ajustes operativos de sucursal (incluye `features.business_type`, `features.uses_warehouses`, `features.uses_alcohol`) |
+| PUT | `/v1/settings` | Modificar ajustes operativos de sucursal `{ branch_id, settings }` (incluye `features.business_type`, `features.uses_warehouses`, `features.uses_alcohol`) |
 | GET | `/v1/audit?from=&to=&user_id=&action=&limit=` | Registro de auditoría inmutable |
 | PUT | `/v1/me/pin` | Crear o cambiar el PIN numérico (4-6 dígitos) del `DUENO` `{ pin, current_pin? }` |
 | GET | `/v1/pin-authorizations?branch_id=&from=&to=` | Historial de descuentos autorizados con PIN del dueño (`reports:read`) |
 | GET | `/v1/reports/dashboard?branch_id=&from=&to=` | Métricas, ventas por hora/día, top 10, métodos de pago, stock bajo y cartera vencida del panel (`reports:read`; `branch_id` opcional) |
-| POST | `/v1/assistant/chat` | Nexi: la IA responde con datos reales del negocio. Cuerpo `{ messages: [{role, content}], branch_id? }` (empieza y termina con `user`, máx. 20 mensajes de 2.000 caracteres); respuesta `{ reply }`. Solo lee: usa las consultas de reportes con los permisos del usuario (`reports:read`, costos y márgenes). 503 `assistant_not_configured` sin `ANTHROPIC_API_KEY` |
 | GET | `/v1/reports/sales-by-day?branch_id=&from=&to=&format=` | Ventas por día: cantidad, venta bruta, devoluciones, venta neta, ticket promedio y margen (`reports:read`; `format=json\|csv`) |
 | GET | `/v1/reports/sales-by-product?branch_id=&from=&to=&format=` | Ventas por producto: SKU, categoría, cantidad, venta sin impuesto, costo, margen y % margen (`reports:read`; `format=json\|csv`) |
 | GET | `/v1/reports/sales-by-category?branch_id=&from=&to=&format=` | Ventas por categoría: cantidad, venta sin impuesto y margen (`reports:read`; `format=json\|csv`) |

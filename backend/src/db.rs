@@ -61,10 +61,12 @@ pub async fn begin_scope_tx<'a>(
     .to_string();
     // Un solo viaje a la BD; '' equivale a "sin contexto" (fail-closed en RLS).
     sqlx::query(
-        "select set_config('request.jwt.claims', $1, true),
-                set_config('app.current_tenant_id', $2, true),
-                set_config('app.current_branch_id', $3, true)",
+        "select set_config('app.user_id', $1, true),
+                set_config('request.jwt.claims', $2, true),
+                set_config('app.current_tenant_id', $3, true),
+                set_config('app.current_branch_id', $4, true)",
     )
+    .bind(claims.sub.to_string())
     .bind(jwt_claims)
     .bind(tenant.map(|t| t.to_string()).unwrap_or_default())
     .bind(branch.map(|b| b.to_string()).unwrap_or_default())
@@ -103,9 +105,12 @@ pub async fn begin_system_tx(
     sqlx::query("set local role authenticated")
         .execute(&mut *tx)
         .await?;
-    sqlx::query("select set_config('request.jwt.claims', '', true)")
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "select set_config('app.user_id', '', true),
+                set_config('request.jwt.claims', '', true)",
+    )
+    .execute(&mut *tx)
+    .await?;
     set_scope(&mut tx, tenant, branch).await?;
     Ok(tx)
 }

@@ -1121,8 +1121,8 @@ export type InventorySettings = {
 
 export type TipsSettings = {
   enabled?: boolean;
-  suggested_pct: number[];
-  distribute_evenly: boolean;
+  suggested_pct: number | string | number[];
+  distribute_evenly?: boolean;
 };
 
 export type PrintSettings = {
@@ -1510,9 +1510,6 @@ export type DashboardResponse = {
   low_stock: DashboardLowStockItem[];
   overdue_receivables: DashboardOverdueReceivables;
 };
-
-/** Mensaje de la conversación con Nexi (POST /v1/assistant/chat). */
-export type AssistantMessage = { role: "user" | "assistant"; content: string };
 
 export type DashboardQuery = {
   branchId?: Uuid | null;

@@ -13,7 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { AUTH_ENABLED } from "@/lib/supabase/config";
+import { AUTH_ENABLED } from "@/lib/auth/config";
 import { initials, ROLE_LABELS, useCurrentBranch, useSession } from "@/lib/stores/session";
 import { cn } from "@/lib/utils";
 

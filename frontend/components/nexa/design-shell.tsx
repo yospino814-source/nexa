@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { activeHref, BUSINESS_LABEL, designNav, type NavIconKey, type NavSection } from "@/lib/design-nav";
 import { canOpen } from "@/lib/route-permissions";
-import { AUTH_ENABLED } from "@/lib/supabase/config";
+import { AUTH_ENABLED } from "@/lib/auth/config";
 import { homeFor, ROLE_LABELS, useSession } from "@/lib/stores/session";
 import { api, USE_MOCKS, type BusinessType } from "@/lib/api";
 import { DEMO_BUSINESS_KEY } from "@/lib/api/mock-platform";

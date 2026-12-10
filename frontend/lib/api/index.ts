@@ -15,7 +15,6 @@ import {
   mockSupplierDocumentRetry,
 } from "./mock-supplier-documents";
 import { mockPhotos } from "@/lib/product-image";
-import { mockAssistantReply } from "./mock-assistant";
 import { MOCK_BRANCH_ID, mockCatalog, mockGetDashboard, getMockRole } from "./mock";
 export { getMockRole, setMockRole } from "./mock";
 import {
@@ -323,7 +322,6 @@ import type {
   SalePaymentInput,
   TableInfo,
   Courier,
-  AssistantMessage,
   ConfirmSupplierDocumentRequest,
   ConfirmSupplierDocumentResponse,
   CreateSupplierDocumentRequest,
@@ -3426,7 +3424,30 @@ export const api = {
         await delay();
         return mockUsersList();
       }
-      return request("/v1/users");
+      type RawTenantUser = {
+        membership_id: Uuid;
+        user_id: Uuid;
+        full_name: string | null;
+        email: string | null;
+        branch_id: Uuid | null;
+        branch_name: string | null;
+        role: Role;
+        active: boolean;
+        created_at: string;
+      };
+      const raw = await request<{ users: RawTenantUser[]; invitations: Invitation[] }>("/v1/users");
+      return {
+        invitations: raw.invitations,
+        users: raw.users.map((u) => ({
+          id: u.membership_id,
+          email: u.email,
+          full_name: u.full_name,
+          role: u.role,
+          branches: u.branch_id ? [{ id: u.branch_id, name: u.branch_name ?? "" }] : [],
+          active: u.active,
+          created_at: u.created_at,
+        })),
+      };
     },
 
     async invite(input: InviteUserInput): Promise<Invitation> {
@@ -3509,7 +3530,7 @@ export const api = {
         await delay();
         return mockRolePermissions(role);
       }
-      return request(`/v1/permissions/roles/${role}`);
+      return request(`/v1/roles/${role}/permissions`);
     },
 
     async updateRole(role: Role, input: UpdateRolePermissionsInput): Promise<RolePermissionsResponse> {
@@ -3517,7 +3538,7 @@ export const api = {
         await delay();
         return mockUpdateRolePermissions(role, input);
       }
-      return request(`/v1/permissions/roles/${role}`, {
+      return request(`/v1/roles/${role}/permissions`, {
         method: "PUT",
         body: JSON.stringify(input),
       });
@@ -3665,9 +3686,18 @@ export const api = {
         await delay();
         return mockUpdateSettings(branchId, settings);
       }
-      return request(`/v1/settings?branch_id=${branchId}`, {
+      const rawPct = settings.tips.suggested_pct;
+      const suggestedPct = Array.isArray(rawPct) ? (rawPct[0] ?? 10) : rawPct;
+      const normalized: BranchSettings = {
+        ...settings,
+        tips: {
+          ...settings.tips,
+          suggested_pct: suggestedPct,
+        },
+      };
+      return request("/v1/settings", {
         method: "PUT",
-        body: JSON.stringify(settings),
+        body: JSON.stringify({ branch_id: branchId, settings: normalized }),
       });
     },
   },
@@ -3688,7 +3718,37 @@ export const api = {
       if (filter?.to) params.set("to", filter.to);
       if (filter?.limit) params.set("limit", String(filter.limit));
       const qs = params.toString() ? `?${params.toString()}` : "";
-      return request(`/v1/audit${qs}`);
+      type RawAuditEntry = {
+        id: string;
+        tenant_id: Uuid;
+        branch_id: Uuid | null;
+        user_id: Uuid | null;
+        user_name: string | null;
+        action: string;
+        entity: string;
+        entity_id: string | null;
+        before: Record<string, unknown> | null;
+        after: Record<string, unknown> | null;
+        ip: string | null;
+        at: string;
+      };
+      const raw = await request<RawAuditEntry[]>(`/v1/audit${qs}`);
+      return raw.map((e) => ({
+        id: e.id,
+        tenant_id: e.tenant_id,
+        branch_id: e.branch_id,
+        user_id: e.user_id,
+        action: e.action,
+        entity: e.entity,
+        entity_id: e.entity_id,
+        details: {
+          ...(e.user_name ? { user_name: e.user_name } : {}),
+          ...(e.before ? { before: e.before } : {}),
+          ...(e.after ? { after: e.after } : {}),
+        },
+        ip_address: e.ip,
+        created_at: e.at,
+      }));
     },
   },
 
@@ -3718,21 +3778,6 @@ export const api = {
       if (filter?.to) params.set("to", filter.to);
       const qs = params.toString() ? `?${params.toString()}` : "";
       return request(`/v1/pin-authorizations${qs}`);
-    },
-  },
-
-  /** Backend: POST /v1/assistant/chat (src/assistant.rs). Nexi consulta datos reales; solo lee. */
-  assistant: {
-    async chat(messages: AssistantMessage[], branchId?: Uuid | null): Promise<string> {
-      if (USE_MOCKS) {
-        await delay();
-        return mockAssistantReply(messages);
-      }
-      const res = await request<{ reply: string }>("/v1/assistant/chat", {
-        method: "POST",
-        body: JSON.stringify({ messages, branch_id: branchId ?? null }),
-      });
-      return res.reply;
     },
   },
 
@@ -3848,7 +3893,7 @@ export const api = {
   },
 
   auth: {
-    /** POST /v1/auth/login-attempt (verificación previa antes de iniciar sesión con Supabase) */
+    /** POST /v1/auth/login-attempt (control de intentos fallidos de login) */
     async checkLoginAttempt(email: string): Promise<void> {
       if (USE_MOCKS) {
         mockRecordLoginAttempt({ email });
@@ -4061,33 +4106,42 @@ export const api = {
   },
 
   /**
-   * Administración del salón (zonas, puestos, quitar mesa) y domiciliarios.
-   * Solo funcionan en modo demo: el backend todavía no tiene estas rutas.
+   * Administración del salón (zonas, puestos, crear y quitar mesas).
    */
   salon: {
     async update(id: string, patch: { seats?: number; zone?: string }): Promise<TableInfo> {
       if (USE_MOCKS) { await delay(); return mockUpdateTable(id, patch); }
-      throw new ApiError(501, PENDING_BACKEND);
+      return request(`/v1/tables/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      });
     },
     async remove(id: string): Promise<void> {
       if (USE_MOCKS) { await delay(); return mockRemoveTable(id); }
-      throw new ApiError(501, PENDING_BACKEND);
+      return request(`/v1/tables/${id}`, { method: "DELETE" });
     },
-    async zones(): Promise<string[]> {
+    async zones(branchId: string): Promise<string[]> {
       if (USE_MOCKS) { await delay(); return mockListZones(); }
-      throw new ApiError(501, PENDING_BACKEND);
+      return request(`/v1/salon/zones?branch_id=${encodeURIComponent(branchId)}`);
     },
-    async createZone(name: string): Promise<string[]> {
+    async createZone(branchId: string, name: string): Promise<string[]> {
       if (USE_MOCKS) { await delay(); return mockCreateZone(name); }
-      throw new ApiError(501, PENDING_BACKEND);
+      return request("/v1/salon/zones", {
+        method: "POST",
+        body: JSON.stringify({ branch_id: branchId, name }),
+      });
     },
-    async removeZone(name: string): Promise<string[]> {
+    async removeZone(branchId: string, name: string): Promise<string[]> {
       if (USE_MOCKS) { await delay(); return mockRemoveZone(name); }
-      throw new ApiError(501, PENDING_BACKEND);
+      const qs = new URLSearchParams({ branch_id: branchId, name });
+      return request(`/v1/salon/zones?${qs.toString()}`, { method: "DELETE" });
     },
     async createTable(branchId: string, code: string, opts: { zone?: string; seats?: number }): Promise<TableInfo> {
       if (USE_MOCKS) { await delay(); return mockCreateTable(branchId, code, opts); }
-      throw new ApiError(501, PENDING_BACKEND);
+      return request("/v1/tables", {
+        method: "POST",
+        body: JSON.stringify({ branch_id: branchId, code, zone: opts.zone, seats: opts.seats }),
+      });
     },
   },
 

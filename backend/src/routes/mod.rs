@@ -89,12 +89,13 @@ pub fn router() -> Router<AppState> {
         .merge(administracion::router())
         .merge(reportes::router())
         .merge(crate::whatsapp::router())
+        .merge(crate::delivery::router())
         .merge(crate::product_images::router())
         .merge(crate::fiscal::router())
         .merge(crate::supplier_documents::router())
         .merge(cuentas::router())
         .merge(pin::router())
-        .merge(crate::assistant::router())
+        .merge(crate::authn::router())
 }
 
 #[derive(Deserialize)]
@@ -122,10 +123,11 @@ pub async fn context(
     user: AuthUser,
 ) -> ApiResult<Json<serde_json::Value>> {
     let (scope, mut tx) = tenancy::begin(&state.pool, &user.claims).await?;
-    let (uid, tenant, branch): (Option<Uuid>, Option<Uuid>, Option<Uuid>) =
-        sqlx::query_as("select auth.uid(), public.current_tenant_id(), public.current_branch_id()")
-            .fetch_one(&mut *tx)
-            .await?;
+    let (uid, tenant, branch): (Option<Uuid>, Option<Uuid>, Option<Uuid>) = sqlx::query_as(
+        "select private.current_user_id(), public.current_tenant_id(), public.current_branch_id()",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
     tx.commit().await?;
     let mut perms: Vec<String> = scope.permissions.into_iter().collect();
     perms.sort();

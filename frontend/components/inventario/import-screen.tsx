@@ -34,8 +34,9 @@ export function ImportScreen() {
   const [totalToCommit, setTotalToCommit] = useState(0);
 
   function handleFileSelect(selectedFile: File) {
-    if (!selectedFile.name.toLowerCase().endsWith(".csv")) {
-      setErrorMsg("Solo se admiten archivos en formato CSV (.csv)");
+    const lower = selectedFile.name.toLowerCase();
+    if (!lower.endsWith(".csv") && !lower.endsWith(".xlsx")) {
+      setErrorMsg("Solo se admiten archivos Excel (.xlsx) o CSV (.csv)");
       return;
     }
     if (selectedFile.size > 2 * 1024 * 1024) {
@@ -56,7 +57,7 @@ export function ImportScreen() {
       setFilterStatus("TODOS");
       setStep("PREVIEW");
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "No se pudo analizar el archivo CSV";
+      const msg = err instanceof Error ? err.message : "No se pudo analizar el archivo";
       setErrorMsg(msg);
     } finally {
       setAnalyzing(false);
@@ -104,7 +105,7 @@ export function ImportScreen() {
   return (
     <NxPage
       title="Importar productos"
-      subtitle={`Cargá tu catálogo desde un archivo CSV (Excel lo guarda así) para la sede ${branch.name}.`}
+      subtitle={`Cargá tu catálogo desde un archivo Excel (.xlsx) o CSV para la sede ${branch.name}.`}
       actions={
         <a className="nxbtn" href="/plantilla-productos.csv" download="plantilla-productos.csv">
           Descargar plantilla CSV
@@ -136,7 +137,7 @@ export function ImportScreen() {
               if (e.target !== fileInputRef.current) fileInputRef.current?.click();
             }}
           >
-            <b>{file ? file.name : "Arrastrá tu archivo CSV aquí"}</b>
+            <b>{file ? file.name : "Arrastrá tu archivo Excel (.xlsx) o CSV aquí"}</b>
             <small>
               {file
                 ? `${(file.size / 1024).toFixed(1)} KB. Hacé clic para cambiarlo.`
@@ -145,8 +146,8 @@ export function ImportScreen() {
             <input
               type="file"
               ref={fileInputRef}
-              accept=".csv"
-              aria-label="Archivo CSV de productos"
+              accept=".csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+              aria-label="Archivo Excel o CSV de productos"
               onChange={(e) => {
                 if (e.target.files?.[0]) handleFileSelect(e.target.files[0]);
               }}

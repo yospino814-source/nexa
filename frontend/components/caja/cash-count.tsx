@@ -31,8 +31,8 @@ export function CashCount({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Guarda el token recibido al abrirse
-  const [token, setToken] = useState(summary.state_token);
+  // Siempre usa el token más reciente del resumen recibido del backend.
+  const token = summary.state_token;
 
   const counted = [...BILLS, ...COINS].reduce((sum, d) => sum + d * (qty[d] ?? 0), 0);
   const expected = Number(summary.expected_cash);
@@ -57,7 +57,6 @@ export function CashCount({
       if (e instanceof ApiError && e.code === "CASH_STATE_CHANGED") {
         setError("Hubo movimientos nuevos mientras contabas. Volvé a contar.");
         setQty({});
-        setToken(summary.state_token);
         bumpCash();
         onReload?.();
       } else if (

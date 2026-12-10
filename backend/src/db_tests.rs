@@ -2425,7 +2425,8 @@ async fn context_returns_permissions(app: &PgPool, admin: &PgPool) {
 
     let state = AppState {
         pool: app.clone(),
-        jwt: crate::auth::JwtValidator::new("http://localhost:54321"),
+        jwt: crate::auth::JwtValidator::for_tests(),
+        authn: std::sync::Arc::new(crate::authn::AuthnConfig::for_tests()),
     };
 
     // [P] El dueño recibe todos los permisos de la tabla permissions
@@ -15926,6 +15927,8 @@ async fn m23_cuentas(app: &PgPool, admin: &PgPool) {
         accounts::CreateTableRequest {
             branch_id: branch,
             code: "Mesa 1".to_string(),
+            zone: None,
+            seats: None,
         },
     )
     .await
@@ -16231,6 +16234,8 @@ async fn m23_cuentas(app: &PgPool, admin: &PgPool) {
         accounts::CreateTableRequest {
             branch_id: branch,
             code: "Mesa 2".to_string(),
+            zone: None,
+            seats: None,
         },
     )
     .await
@@ -16648,6 +16653,8 @@ async fn m23_cuentas(app: &PgPool, admin: &PgPool) {
         accounts::CreateTableRequest {
             branch_id: branch,
             code: "Mesa 3".to_string(),
+            zone: None,
+            seats: None,
         },
     )
     .await
@@ -16744,6 +16751,8 @@ async fn m23_cuentas(app: &PgPool, admin: &PgPool) {
         accounts::CreateTableRequest {
             branch_id: branch,
             code: "Mesa 4".to_string(),
+            zone: None,
+            seats: None,
         },
     )
     .await

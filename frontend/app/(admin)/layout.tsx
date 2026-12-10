@@ -3,14 +3,13 @@ import { Suspense } from "react";
 import { RouteGuard } from "@/components/auth/route-guard";
 import { SessionGate } from "@/components/auth/session-gate";
 import { DesignShell } from "@/components/nexa/design-shell";
-import { NexiFloat } from "@/components/nexa/nexi-float";
 
 import "../design-shell.css";
 import "../design-nx.css";
 import "../design-inv.css";
 
 /**
- * Las pantallas del panel dependen de la sesión del navegador (Supabase y
+ * Las pantallas del panel dependen de la sesión del navegador (auth propia y
  * zustand), así que no pueden abrir "instantáneas" desde el prerender. Se
  * desactiva la validación de navegación instantánea de Next (solo da avisos en
  * desarrollo) en vez de dibujar pantallas sin sesión.
@@ -25,7 +24,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <RouteGuard>
           <DesignShell>
             <main className="nx-admin min-w-0">{children}</main>
-            <NexiFloat />
           </DesignShell>
         </RouteGuard>
       </SessionGate>

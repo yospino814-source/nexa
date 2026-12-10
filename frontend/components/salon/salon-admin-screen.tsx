@@ -23,7 +23,7 @@ export function SalonAdminScreen() {
   const canEdit = can("settings:write");
   const [round, setRound] = useState(0);
   const tablesQ = useApi(() => api.tables.list(branch.id), `${branch.id}:${round}`);
-  const zonesQ = useApi(() => api.salon.zones(), `${branch.id}:${round}:z`);
+  const zonesQ = useApi(() => api.salon.zones(branch.id), `${branch.id}:${round}:z`);
   const accountsQ = useApi(() => api.accounts.list(branch.id), `${branch.id}:${round}:a`);
   const [pick, setPick] = useState<string | null>(null);
   const [newZone, setNewZone] = useState<string | null>(null);
@@ -107,7 +107,7 @@ export function SalonAdminScreen() {
                 const name = newZone.trim();
                 if (!name) return;
                 void run("zone", async () => {
-                  await api.salon.createZone(name);
+                  await api.salon.createZone(branch.id, name);
                   setPick(name);
                   setNewZone(null);
                 });
@@ -154,7 +154,7 @@ export function SalonAdminScreen() {
               <button
                 type="button"
                 disabled={busy === "zone-del"}
-                onClick={() => run("zone-del", async () => { await api.salon.removeZone(zone); setPick(null); setConfirmZone(false); })}
+                onClick={() => run("zone-del", async () => { await api.salon.removeZone(branch.id, zone); setPick(null); setConfirmZone(false); })}
                 className="h-9 rounded-xl bg-rose-600 px-3 font-semibold text-white disabled:opacity-50"
               >
                 Sí, eliminar

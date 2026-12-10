@@ -1,6 +1,7 @@
 #![allow(clippy::collapsible_if, clippy::needless_range_loop)]
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io::{Cursor, Read};
 
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
@@ -243,16 +244,19 @@ pub async fn analyze_csv(
     let (scope, mut tx) = tenancy::begin_in_branch(pool, claims, branch_id).await?;
     scope.require(Action::ManageInventory)?;
 
-    let csv_text = String::from_utf8(csv_bytes.to_vec()).map_err(|_| {
-        error::coded(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "CSV_INVALID_UTF8",
-            "El archivo no tiene una codificación UTF-8 válida",
-            None,
-        )
-    })?;
-
-    let records = parse_csv_records(&csv_text)?;
+    let records = if csv_bytes.starts_with(b"PK\x03\x04") {
+        parse_xlsx_records(csv_bytes)?
+    } else {
+        let csv_text = String::from_utf8(csv_bytes.to_vec()).map_err(|_| {
+            error::coded(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "CSV_INVALID_UTF8",
+                "El archivo no tiene una codificación UTF-8 válida (si es Excel, guardalo como .xlsx o CSV UTF-8)",
+                None,
+            )
+        })?;
+        parse_csv_records(&csv_text)?
+    };
     if records.len() < 2 {
         return Err(error::coded(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -271,13 +275,77 @@ pub async fn analyze_csv(
         ));
     }
 
-    // Encabezados
-    let headers: Vec<String> = records[0].iter().map(|h| h.trim().to_lowercase()).collect();
-    let col_idx = |name: &str| headers.iter().position(|h| h == name);
+    // Detectar fila de encabezados (hasta las primeras 5 filas, por si hay título en Excel)
+    let name_aliases = [
+        "nombre",
+        "nombre_producto",
+        "nombre_del_producto",
+        "producto",
+        "descripcion",
+        "item",
+        "articulo",
+        "name",
+    ];
+    let (header_row_idx, headers) = records
+        .iter()
+        .take(5)
+        .enumerate()
+        .find_map(|(i, row)| {
+            let norm: Vec<String> = row.iter().map(|h| normalize_header(h)).collect();
+            if norm.iter().any(|h| name_aliases.contains(&h.as_str())) {
+                Some((i, norm))
+            } else {
+                None
+            }
+        })
+        .ok_or_else(|| {
+            let found: Vec<String> = records[0]
+                .iter()
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .take(8)
+                .map(|s| format!("'{s}'"))
+                .collect();
+            let detail = if found.is_empty() {
+                String::new()
+            } else {
+                format!(" (en fila 1 se encontró: {})", found.join(", "))
+            };
+            error::coded(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "CSV_MISSING_HEADER",
+                format!("Falta el encabezado obligatorio 'nombre'{detail}"),
+                None,
+            )
+        })?;
 
-    let idx_sku = col_idx("sku");
-    let idx_barcode = col_idx("codigo_barras");
-    let idx_name = col_idx("nombre").ok_or_else(|| {
+    let data_rows = &records[header_row_idx + 1..];
+    if data_rows.is_empty() {
+        return Err(error::coded(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "CSV_NO_DATA",
+            "El archivo debe tener al menos una fila de datos además de los encabezados",
+            None,
+        ));
+    }
+
+    let col_any = |aliases: &[&str]| -> Option<usize> {
+        aliases
+            .iter()
+            .find_map(|a| headers.iter().position(|h| h == a))
+    };
+
+    let idx_sku = col_any(&["sku", "codigo", "codigo_sku", "referencia", "ref", "cod"]);
+    let idx_barcode = col_any(&[
+        "codigo_barras",
+        "codigo_de_barras",
+        "cod_barras",
+        "barras",
+        "ean",
+        "ean13",
+        "barcode",
+    ]);
+    let idx_name = col_any(&name_aliases).ok_or_else(|| {
         error::coded(
             StatusCode::UNPROCESSABLE_ENTITY,
             "CSV_MISSING_HEADER",
@@ -285,14 +353,56 @@ pub async fn analyze_csv(
             None,
         )
     })?;
-    let idx_cat = col_idx("categoria");
-    let idx_uom = col_idx("unidad");
-    let idx_tax = col_idx("impuesto");
-    let idx_cost = col_idx("costo");
-    let idx_price = col_idx("precio");
-    let idx_init_qty = col_idx("cantidad_inicial");
-    let idx_parent_sku = col_idx("sku_padre");
-    let idx_attrs = col_idx("atributos");
+    let idx_cat = col_any(&[
+        "categoria",
+        "linea",
+        "grupo",
+        "departamento",
+        "familia",
+        "category",
+    ]);
+    let idx_uom = col_any(&[
+        "unidad",
+        "unidad_medida",
+        "unidad_de_medida",
+        "uom",
+        "medida",
+        "presentacion",
+        "unit",
+    ]);
+    let idx_tax = col_any(&["impuesto", "iva", "tributo", "tipo_impuesto", "tax"]);
+    let idx_cost = col_any(&[
+        "costo",
+        "costo_unitario",
+        "precio_costo",
+        "precio_de_costo",
+        "precio_compra",
+        "valor_costo",
+        "cost",
+    ]);
+    let idx_price = col_any(&[
+        "precio",
+        "precio_venta",
+        "precio_de_venta",
+        "precio_publico",
+        "pvp",
+        "valor",
+        "valor_venta",
+        "price",
+    ]);
+    let idx_init_qty = col_any(&[
+        "cantidad_inicial",
+        "stock_inicial",
+        "stock",
+        "cantidad",
+        "inventario",
+        "inventario_inicial",
+        "existencias",
+        "existencia",
+        "qty",
+    ]);
+    let idx_parent_sku = col_any(&["sku_padre", "padre", "producto_padre", "parent_sku"]);
+    let idx_attrs = col_any(&["atributos", "variante", "variantes", "attributes"]);
 
     // Consultar unidades UOM válidas en tbl_tipos_maestra
     let valid_uoms: HashSet<String> = sqlx::query_scalar(
@@ -327,7 +437,7 @@ pub async fn analyze_csv(
             .collect();
 
     // SKUs definidos en el propio archivo para verificar referencias de variantes
-    let file_skus: HashSet<String> = records[1..]
+    let file_skus: HashSet<String> = data_rows
         .iter()
         .filter_map(|r| idx_sku.and_then(|i| r.get(i)).map(|s| s.trim().to_string()))
         .filter(|s| !s.is_empty())
@@ -345,8 +455,8 @@ pub async fn analyze_csv(
         summary.notes.push(msg);
     }
 
-    for (row_num, row) in records[1..].iter().enumerate() {
-        let line = row_num + 2; // Fila 1 es encabezado, fila 2 es primer dato
+    for (row_num, row) in data_rows.iter().enumerate() {
+        let line = header_row_idx + row_num + 2;
         let get_val = |opt_idx: Option<usize>| -> Option<String> {
             opt_idx
                 .and_then(|i| row.get(i))
@@ -912,4 +1022,315 @@ async fn apply_initial_stock(
     }
 
     Ok(())
+}
+
+/// Normaliza un encabezado de CSV/Excel: minúsculas, sin tildes y separadores a `_`.
+fn normalize_header(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut prev_sep = true;
+    for ch in raw.trim().chars() {
+        let mapped = match ch.to_lowercase().next().unwrap_or(ch) {
+            'á' | 'à' | 'ä' | 'â' => 'a',
+            'é' | 'è' | 'ë' | 'ê' => 'e',
+            'í' | 'ì' | 'ï' | 'î' => 'i',
+            'ó' | 'ò' | 'ö' | 'ô' => 'o',
+            'ú' | 'ù' | 'ü' | 'û' => 'u',
+            'ñ' => 'n',
+            c => c,
+        };
+        if mapped.is_ascii_alphanumeric() {
+            out.push(mapped);
+            prev_sep = false;
+        } else if !prev_sep {
+            out.push('_');
+            prev_sep = true;
+        }
+    }
+    while out.ends_with('_') {
+        out.pop();
+    }
+    out
+}
+
+/// Tope al descomprimir XML dentro de un `.xlsx` (protege contra zip bombs).
+const MAX_XLSX_XML_BYTES: u64 = 16 * 1024 * 1024;
+
+fn read_zip_utf8<R: Read + std::io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    name: &str,
+) -> Result<Option<String>, ApiError> {
+    let entry = match archive.by_name(name) {
+        Ok(f) => f,
+        Err(zip::result::ZipError::FileNotFound) => return Ok(None),
+        Err(_) => {
+            return Err(error::coded(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "XLSX_INVALID",
+                "No se pudo leer el archivo Excel (.xlsx). Guardalo de nuevo e intentá otra vez.",
+                None,
+            ));
+        }
+    };
+    let mut buf = Vec::new();
+    entry
+        .take(MAX_XLSX_XML_BYTES + 1)
+        .read_to_end(&mut buf)
+        .map_err(|_| {
+            error::coded(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "XLSX_INVALID",
+                "El archivo Excel (.xlsx) está dañado.",
+                None,
+            )
+        })?;
+    if buf.len() as u64 > MAX_XLSX_XML_BYTES {
+        return Err(error::coded(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "FILE_TOO_LARGE",
+            "El archivo Excel es demasiado grande para procesarse.",
+            None,
+        ));
+    }
+    String::from_utf8(buf).map(Some).map_err(|_| {
+        error::coded(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "XLSX_INVALID",
+            "El archivo Excel (.xlsx) tiene caracteres inválidos.",
+            None,
+        )
+    })
+}
+
+fn col_index_from_ref(cell_ref: &str) -> Option<usize> {
+    let mut col = 0usize;
+    let mut seen = false;
+    for b in cell_ref.bytes() {
+        if b.is_ascii_alphabetic() {
+            seen = true;
+            col = col
+                .checked_mul(26)?
+                .checked_add((b.to_ascii_uppercase() - b'A') as usize + 1)?;
+        } else {
+            break;
+        }
+    }
+    if seen { Some(col - 1) } else { None }
+}
+
+/// Lee la primera hoja de un archivo Excel `.xlsx` como filas de texto,
+/// en el mismo formato que `parse_csv_records`.
+pub fn parse_xlsx_records(bytes: &[u8]) -> Result<Vec<Vec<String>>, ApiError> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| {
+        error::coded(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "XLSX_INVALID",
+            "El archivo no es un Excel (.xlsx) válido.",
+            None,
+        )
+    })?;
+
+    // 1. Tabla de textos compartidos (opcional en OOXML).
+    let mut shared_strings: Vec<String> = Vec::new();
+    if let Some(ss_xml) = read_zip_utf8(&mut archive, "xl/sharedStrings.xml")? {
+        let doc = roxmltree::Document::parse(&ss_xml).map_err(|_| {
+            error::coded(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "XLSX_INVALID",
+                "No se pudieron leer los textos del archivo Excel.",
+                None,
+            )
+        })?;
+        for si in doc
+            .descendants()
+            .filter(|n| n.is_element() && n.tag_name().name() == "si")
+        {
+            let mut text = String::new();
+            for t in si
+                .descendants()
+                .filter(|n| n.is_element() && n.tag_name().name() == "t")
+            {
+                if let Some(s) = t.text() {
+                    text.push_str(s);
+                }
+            }
+            shared_strings.push(text);
+        }
+    }
+
+    // 2. Primera hoja disponible (`xl/worksheets/sheet1.xml` o la primera `xl/worksheets/sheet*.xml`).
+    let sheet_name = if archive.by_name("xl/worksheets/sheet1.xml").is_ok() {
+        "xl/worksheets/sheet1.xml".to_string()
+    } else {
+        let mut candidates: Vec<String> = (0..archive.len())
+            .filter_map(|i| archive.by_index(i).ok().map(|f| f.name().to_string()))
+            .filter(|n| n.starts_with("xl/worksheets/sheet") && n.ends_with(".xml"))
+            .collect();
+        candidates.sort();
+        candidates.into_iter().next().ok_or_else(|| {
+            error::coded(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "XLSX_INVALID",
+                "El archivo Excel no contiene hojas de cálculo.",
+                None,
+            )
+        })?
+    };
+
+    let sheet_xml = read_zip_utf8(&mut archive, &sheet_name)?.ok_or_else(|| {
+        error::coded(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "XLSX_INVALID",
+            "No se encontró la hoja principal en el archivo Excel.",
+            None,
+        )
+    })?;
+
+    let doc = roxmltree::Document::parse(&sheet_xml).map_err(|_| {
+        error::coded(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "XLSX_INVALID",
+            "No se pudo leer la hoja del archivo Excel.",
+            None,
+        )
+    })?;
+
+    let mut records: Vec<Vec<String>> = Vec::new();
+    for row_node in doc
+        .descendants()
+        .filter(|n| n.is_element() && n.tag_name().name() == "row")
+    {
+        let mut row: Vec<String> = Vec::new();
+        for cell in row_node
+            .children()
+            .filter(|n| n.is_element() && n.tag_name().name() == "c")
+        {
+            let col_idx = cell
+                .attribute("r")
+                .and_then(col_index_from_ref)
+                .unwrap_or(row.len());
+            if col_idx > 200 {
+                continue;
+            }
+            while row.len() <= col_idx {
+                row.push(String::new());
+            }
+
+            let cell_type = cell.attribute("t").unwrap_or("");
+            let value = match cell_type {
+                "s" => {
+                    let idx = cell
+                        .children()
+                        .find(|n| n.is_element() && n.tag_name().name() == "v")
+                        .and_then(|n| n.text())
+                        .and_then(|s| s.trim().parse::<usize>().ok());
+                    idx.and_then(|i| shared_strings.get(i))
+                        .cloned()
+                        .unwrap_or_default()
+                }
+                "inlineStr" => {
+                    let mut text = String::new();
+                    for t in cell
+                        .descendants()
+                        .filter(|n| n.is_element() && n.tag_name().name() == "t")
+                    {
+                        if let Some(s) = t.text() {
+                            text.push_str(s);
+                        }
+                    }
+                    text
+                }
+                "b" => match cell
+                    .children()
+                    .find(|n| n.is_element() && n.tag_name().name() == "v")
+                    .and_then(|n| n.text())
+                    .map(str::trim)
+                {
+                    Some("1") => "true".to_string(),
+                    Some("0") => "false".to_string(),
+                    _ => String::new(),
+                },
+                _ => cell
+                    .children()
+                    .find(|n| n.is_element() && n.tag_name().name() == "v")
+                    .and_then(|n| n.text())
+                    .unwrap_or("")
+                    .to_string(),
+            };
+            row[col_idx] = value.trim().to_string();
+        }
+        if row.iter().any(|c| !c.is_empty()) {
+            records.push(row);
+        }
+    }
+
+    if records.is_empty() {
+        return Err(error::coded(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "CSV_EMPTY",
+            "El archivo Excel está vacío",
+            None,
+        ));
+    }
+
+    Ok(records)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn build_test_xlsx(shared_strings: Option<&str>, sheet_xml: &str) -> Vec<u8> {
+        let mut buf = Cursor::new(Vec::new());
+        {
+            let mut zip = zip::ZipWriter::new(&mut buf);
+            let opts = zip::write::SimpleFileOptions::default();
+            if let Some(ss) = shared_strings {
+                zip.start_file("xl/sharedStrings.xml", opts).unwrap();
+                zip.write_all(ss.as_bytes()).unwrap();
+            }
+            zip.start_file("xl/worksheets/sheet1.xml", opts).unwrap();
+            zip.write_all(sheet_xml.as_bytes()).unwrap();
+            zip.finish().unwrap();
+        }
+        buf.into_inner()
+    }
+
+    #[test]
+    fn parses_xlsx_with_shared_strings_sparse_cells_and_numbers() {
+        let ss = r#"<?xml version="1.0" encoding="UTF-8"?>
+        <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+          <si><t>nombre</t></si>
+          <si><t>sku</t></si>
+          <si><t>precio</t></si>
+          <si><r><t>Cerveza </t></r><r><t>Águila</t></r></si>
+          <si><t>CERV-01</t></si>
+        </sst>"#;
+        let sheet = r#"<?xml version="1.0" encoding="UTF-8"?>
+        <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+          <sheetData>
+            <row r="1">
+              <c r="A1" t="s"><v>0</v></c>
+              <c r="B1" t="s"><v>1</v></c>
+              <c r="D1" t="s"><v>2</v></c>
+            </row>
+            <row r="2">
+              <c r="A2" t="s"><v>3</v></c>
+              <c r="B2" t="s"><v>4</v></c>
+              <c r="D2"><v>4500</v></c>
+            </row>
+            <row r="3">
+              <c r="A3" t="inlineStr"><is><t>Agua Cristal</t></is></c>
+              <c r="D3"><v>2000</v></c>
+            </row>
+          </sheetData>
+        </worksheet>"#;
+
+        let bytes = build_test_xlsx(Some(ss), sheet);
+        let rows = parse_xlsx_records(&bytes).unwrap();
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0], vec!["nombre", "sku", "", "precio"]);
+        assert_eq!(rows[1], vec!["Cerveza Águila", "CERV-01", "", "4500"]);
+        assert_eq!(rows[2], vec!["Agua Cristal", "", "", "2000"]);
+    }
 }

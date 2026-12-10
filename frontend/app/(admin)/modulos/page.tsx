@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 
 import { Topbar } from "@/components/nexa/topbar";
 import { modules, screens, type ModuleId } from "@/lib/screens";
@@ -9,8 +10,10 @@ export const metadata: Metadata = { title: "Mapa de pantallas · Nexa POS" };
 
 const LAYOUT_LABEL = { admin: "Administración", operacion: "Operación", publico: "Público" } as const;
 
-/** Indice de las 30 pantallas: estado de migracion y acceso directo a cada ruta. */
+/** Indice de pantallas: estado de migracion y acceso directo a cada ruta. */
 export default function ModulesPage() {
+  if (process.env.NODE_ENV === "production") notFound();
+
   const migrated = screens.filter((s) => s.status === "react").length;
 
   return (

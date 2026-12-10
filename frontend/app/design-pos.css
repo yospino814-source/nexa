@@ -214,9 +214,6 @@ dialog.fastpay[open] {
 .pv .pvth p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pv .pvth .pvlink{flex:none}
 .pvordernote textarea{color:#171a25;background:#f7f8fb}
-.pv ~ .rnexi:not([open]){width:fit-content;margin:18px auto 0 0;padding:6px;font-size:0}
-.pv ~ .rnexi:not([open]) summary span{display:none}
-.pv ~ .rnexi:not([open]) summary img{width:40px;height:40px}
 .pv .pvth,.pv .pvtf{background:#fff;color:inherit}
 .pvmodal{width:min(560px,calc(100vw - 24px))!important;max-width:none!important}
 .pvmodal .opshead h2{margin:0;font-size:19px}

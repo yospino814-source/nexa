@@ -6,6 +6,14 @@ use crate::accounts;
 pub(super) fn router() -> Router<AppState> {
     Router::new()
         .route("/v1/tables", get(list_tables).post(create_table))
+        .route(
+            "/v1/tables/{id}",
+            axum::routing::patch(update_table).delete(delete_table),
+        )
+        .route(
+            "/v1/salon/zones",
+            get(list_zones).post(create_zone).delete(delete_zone),
+        )
         .route("/v1/accounts", get(list_accounts).post(open_account))
         .route("/v1/accounts/{id}", get(get_account))
         .route("/v1/accounts/{id}/lines", post(add_line))
@@ -40,6 +48,58 @@ async fn create_table(
 ) -> ApiResult<(StatusCode, Json<accounts::TableInfo>)> {
     let table = accounts::create_table(&state.pool, &user.claims, req).await?;
     Ok((StatusCode::CREATED, Json(table)))
+}
+
+async fn update_table(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Body(req): Body<accounts::UpdateTableRequest>,
+) -> ApiResult<Json<accounts::TableInfo>> {
+    let table = accounts::update_table(&state.pool, &user.claims, id, req).await?;
+    Ok(Json(table))
+}
+
+async fn delete_table(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> ApiResult<StatusCode> {
+    accounts::delete_table(&state.pool, &user.claims, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct DeleteZoneQuery {
+    branch_id: Uuid,
+    name: String,
+}
+
+async fn list_zones(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Query(q): Query<TablesQuery>,
+) -> ApiResult<Json<Vec<String>>> {
+    let zones = accounts::list_zones(&state.pool, &user.claims, q.branch_id).await?;
+    Ok(Json(zones))
+}
+
+async fn create_zone(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Body(req): Body<accounts::CreateZoneRequest>,
+) -> ApiResult<(StatusCode, Json<Vec<String>>)> {
+    let zones = accounts::create_zone(&state.pool, &user.claims, req).await?;
+    Ok((StatusCode::CREATED, Json(zones)))
+}
+
+async fn delete_zone(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Query(q): Query<DeleteZoneQuery>,
+) -> ApiResult<Json<Vec<String>>> {
+    let zones = accounts::delete_zone(&state.pool, &user.claims, q.branch_id, &q.name).await?;
+    Ok(Json(zones))
 }
 
 #[derive(Deserialize)]

@@ -1,7 +1,7 @@
 pub mod accounts;
-pub mod assistant;
 mod audit;
 pub mod auth;
+pub mod authn;
 mod cash;
 mod catalog;
 pub mod coupons;
@@ -9,6 +9,7 @@ pub mod credit;
 pub mod csv_import;
 pub mod customers;
 mod db;
+pub mod delivery;
 mod error;
 pub mod expenses;
 pub mod fiscal;
@@ -54,6 +55,7 @@ mod supplier_documents_db_tests;
 mod test_support;
 
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
@@ -63,11 +65,13 @@ use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
 
 use crate::auth::JwtValidator;
+use crate::authn::AuthnConfig;
 
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
     pub jwt: JwtValidator,
+    pub authn: Arc<AuthnConfig>,
 }
 
 /// Tiempo maximo de un request antes de responder 408.
@@ -100,7 +104,8 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let database_url = std::env::var("DATABASE_URL")?;
-    let supabase_url = std::env::var("SUPABASE_URL")?;
+    let jwt_secret = std::env::var("AUTH_JWT_SECRET")
+        .map_err(|_| anyhow::anyhow!("falta AUTH_JWT_SECRET (mínimo 32 caracteres)"))?;
     let port: u16 = match std::env::var("PORT") {
         Ok(p) => p.parse()?,
         Err(_) => 8080,
@@ -113,14 +118,15 @@ async fn main() -> anyhow::Result<()> {
     let pool = db::connect(&database_url, max_connections).await?;
     fiscal::spawn_worker(pool.clone());
     supplier_documents::worker::spawn_worker(pool.clone());
-    let jwt = JwtValidator::new(&supabase_url);
+    let jwt = JwtValidator::new(&jwt_secret)?;
+    let authn = Arc::new(AuthnConfig::from_env());
 
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!("listening on {addr}");
     axum::serve(
         listener,
-        app(AppState { pool, jwt }).into_make_service_with_connect_info::<SocketAddr>(),
+        app(AppState { pool, jwt, authn }).into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(shutdown_signal())
     .await?;
@@ -164,8 +170,9 @@ mod tests {
         let pool = sqlx::postgres::PgPoolOptions::new()
             .connect_lazy("postgres://user:pass@localhost:5432/db")
             .expect("lazy pool");
-        let jwt = JwtValidator::new("http://localhost:54321");
-        app(AppState { pool, jwt })
+        let jwt = JwtValidator::for_tests();
+        let authn = Arc::new(AuthnConfig::for_tests());
+        app(AppState { pool, jwt, authn })
     }
 
     #[tokio::test]

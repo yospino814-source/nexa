@@ -2,12 +2,12 @@
 
 import { useEffect, useRef } from "react";
 
-import { TURNSTILE_SITE_KEY } from "@/lib/supabase/config";
+import { TURNSTILE_SITE_KEY } from "@/lib/auth/config";
 
 /**
  * Verificación anti-bots de Cloudflare Turnstile. Casi siempre es invisible:
- * no pide resolver imágenes. Supabase Auth valida el token con la clave
- * secreta (Authentication → Bot and Abuse Protection).
+ * no pide resolver imágenes. El backend valida el token con la clave secreta
+ * (`TURNSTILE_SECRET_KEY`).
  *
  * Cada token sirve una sola vez: después de usarlo, cambiá `resetKey` para
  * pedir uno nuevo.

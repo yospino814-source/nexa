@@ -262,17 +262,17 @@ pub async fn sales_by_day_data(
                 and v.local_date between $3 and $4
               group by v.local_date
          )
-         select ds.fecha,
-                ds.ventas,
-                ds.venta_bruta,
+         select coalesce(ds.fecha, dr.fecha) as fecha,
+                coalesce(ds.ventas, 0) as ventas,
+                coalesce(ds.venta_bruta, 0) as venta_bruta,
                 coalesce(dr.devoluciones, 0) as devoluciones,
                 coalesce(di.line_total_sum, 0) as line_total_sum,
                 coalesce(di.cost_of_sales, 0) as cost_of_sales,
                 coalesce(di.cost_missing_lines, 0) as cost_missing_lines
            from daily_sales ds
-           left join daily_refunds dr on dr.fecha = ds.fecha
-           left join daily_items di on di.fecha = ds.fecha
-          order by ds.fecha asc",
+           full join daily_refunds dr on dr.fecha = ds.fecha
+           left join daily_items di on di.fecha = coalesce(ds.fecha, dr.fecha)
+          order by coalesce(ds.fecha, dr.fecha) asc",
     )
     .bind(scope.tenant)
     .bind(branch_filter)
@@ -781,6 +781,7 @@ pub async fn sales_by_cashier_data(
         cajero: String,
         ventas: i64,
         venta_bruta: Decimal,
+        venta_sin_impuesto: Decimal,
         costo: Decimal,
         cost_missing_lines: i64,
     }
@@ -790,6 +791,7 @@ pub async fn sales_by_cashier_data(
                 coalesce(u.full_name, u.email, 'Sin cajero') as cajero,
                 count(*)::bigint as ventas,
                 coalesce(sum(v.gross_sale), 0) as venta_bruta,
+                coalesce(sum(coalesce(oi_agg.venta_sin_impuesto, 0)), 0) as venta_sin_impuesto,
                 coalesce(sum(coalesce(oi_agg.costo, 0)), 0) as costo,
                 coalesce(sum(coalesce(oi_agg.cost_missing_lines, 0)), 0)::bigint as cost_missing_lines
            from public.v_sales v
@@ -801,7 +803,8 @@ pub async fn sales_by_cashier_data(
                 limit 1
            ) fp on true
            left join lateral (
-               select sum(coalesce(oi.cost_total, 0)) as costo,
+               select sum(oi.line_total) as venta_sin_impuesto,
+                      sum(coalesce(oi.cost_total, 0)) as costo,
                       count(*) filter (where oi.cost_missing)::bigint as cost_missing_lines
                  from public.order_items oi
                 where oi.order_id = v.id
@@ -826,10 +829,11 @@ pub async fn sales_by_cashier_data(
         .into_iter()
         .map(|r| {
             let venta_bruta = money(r.venta_bruta);
+            let venta_sin_impuesto = money(r.venta_sin_impuesto);
             let ticket_promedio = metrics::avg_ticket(venta_bruta, r.ventas);
             let costo = money(r.costo);
-            let margen = metrics::gross_margin(venta_bruta, costo);
-            let pct_margen = metrics::margin_pct(margen, venta_bruta);
+            let margen = metrics::gross_margin(venta_sin_impuesto, costo);
+            let pct_margen = metrics::margin_pct(margen, venta_sin_impuesto);
             SalesByCashierRow {
                 cashier_id: r.cashier_id,
                 cajero: r.cajero,

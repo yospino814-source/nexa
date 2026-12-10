@@ -69,12 +69,11 @@ pub async fn list_users(pool: &PgPool, claims: &Claims) -> Result<UsersListRespo
     scope.require_permission("users:manage")?;
 
     let users = sqlx::query_as::<_, TenantUser>(
-        "select m.id as membership_id, m.user_id, u.full_name, coalesce(u.email, au.email) as email,
+        "select m.id as membership_id, m.user_id, u.full_name, u.email,
                 m.branch_id, b.name as branch_name, t.tima_codigo as role, t.tima_nombre as role_name,
                 m.active, m.created_at
            from memberships m
            join users u on u.id = m.user_id
-           left join auth.users au on au.id = m.user_id
            left join branches b on b.id = m.branch_id
            join tbl_tipos_maestra t on t.tima_id = m.role_id
           where m.tenant_id = $1

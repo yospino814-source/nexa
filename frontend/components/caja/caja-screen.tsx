@@ -26,12 +26,13 @@ const ADMIN_ROLES = ["DUENO", "ADMIN_CAJA"];
 export function CajaScreen() {
   const branch = useCurrentBranch();
   const cashierName = useSession((s) => s.name);
+  const canMove = useSession((s) => s.can("cash:movement"));
   const version = useCashVersion();
   const { data: summary, loading, error, reload } = useApi(() => api.cash.current(branch.id), `${branch.id}:${version}`);
   const [closed, setClosed] = useState<CashSummary | null>(null);
   const isAdmin = ADMIN_ROLES.includes(branch.role);
 
-  if (!["DUENO", "ADMIN_CAJA", "CAJERO"].includes(branch.role)) {
+  if (!canMove) {
     return <Message text="Tu rol no maneja caja en esta sucursal." />;
   }
   if (error) return <Message text="No se pudo cargar la caja." onRetry={reload} />;

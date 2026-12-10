@@ -28,8 +28,8 @@ export function setAccessToken(token: string | null) {
 }
 
 /**
- * Funcion que entrega el JWT vigente de Supabase en cada request (refrescado
- * si vencio). La registra el store de sesion al arrancar.
+ * Función que entrega el JWT vigente en cada request (renueva automáticamente
+ * con la cookie HttpOnly si venció). La registra el store de sesión al arrancar.
  */
 export function setTokenProvider(provider: (() => Promise<string | null>) | null) {
   tokenProvider = provider;

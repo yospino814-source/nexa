@@ -1,18 +1,15 @@
-use axum::Json;
-use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use chrono::Duration;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
-use sqlx::{PgPool, Postgres, Transaction};
+use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::audit;
-use crate::auth::Claims;
 use crate::cash;
 use crate::error::{self, ApiError, DomainError};
 use crate::money;
-use crate::tenancy::{self, Scope};
+use crate::tenancy::Scope;
 
 type Tx<'a> = Transaction<'a, Postgres>;
 
@@ -711,73 +708,4 @@ pub async fn write_off_tx(
     .await?;
 
     get_payable_detail_tx(tx, scope, payable_id).await
-}
-
-// ------------------------------------------------------------------- handlers HTTP
-
-pub async fn payables_list(
-    pool: axum::extract::Extension<PgPool>,
-    claims: Claims,
-    Query(filter): Query<PayablesFilter>,
-) -> Result<Json<Vec<PayableRow>>, ApiError> {
-    let (scope, mut tx) = if let Some(bid) = filter.branch_id {
-        tenancy::begin_in_branch(&pool, &claims, bid).await?
-    } else {
-        tenancy::begin(&pool, &claims).await?
-    };
-
-    let rows = list_payables_tx(&mut tx, &scope, filter).await?;
-    tx.commit().await?;
-    Ok(Json(rows))
-}
-
-pub async fn payables_aging(
-    pool: axum::extract::Extension<PgPool>,
-    claims: Claims,
-    Query(filter): Query<AgingFilter>,
-) -> Result<Json<PayablesAging>, ApiError> {
-    let (scope, mut tx) = if let Some(bid) = filter.branch_id {
-        tenancy::begin_in_branch(&pool, &claims, bid).await?
-    } else {
-        tenancy::begin(&pool, &claims).await?
-    };
-
-    let row = aging_summary_tx(&mut tx, &scope, filter.branch_id).await?;
-    tx.commit().await?;
-    Ok(Json(row))
-}
-
-pub async fn payables_get(
-    pool: axum::extract::Extension<PgPool>,
-    claims: Claims,
-    Path(id): Path<Uuid>,
-) -> Result<Json<PayableDetail>, ApiError> {
-    let (scope, mut tx) = tenancy::begin(&pool, &claims).await?;
-    let detail = get_payable_detail_tx(&mut tx, &scope, id).await?;
-    tx.commit().await?;
-    Ok(Json(detail))
-}
-
-pub async fn payables_create_payment(
-    pool: axum::extract::Extension<PgPool>,
-    claims: Claims,
-    Path(id): Path<Uuid>,
-    Json(payload): Json<CreatePayablePaymentRequest>,
-) -> Result<Json<PayableDetail>, ApiError> {
-    let (scope, mut tx) = tenancy::begin(&pool, &claims).await?;
-    let detail = create_payment_tx(&mut tx, &scope, id, payload).await?;
-    tx.commit().await?;
-    Ok(Json(detail))
-}
-
-pub async fn payables_write_off(
-    pool: axum::extract::Extension<PgPool>,
-    claims: Claims,
-    Path(id): Path<Uuid>,
-    Json(payload): Json<WriteOffPayableRequest>,
-) -> Result<Json<PayableDetail>, ApiError> {
-    let (scope, mut tx) = tenancy::begin(&pool, &claims).await?;
-    let detail = write_off_tx(&mut tx, &scope, id, payload).await?;
-    tx.commit().await?;
-    Ok(Json(detail))
 }

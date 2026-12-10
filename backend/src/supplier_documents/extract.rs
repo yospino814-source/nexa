@@ -16,9 +16,9 @@ use super::matching::normalize_description;
 use super::parsed::{ParsedInvoice, ParsedLine, amount_from, clean, parse_amount};
 
 pub const DEFAULT_MODEL: &str = "claude-opus-5-5";
-pub const DEFAULT_BASE_URL: &str = "https://api.anthropic.com";
-pub(crate) const API_VERSION: &str = "2026-10-21";
-pub(crate) const BETA: &str = "server-side-fallback-2026-07-01";
+const DEFAULT_BASE_URL: &str = "https://api.anthropic.com";
+const API_VERSION: &str = "2026-10-21";
+const BETA: &str = "server-side-fallback-2026-07-01";
 const MAX_TOKENS: u32 = 16000;
 /// Reintentos ante 429, 5xx o 529 (además del primer intento).
 const MAX_RETRIES: u32 = 2;

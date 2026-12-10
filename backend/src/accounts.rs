@@ -19,12 +19,32 @@ pub struct TableInfo {
     pub code: String,
     pub status: String,
     pub account_id: Option<Uuid>,
+    pub zone: String,
+    pub seats: i32,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreateTableRequest {
     pub branch_id: Uuid,
     pub code: String,
+    #[serde(default)]
+    pub zone: Option<String>,
+    #[serde(default)]
+    pub seats: Option<i32>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UpdateTableRequest {
+    #[serde(default)]
+    pub seats: Option<i32>,
+    #[serde(default)]
+    pub zone: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateZoneRequest {
+    pub branch_id: Uuid,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -117,18 +137,21 @@ pub async fn list_tables(
         code: String,
         status: String,
         account_id: Option<Uuid>,
+        zone: String,
+        seats: i32,
     }
 
     let rows = sqlx::query_as::<_, Row>(
         "select t.id, t.code,
                 case when t.status_id = public.tipo_id('MESA', 'LIBRE') then 'LIBRE' else 'OCUPADA' end as status,
-                oa.id as account_id
+                oa.id as account_id,
+                t.zone, t.seats
            from restaurant_tables t
            left join open_accounts oa
              on oa.tenant_id = t.tenant_id
             and oa.table_id = t.id
             and oa.status in ('ABIERTA', 'NO_PAGO')
-          where t.tenant_id = $1 and t.branch_id = $2
+          where t.tenant_id = $1 and t.branch_id = $2 and t.active
           order by t.code asc",
     )
     .bind(scope.tenant)
@@ -145,6 +168,8 @@ pub async fn list_tables(
             code: r.code,
             status: r.status,
             account_id: r.account_id,
+            zone: r.zone,
+            seats: r.seats,
         })
         .collect())
 }
@@ -165,10 +190,26 @@ pub async fn create_table(
         ));
     }
 
+    let zone = req
+        .zone
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Salón");
+    if zone.chars().count() > 40 {
+        return Err(error::validation(
+            "El nombre de la zona no puede superar 40 caracteres.",
+        ));
+    }
+    let seats = req.seats.unwrap_or(4);
+    if !(1..=30).contains(&seats) {
+        return Err(error::validation("Los puestos deben estar entre 1 y 30."));
+    }
+
     let exists: bool = sqlx::query_scalar(
         "select exists (
             select 1 from restaurant_tables
-             where tenant_id = $1 and branch_id = $2 and code = $3
+             where tenant_id = $1 and branch_id = $2 and code = $3 and active
          )",
     )
     .bind(scope.tenant)
@@ -181,14 +222,27 @@ pub async fn create_table(
         return Err(error::state("Esa mesa ya existe."));
     }
 
+    sqlx::query(
+        "insert into salon_zones (tenant_id, branch_id, name)
+         values ($1, $2, $3)
+         on conflict (branch_id, name) do nothing",
+    )
+    .bind(scope.tenant)
+    .bind(req.branch_id)
+    .bind(zone)
+    .execute(&mut *tx)
+    .await?;
+
     let id: Uuid = sqlx::query_scalar(
-        "insert into restaurant_tables (id, tenant_id, branch_id, code, status_id)
-         values (gen_random_uuid(), $1, $2, $3, public.tipo_id('MESA', 'LIBRE'))
+        "insert into restaurant_tables (id, tenant_id, branch_id, code, status_id, zone, seats, active)
+         values (gen_random_uuid(), $1, $2, $3, public.tipo_id('MESA', 'LIBRE'), $4, $5, true)
          returning id",
     )
     .bind(scope.tenant)
     .bind(req.branch_id)
     .bind(code)
+    .bind(zone)
+    .bind(seats)
     .fetch_one(&mut *tx)
     .await?;
 
@@ -199,7 +253,287 @@ pub async fn create_table(
         code: code.to_string(),
         status: "LIBRE".to_string(),
         account_id: None,
+        zone: zone.to_string(),
+        seats,
     })
+}
+
+/// PATCH /v1/tables/{id}
+pub async fn update_table(
+    pool: &PgPool,
+    claims: &Claims,
+    id: Uuid,
+    req: UpdateTableRequest,
+) -> Result<TableInfo, ApiError> {
+    let (scope, mut tx) = tenancy::begin(pool, claims).await?;
+    scope.require_permission("settings:write")?;
+
+    let current: Option<(Uuid, String, String, i32)> = sqlx::query_as(
+        "select branch_id, code, zone, seats
+           from restaurant_tables
+          where id = $1 and tenant_id = $2 and active",
+    )
+    .bind(id)
+    .bind(scope.tenant)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((branch_id, code, cur_zone, cur_seats)) = current else {
+        return Err(ApiError::Domain(DomainError::NotFound));
+    };
+
+    let seats = req.seats.unwrap_or(cur_seats);
+    if !(1..=30).contains(&seats) {
+        return Err(error::validation("Los puestos deben estar entre 1 y 30."));
+    }
+    let zone = req
+        .zone
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or(cur_zone);
+    if zone.chars().count() > 40 {
+        return Err(error::validation(
+            "El nombre de la zona no puede superar 40 caracteres.",
+        ));
+    }
+
+    sqlx::query(
+        "insert into salon_zones (tenant_id, branch_id, name)
+         values ($1, $2, $3)
+         on conflict (branch_id, name) do nothing",
+    )
+    .bind(scope.tenant)
+    .bind(branch_id)
+    .bind(&zone)
+    .execute(&mut *tx)
+    .await?;
+
+    sqlx::query("update restaurant_tables set seats = $2, zone = $3 where id = $1")
+        .bind(id)
+        .bind(seats)
+        .bind(&zone)
+        .execute(&mut *tx)
+        .await?;
+
+    let (status, account_id): (String, Option<Uuid>) = sqlx::query_as(
+        "select case when t.status_id = public.tipo_id('MESA', 'LIBRE') then 'LIBRE' else 'OCUPADA' end,
+                oa.id
+           from restaurant_tables t
+           left join open_accounts oa
+             on oa.tenant_id = t.tenant_id and oa.table_id = t.id and oa.status in ('ABIERTA', 'NO_PAGO')
+          where t.id = $1",
+    )
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+
+    Ok(TableInfo {
+        id,
+        code,
+        status,
+        account_id,
+        zone,
+        seats,
+    })
+}
+
+/// DELETE /v1/tables/{id}
+pub async fn delete_table(pool: &PgPool, claims: &Claims, id: Uuid) -> Result<(), ApiError> {
+    let (scope, mut tx) = tenancy::begin(pool, claims).await?;
+    scope.require_permission("settings:write")?;
+
+    let row: Option<(bool,)> = sqlx::query_as(
+        "select (status_id <> public.tipo_id('MESA', 'LIBRE'))
+           from restaurant_tables
+          where id = $1 and tenant_id = $2 and active
+          for update",
+    )
+    .bind(id)
+    .bind(scope.tenant)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((occupied,)) = row else {
+        return Err(ApiError::Domain(DomainError::NotFound));
+    };
+
+    let has_open_account: bool = sqlx::query_scalar(
+        "select exists (
+            select 1 from open_accounts
+             where tenant_id = $1 and table_id = $2 and status in ('ABIERTA', 'NO_PAGO')
+         )",
+    )
+    .bind(scope.tenant)
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    if occupied || has_open_account {
+        return Err(error::state(
+            "Una mesa con cuenta abierta no se puede quitar hasta que se cobre o se transfiera.",
+        ));
+    }
+
+    let has_history: bool = sqlx::query_scalar(
+        "select exists (select 1 from orders where table_id = $1)
+             or exists (select 1 from open_accounts where table_id = $1)",
+    )
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    if has_history {
+        sqlx::query("update restaurant_tables set active = false where id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    } else {
+        sqlx::query("delete from restaurant_tables where id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+
+    tx.commit().await?;
+    Ok(())
+}
+
+/// GET /v1/salon/zones?branch_id=
+pub async fn list_zones(
+    pool: &PgPool,
+    claims: &Claims,
+    branch_id: Uuid,
+) -> Result<Vec<String>, ApiError> {
+    let (scope, mut tx) = tenancy::begin_in_branch(pool, claims, branch_id).await?;
+    scope.require_permission("pos:order")?;
+
+    let mut zones: Vec<String> = sqlx::query_scalar(
+        "select name from salon_zones
+          where tenant_id = $1 and branch_id = $2
+          order by created_at asc, name asc",
+    )
+    .bind(scope.tenant)
+    .bind(branch_id)
+    .fetch_all(&mut *tx)
+    .await?;
+
+    if zones.is_empty() {
+        zones.push("Salón".to_string());
+    }
+
+    tx.commit().await?;
+    Ok(zones)
+}
+
+/// POST /v1/salon/zones
+pub async fn create_zone(
+    pool: &PgPool,
+    claims: &Claims,
+    req: CreateZoneRequest,
+) -> Result<Vec<String>, ApiError> {
+    let (scope, mut tx) = tenancy::begin_in_branch(pool, claims, req.branch_id).await?;
+    scope.require_permission("settings:write")?;
+
+    let name = req.name.trim();
+    if name.is_empty() || name.chars().count() > 40 {
+        return Err(error::validation(
+            "El nombre de la zona debe tener entre 1 y 40 caracteres.",
+        ));
+    }
+
+    // Asegurar que la zona por defecto exista si aún no hay ninguna registrada.
+    sqlx::query(
+        "insert into salon_zones (tenant_id, branch_id, name)
+         values ($1, $2, 'Salón')
+         on conflict (branch_id, name) do nothing",
+    )
+    .bind(scope.tenant)
+    .bind(req.branch_id)
+    .execute(&mut *tx)
+    .await?;
+
+    sqlx::query(
+        "insert into salon_zones (tenant_id, branch_id, name)
+         values ($1, $2, $3)
+         on conflict (branch_id, name) do nothing",
+    )
+    .bind(scope.tenant)
+    .bind(req.branch_id)
+    .bind(name)
+    .execute(&mut *tx)
+    .await?;
+
+    let zones: Vec<String> = sqlx::query_scalar(
+        "select name from salon_zones
+          where tenant_id = $1 and branch_id = $2
+          order by created_at asc, name asc",
+    )
+    .bind(scope.tenant)
+    .bind(req.branch_id)
+    .fetch_all(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+    Ok(zones)
+}
+
+/// DELETE /v1/salon/zones?branch_id=&name=
+pub async fn delete_zone(
+    pool: &PgPool,
+    claims: &Claims,
+    branch_id: Uuid,
+    name: &str,
+) -> Result<Vec<String>, ApiError> {
+    let (scope, mut tx) = tenancy::begin_in_branch(pool, claims, branch_id).await?;
+    scope.require_permission("settings:write")?;
+
+    let trimmed = name.trim();
+    let has_tables: bool = sqlx::query_scalar(
+        "select exists (
+            select 1 from restaurant_tables
+             where tenant_id = $1 and branch_id = $2 and zone = $3 and active
+         )",
+    )
+    .bind(scope.tenant)
+    .bind(branch_id)
+    .bind(trimmed)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    if has_tables {
+        return Err(error::state(
+            "La zona todavía tiene mesas. Quitalas antes de eliminarla.",
+        ));
+    }
+
+    sqlx::query(
+        "delete from salon_zones
+          where tenant_id = $1 and branch_id = $2 and name = $3",
+    )
+    .bind(scope.tenant)
+    .bind(branch_id)
+    .bind(trimmed)
+    .execute(&mut *tx)
+    .await?;
+
+    let mut zones: Vec<String> = sqlx::query_scalar(
+        "select name from salon_zones
+          where tenant_id = $1 and branch_id = $2
+          order by created_at asc, name asc",
+    )
+    .bind(scope.tenant)
+    .bind(branch_id)
+    .fetch_all(&mut *tx)
+    .await?;
+
+    if zones.is_empty() {
+        zones.push("Salón".to_string());
+    }
+
+    tx.commit().await?;
+    Ok(zones)
 }
 
 // -----------------------------------------------------------------------------
@@ -291,7 +625,7 @@ async fn load_account_tx(
         loss.to_string()
     } else if row.status == "COBRADA" {
         let order_total: Option<Decimal> =
-            sqlx::query_scalar("select total from orders where id = $1")
+            sqlx::query_scalar("select total_amount from orders where id = $1")
                 .bind(account_id)
                 .fetch_optional(&mut **tx)
                 .await?;

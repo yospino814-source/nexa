@@ -7,13 +7,6 @@ import type { NextConfig } from "next";
 const BACKEND_URL = process.env.BACKEND_URL?.replace(/\/$/, "");
 
 const isDev = process.env.NODE_ENV !== "production";
-const SUPABASE_ORIGIN = (() => {
-  try {
-    return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").origin;
-  } catch {
-    return "";
-  }
-})();
 const TURNSTILE = "https://challenges.cloudflare.com";
 
 /**
@@ -21,7 +14,7 @@ const TURNSTILE = "https://challenges.cloudflare.com";
  * prerenderizado parcial y cache de componentes, y un nonce obliga a renderizar
  * cada pagina en cada request. Lo importante para un POS queda cubierto: no se
  * puede meter en un iframe de otro sitio, solo carga scripts propios y de
- * Turnstile, y solo habla con el mismo origen y con Supabase Auth.
+ * Turnstile, y solo habla con el mismo origen.
  */
 const CSP = [
   "default-src 'self'",
@@ -29,7 +22,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  `connect-src 'self' ${SUPABASE_ORIGIN} ${TURNSTILE}${isDev ? " ws:" : ""}`.trim(),
+  `connect-src 'self' ${TURNSTILE}${isDev ? " ws:" : ""}`.trim(),
   `frame-src ${TURNSTILE}`,
   "object-src 'none'",
   "base-uri 'self'",

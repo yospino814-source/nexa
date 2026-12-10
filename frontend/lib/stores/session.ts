@@ -13,8 +13,8 @@ import {
   type MyInvitation,
   type Role,
 } from "@/lib/api";
-import { AUTH_ENABLED } from "@/lib/supabase/config";
-import { currentAccessToken, getSupabase } from "@/lib/supabase/client";
+import { AUTH_ENABLED } from "@/lib/auth/config";
+import { authLogout, authMe, clearSessionToken, currentAccessToken } from "@/lib/auth/client";
 
 export type SessionStatus =
   | "loading"
@@ -169,7 +169,7 @@ export const useSession = create<SessionState>((set, get) => ({
   },
 
   async signOut() {
-    await getSupabase()?.auth.signOut();
+    await authLogout();
     localStorage.removeItem(BRANCH_KEY);
     set({
       status: "signed-out",
@@ -189,32 +189,30 @@ type Setter = (partial: Partial<SessionState>) => void;
 async function bootOnce(set: Setter) {
   set({ status: "loading", error: null });
 
-  if (!AUTH_ENABLED && !USE_MOCKS) {
-    set({
-      status: "error",
-      error: "Falta configurar Supabase (NEXT_PUBLIC_SUPABASE_URL y la clave pública) para usar el backend.",
-    });
-    return;
-  }
-
   let email: string | null = null;
   let name: string | null = null;
-  const supabase = getSupabase();
-  if (supabase) {
+  if (AUTH_ENABLED && !USE_MOCKS) {
     setTokenProvider(currentAccessToken);
-    setUnauthorizedHandler(() => set({ status: "signed-out" }));
+    setUnauthorizedHandler(() => {
+      clearSessionToken();
+      set({ status: "signed-out" });
+    });
 
-    if (sessionExpiredByBrowserClose()) await supabase.auth.signOut();
-    const { data } = await supabase.auth.getSession();
-    const user = data.session?.user;
-    if (!user) {
+    if (sessionExpiredByBrowserClose()) await authLogout();
+    const token = await currentAccessToken();
+    if (!token) {
       set({ status: "signed-out" });
       return;
     }
-    email = user.email ?? null;
-    name = (user.user_metadata?.full_name as string | undefined) ?? email?.split("@")[0] ?? null;
+    const profile = await authMe(token);
+    if (!profile) {
+      set({ status: "signed-out" });
+      return;
+    }
+    email = profile.email;
+    name = profile.full_name || email.split("@")[0] || null;
   } else {
-    // Modo demo sin Supabase.
+    // Modo demo con mocks.
     name = "Usuario demo";
   }
 

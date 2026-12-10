@@ -3,12 +3,17 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Eye, EyeOff, Loader2, MailCheck } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, Loader2, MailCheck } from "lucide-react";
 
-import { getSupabase } from "@/lib/supabase/client";
-import { AUTH_ENABLED, CAPTCHA_ENABLED } from "@/lib/supabase/config";
+import {
+  authForgotPassword,
+  authLogin,
+  authResendVerification,
+  authVerifyEmail,
+} from "@/lib/auth/client";
+import { AUTH_ENABLED, CAPTCHA_ENABLED } from "@/lib/auth/config";
 import { homeFor, rememberDevice, useSession } from "@/lib/stores/session";
-import { api, ApiError } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 
 import { AuthShell, FieldLabel, inputClass, primaryButtonClass } from "./auth-shell";
 import { BranchPicker } from "./branch-picker";
@@ -19,18 +24,23 @@ function safeNext(next: string | null): string | null {
   return next && next.startsWith("/") && !next.startsWith("//") ? next : null;
 }
 
-function loginErrorMessage(message: string): string {
-  if (/email not confirmed/i.test(message)) return "Confirmá tu email antes de entrar (revisá tu correo).";
-  if (/too many|rate limit|bloquead|fallidos/i.test(message)) return "Demasiados intentos fallidos. Tu cuenta está bloqueada temporalmente (15 minutos).";
-  if (/fetch|network/i.test(message)) return "No se pudo conectar. Revisá tu conexión.";
-  return "Email o contraseña incorrectos";
+function loginErrorMessage(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.code === "EMAIL_NOT_VERIFIED") return "Confirmá tu correo antes de entrar (revisá tu bandeja).";
+    if (err.code === "CAPTCHA_REQUIRED" || err.code === "CAPTCHA_FAILED") return err.message;
+    if (err.status === 429) return "Demasiados intentos fallidos. Tu cuenta está bloqueada temporalmente (15 minutos).";
+    if (err.status === 401) return "Email o contraseña incorrectos";
+    return err.message || "No se pudo iniciar sesión.";
+  }
+  return "No se pudo conectar. Revisá tu conexión.";
 }
 
-/** Pantalla 11: iniciar sesion (+ elegir sucursal si trabaja en varias). */
+/** Pantalla 11: iniciar sesión (+ elegir sucursal si trabaja en varias). */
 export function LoginScreen() {
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
+  const verifyToken = params.get("verificar");
   const { status, branches, branchId, boot } = useSession();
 
   const [email, setEmail] = useState("");
@@ -39,6 +49,9 @@ export function LoginScreen() {
   const [remember, setRemember] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsVerify, setNeedsVerify] = useState(false);
+  const [resendDone, setResendDone] = useState(false);
+  const [verifiedNotice, setVerifiedNotice] = useState<string | null>(null);
   const [resetSent, setResetSent] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
@@ -51,8 +64,23 @@ export function LoginScreen() {
     router.replace(next ?? homeFor(role));
   }
 
-  // Tras el login: ir a la app cuando la sesion queda lista. Sin negocio
-  // asignado, la app (SessionGate) explica que falta y ofrece salir.
+  // Si llega con `?verificar=<token>` desde el correo, confirma la cuenta.
+  useEffect(() => {
+    if (!AUTH_ENABLED || !verifyToken) return;
+    let active = true;
+    authVerifyEmail(verifyToken)
+      .then(() => {
+        if (active) setVerifiedNotice("Correo confirmado. Ya podés iniciar sesión.");
+      })
+      .catch((err: unknown) => {
+        if (active) setError(loginErrorMessage(err));
+      });
+    return () => {
+      active = false;
+    };
+  }, [verifyToken]);
+
+  // Tras el login: ir a la app cuando la sesión queda lista.
   useEffect(() => {
     if (!signedIn) return;
     if (status === "ready") goHome();
@@ -62,10 +90,11 @@ export function LoginScreen() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const supabase = getSupabase();
-    if (!supabase) return;
+    if (!AUTH_ENABLED) return;
     setSubmitting(true);
     setError(null);
+    setNeedsVerify(false);
+    setResendDone(false);
 
     const trimmedEmail = email.trim();
     if (CAPTCHA_ENABLED && !captchaToken) {
@@ -74,52 +103,22 @@ export function LoginScreen() {
       return;
     }
 
-    // 1. Verificación de intentos fallidos antes de llamar a Supabase
     try {
-      await api.auth.checkLoginAttempt(trimmedEmail);
+      await authLogin({
+        email: trimmedEmail,
+        password,
+        remember,
+        captcha_token: captchaToken,
+      });
+      renewCaptcha();
     } catch (err: unknown) {
-      if (err instanceof ApiError && err.status === 429) {
-        setError("Demasiados intentos fallidos. Tu cuenta está bloqueada temporalmente (15 minutos).");
-        setSubmitting(false);
-        return;
+      renewCaptcha();
+      if (err instanceof ApiError && err.code === "EMAIL_NOT_VERIFIED") {
+        setNeedsVerify(true);
       }
-    }
-
-    // 2. Intento de autenticación con Supabase
-    const { error: authError } = await supabase.auth.signInWithPassword({
-      email: trimmedEmail,
-      password,
-      options: { captchaToken: captchaToken ?? undefined },
-    });
-    renewCaptcha();
-    if (authError) {
-      // Registrar intento fallido
-      try {
-        await api.auth.recordLoginAttempt({
-          email: trimmedEmail,
-          success: false,
-          failure_reason: authError.message,
-        });
-      } catch (err: unknown) {
-        if (err instanceof ApiError && err.status === 429) {
-          setError("Demasiados intentos fallidos. Tu cuenta está bloqueada temporalmente (15 minutos).");
-          setSubmitting(false);
-          return;
-        }
-      }
-      setError(loginErrorMessage(authError.message));
+      setError(loginErrorMessage(err));
       setSubmitting(false);
       return;
-    }
-
-    // 3. Registrar intento exitoso
-    try {
-      await api.auth.recordLoginAttempt({
-        email: trimmedEmail,
-        success: true,
-      });
-    } catch {
-      // No bloquear al usuario si el registro de auditoría falla
     }
 
     rememberDevice(remember);
@@ -132,9 +131,22 @@ export function LoginScreen() {
     setSubmitting(false);
   }
 
+  async function handleResendVerification() {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) return;
+    setError(null);
+    try {
+      await authResendVerification({ email: trimmedEmail, captcha_token: captchaToken });
+      renewCaptcha();
+      setResendDone(true);
+    } catch (err: unknown) {
+      renewCaptcha();
+      setError(loginErrorMessage(err));
+    }
+  }
+
   async function forgotPassword() {
-    const supabase = getSupabase();
-    if (!supabase) return;
+    if (!AUTH_ENABLED) return;
     if (!email.trim()) {
       setError("Escribí tu email y tocá de nuevo “¿Olvidaste tu contraseña?”.");
       return;
@@ -144,22 +156,22 @@ export function LoginScreen() {
       return;
     }
     setError(null);
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: `${window.location.origin}/login/restablecer`,
-      captchaToken: captchaToken ?? undefined,
-    });
-    renewCaptcha();
-    if (resetError) setError(loginErrorMessage(resetError.message));
-    else setResetSent(true);
+    try {
+      await authForgotPassword({ email: email.trim(), captcha_token: captchaToken });
+      renewCaptcha();
+      setResetSent(true);
+    } catch (err: unknown) {
+      renewCaptcha();
+      setError(loginErrorMessage(err));
+    }
   }
 
   if (!AUTH_ENABLED) {
     return (
-      <AuthShell title="Modo demo" subtitle="El login se activa al configurar Supabase">
+      <AuthShell title="Modo demo" subtitle="El login se activa al conectar el backend">
         <div className="space-y-4 text-sm text-slate-600">
           <p>
-            Faltan <code className="rounded bg-slate-100 px-1">NEXT_PUBLIC_SUPABASE_URL</code> y{" "}
-            <code className="rounded bg-slate-100 px-1">NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code> en{" "}
+            Falta <code className="rounded bg-slate-100 px-1">NEXT_PUBLIC_USE_BACKEND=true</code> en{" "}
             <code className="rounded bg-slate-100 px-1">.env.local</code>. Mientras tanto la app usa datos de prueba.
           </p>
           <Link href="/panel" className={primaryButtonClass}>
@@ -203,10 +215,31 @@ export function LoginScreen() {
   return (
     <AuthShell title="Bienvenido de nuevo" subtitle="Entrá para seguir vendiendo">
       <form onSubmit={submit} className="space-y-5" noValidate>
-        {error && (
-          <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
-            {error}
+        {verifiedNotice && (
+          <p className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+            <CheckCircle2 className="size-4 shrink-0" />
+            {verifiedNotice}
           </p>
+        )}
+
+        {error && (
+          <div role="alert" className="space-y-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+            <p>{error}</p>
+            {needsVerify && !resendDone && (
+              <button
+                type="button"
+                onClick={handleResendVerification}
+                className="text-xs font-semibold underline hover:text-rose-900"
+              >
+                Reenviar correo de confirmación
+              </button>
+            )}
+            {resendDone && (
+              <p className="text-xs font-normal text-rose-800">
+                Te enviamos un correo nuevo. Revisá tu bandeja y la carpeta de spam.
+              </p>
+            )}
+          </div>
         )}
 
         <div className="space-y-1.5">

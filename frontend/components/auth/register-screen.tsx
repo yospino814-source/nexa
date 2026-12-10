@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, Loader2, MailCheck } from "lucide-react";
 
-import { getSupabase } from "@/lib/supabase/client";
-import { AUTH_ENABLED, CAPTCHA_ENABLED } from "@/lib/supabase/config";
+import { authRegister } from "@/lib/auth/client";
+import { AUTH_ENABLED, CAPTCHA_ENABLED } from "@/lib/auth/config";
+import { ApiError } from "@/lib/api";
 
 import {
   AuthShell,
@@ -36,6 +37,7 @@ export function RegisterScreen() {
   const [generalError, setGeneralError] = useState<React.ReactNode | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
+  const [verificationRequired, setVerificationRequired] = useState(true);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaReset, setCaptchaReset] = useState(0);
 
@@ -78,12 +80,6 @@ export function RegisterScreen() {
       return;
     }
 
-    const supabase = getSupabase();
-    if (!supabase) {
-      router.push("/onboarding");
-      return;
-    }
-
     if (CAPTCHA_ENABLED && !captchaToken) {
       setGeneralError("Esperá un momento: estamos verificando que no seas un robot.");
       return;
@@ -91,38 +87,31 @@ export function RegisterScreen() {
 
     setSubmitting(true);
     try {
-      const { error } = await supabase.auth.signUp({
+      const res = await authRegister({
         email: trimmedEmail,
         password,
-        options: {
-          emailRedirectTo: `${window.location.origin}/onboarding`,
-          data: { full_name: trimmedName },
-          captchaToken: captchaToken ?? undefined,
-        },
+        full_name: trimmedName,
+        captcha_token: captchaToken,
       });
       setCaptchaReset((n) => n + 1);
-
-      if (error) {
-        const msg = error.message || "";
-        const code = (error as unknown as { code?: string }).code || "";
-        if (code === "user_already_exists" || /user already registered/i.test(msg)) {
-          setGeneralError(
-            <span>
-              Ese correo ya tiene cuenta.{" "}
-              <Link href="/login" className="font-semibold text-brand underline hover:text-brand-dark">
-                Iniciá sesión
-              </Link>
-            </span>,
-          );
-        } else {
-          setGeneralError("No pudimos crear la cuenta. Intentá de nuevo en unos minutos.");
-        }
-        return;
-      }
-
+      setVerificationRequired(res.verification_required);
       setRegisteredEmail(trimmedEmail);
-    } catch {
-      setGeneralError("No pudimos crear la cuenta. Intentá de nuevo en unos minutos.");
+    } catch (err: unknown) {
+      setCaptchaReset((n) => n + 1);
+      if (err instanceof ApiError && err.code === "EMAIL_TAKEN") {
+        setGeneralError(
+          <span>
+            Ese correo ya tiene cuenta.{" "}
+            <Link href="/login" className="font-semibold text-brand underline hover:text-brand-dark">
+              Iniciá sesión
+            </Link>
+          </span>,
+        );
+      } else if (err instanceof ApiError && err.message) {
+        setGeneralError(err.message);
+      } else {
+        setGeneralError("No pudimos crear la cuenta. Intentá de nuevo en unos minutos.");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -137,7 +126,16 @@ export function RegisterScreen() {
         <div className="space-y-4 text-center">
           <MailCheck className="mx-auto size-12 rounded-2xl bg-teal-50 p-2 text-brand" />
           <p className="text-slate-600">
-            Te enviamos un correo a <strong>{registeredEmail}</strong>. Abrí el enlace para seguir. Si no llega, revisá la carpeta de spam.
+            {verificationRequired ? (
+              <>
+                Te enviamos un correo a <strong>{registeredEmail}</strong>. Abrí el enlace para seguir. Si no llega,
+                revisá la carpeta de spam.
+              </>
+            ) : (
+              <>
+                Tu cuenta <strong>{registeredEmail}</strong> quedó lista. Ya podés iniciar sesión.
+              </>
+            )}
           </p>
           <div className="pt-2">
             <Link
@@ -281,4 +279,3 @@ export function RegisterScreen() {
     </AuthShell>
   );
 }
-

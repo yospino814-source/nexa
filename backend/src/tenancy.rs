@@ -85,6 +85,9 @@ pub fn base_allows(role: &str, code: &str) -> bool {
                 | "credit:collect"
                 | "credit:sell"
                 | "purchases:receive" // M21
+                | "delivery:read"
+                | "delivery:dispatch"
+                | "delivery:cash"
         ),
         "MESERO" => matches!(
             code,
@@ -114,12 +117,18 @@ pub fn base_allows(role: &str, code: &str) -> bool {
                 | "promotions:propose" // M22
                 | "reports:read"
                 | "purchases:receive"
+                | "delivery:read"
+                | "delivery:manage"
+                | "delivery:dispatch"
+                | "delivery:courier"
+                | "delivery:cash"
         ),
         "BODEGA" => matches!(
             code,
             "inventory:read" | "inventory:adjust" | "inventory:transfer" | "purchases:receive"
         ), // M21: sin inventory:adjust_approve
-        "REPARTIDOR" => matches!(code, "inventory:read" | "pos:sell"),
+        "REPARTIDOR" => matches!(code, "inventory:read" | "pos:sell" | "delivery:courier"),
+        "DOMICILIARIO" => matches!(code, "delivery:courier"),
         _ => false,
     }
 }
@@ -166,12 +175,6 @@ impl Scope {
     pub fn is_admin(&self) -> bool {
         matches!(self.role.as_str(), "DUENO" | "ADMIN_CAJA")
     }
-}
-
-/// Helper para exigir un permiso granular `modulo:recurso:accion`.
-#[allow(dead_code)]
-pub fn require(scope: &Scope, code: &str) -> Result<(), ApiError> {
-    scope.require_permission(code)
 }
 
 /// Abre una transaccion, resuelve la membresia del usuario y fija el contexto.
@@ -241,7 +244,7 @@ async fn membership_tx(
         "select m.tenant_id, m.branch_id, t.tima_codigo
            from memberships m
            join tbl_tipos_maestra t on t.tima_id = m.role_id
-          where m.user_id = auth.uid()
+          where m.user_id = private.current_user_id()
             and m.active
             and ($1::uuid is null or m.tenant_id = $1)
             and ($2::uuid is null or m.branch_id is null or m.branch_id = $2)
@@ -298,12 +301,12 @@ pub async fn branches(pool: &PgPool, claims: &Claims) -> Result<Vec<BranchAccess
            left join lateral (
              select t.tima_codigo as role
                from memberships m join tbl_tipos_maestra t on t.tima_id = m.role_id
-              where m.user_id = auth.uid() and m.active and m.tenant_id = b.tenant_id and m.branch_id = b.id
+              where m.user_id = private.current_user_id() and m.active and m.tenant_id = b.tenant_id and m.branch_id = b.id
               limit 1) own on true
            left join lateral (
              select t.tima_codigo as role
                from memberships m join tbl_tipos_maestra t on t.tima_id = m.role_id
-              where m.user_id = auth.uid() and m.active and m.tenant_id = b.tenant_id and m.branch_id is null
+              where m.user_id = private.current_user_id() and m.active and m.tenant_id = b.tenant_id and m.branch_id is null
               limit 1) wide on true
           where b.tenant_id = $1 and coalesce(own.role, wide.role) is not null
           order by b.name",

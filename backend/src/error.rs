@@ -55,7 +55,6 @@ pub fn too_many_requests(msg: impl Into<String>) -> ApiError {
     ApiError::Domain(DomainError::TooManyRequests(msg.into()))
 }
 
-#[allow(dead_code)]
 pub fn coded(
     status: StatusCode,
     code: &'static str,

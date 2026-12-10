@@ -1,11 +1,9 @@
 use rust_decimal::{Decimal, RoundingStrategy};
 
-#[allow(dead_code)]
 pub fn money(x: Decimal) -> Decimal {
     x.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
 }
 
-#[allow(dead_code)]
 pub fn money_floor(x: Decimal) -> Decimal {
     x.round_dp_with_strategy(2, RoundingStrategy::ToZero)
 }

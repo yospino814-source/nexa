@@ -484,7 +484,7 @@ pub async fn list_products(
            p.volume_ml,
            (select (extract(epoch from pi.updated_at) * 1000)::bigint from product_images pi where pi.product_id = p.id) as image_version
          from products p
-         left join branch_products bp on bp.product_id = p.id and ($2::uuid is null or bp.branch_id = $2)
+         left join branch_products bp on bp.product_id = p.id and ($2::uuid is not null and bp.branch_id = $2)
          left join product_categories c on c.id = bp.category_id
          left join tbl_tipos_maestra tx on tx.tima_id = p.tax_type_id
         where p.tenant_id = $1
@@ -492,7 +492,7 @@ pub async fn list_products(
           and ($3::boolean = false or p.archived_at is not null)
           and ($4::text is null or lower(p.name) like $4 or lower(coalesce(p.sku, '')) like $4 or lower(coalesce(p.barcode, '')) like $4)
           and ($5::text is null or p.usage = $5)
-          and ($6::uuid is null or bp.category_id = $6)
+          and ($6::uuid is null or ($2::uuid is not null and bp.category_id = $6) or ($2::uuid is null and exists(select 1 from branch_products bp2 where bp2.product_id = p.id and bp2.category_id = $6)))
         order by p.name
         limit $7 offset $8",
     )
@@ -513,6 +513,7 @@ pub async fn list_products(
         }
     }
 
+    tx.commit().await?;
     Ok(ProductListResponse { items, total_count })
 }
 

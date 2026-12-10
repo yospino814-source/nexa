@@ -77,8 +77,19 @@ export function designNav({ businessType, usesTables, showStorefrontPreview = fa
               },
             ]
           : []),
-        // Todos los pedidos que llegan de afuera (WhatsApp, web) entran aquí.
-        { id: "delivery", label: "Domicilios y recogidas", icon: "truck", href: "/pedidos" },
+        // Todos los pedidos y entregas (tablero de despacho, repartidor, flota, zonas y WhatsApp).
+        {
+          id: "delivery",
+          label: "Domicilios y recogidas",
+          icon: "truck",
+          children: [
+            { href: "/domicilios", label: "Tablero de despacho" },
+            { href: "/domicilios/repartidor", label: "Vista repartidor" },
+            { href: "/domicilios/flota", label: "Domiciliarios y recaudos" },
+            { href: "/domicilios/zonas", label: "Zonas y tarifas" },
+            { href: "/pedidos", label: "Pedidos por WhatsApp" },
+          ],
+        },
         {
           id: "inventory",
           label: "Inventario",

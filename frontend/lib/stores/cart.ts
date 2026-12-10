@@ -417,38 +417,3 @@ export function toSaleDelivery(delivery: DeliveryDraft): SaleDelivery | null {
   if (delivery.mode !== "DOMICILIO") return null;
   return { address: delivery.address.trim(), phone: delivery.phone.trim() || null, fee: String(delivery.fee) };
 }
-
-export type CartTotals = { subtotal: number; tax: number; total: number; units: number; discountTotal: number };
-
-/** Redondeo a centavos como `numeric(14,2)` de Postgres (mitad hacia afuera). */
-function roundCents(value: number): number {
-  return (Math.sign(value) * Math.round(Math.abs(value) * 100)) / 100;
-}
-
-/**
- * Totales con precios SIN impuesto (regla del negocio): el IVA se suma encima.
- * Replica el calculo del backend (order_items.tax_amount, por linea) para que
- * lo que ve el cajero coincida con lo que cobra el servidor.
- */
-export function cartTotals(lines: CartLine[], couponDiscount: number = 0): CartTotals {
-  let subtotal = 0;
-  let tax = 0;
-  let units = 0;
-  let discountTotal = 0;
-  for (const line of lines) {
-    const gross = roundCents(linePrice(line) * line.qty);
-    // Una linea con precio cambiado no recibe promociones (F1.5).
-    const promoDisc =
-      line.priceOverride != null ? 0 : roundCents((line.promotionDiscount ?? 0) * line.qty);
-    const base = Math.max(0, gross - promoDisc);
-    subtotal += base;
-    discountTotal += promoDisc;
-    tax += line.taxRate ? roundCents(base * line.taxRate) : 0;
-    units += line.qty;
-  }
-  const couponD = roundCents(couponDiscount);
-  discountTotal = roundCents(discountTotal + couponD);
-  subtotal = roundCents(Math.max(0, subtotal - couponD));
-  tax = roundCents(tax);
-  return { subtotal, tax, total: roundCents(subtotal + tax), units, discountTotal };
-}

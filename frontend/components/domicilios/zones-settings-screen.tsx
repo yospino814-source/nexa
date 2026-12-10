@@ -1,0 +1,446 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Plus, Save } from "lucide-react";
+
+import { deliveryApi, type DeliverySettings, type DeliveryZone } from "@/lib/api/delivery";
+import { useSession } from "@/lib/stores/session";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { formatCop } from "./status";
+
+export function ZonesSettingsScreen() {
+  const { branchId } = useSession();
+  const [settings, setSettings] = useState<DeliverySettings | null>(null);
+  const [zones, setZones] = useState<DeliveryZone[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  const [zoneOpen, setZoneOpen] = useState(false);
+  const [zoneForm, setZoneForm] = useState({
+    name: "",
+    fee: "4000",
+    min_order: "0",
+    free_from: "",
+    eta_min: "20",
+    eta_max: "40",
+    neighborhoods: "",
+  });
+
+  const [reloadKey, setReloadKey] = useState(0);
+  const loadAll = useCallback(() => {
+    setReloadKey((k) => k + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!branchId) return;
+    let cancelled = false;
+    Promise.all([deliveryApi.getSettings(branchId), deliveryApi.listZones(branchId)])
+      .then(([st, z]) => {
+        if (cancelled) return;
+        setSettings(st);
+        setZones(z);
+        setError(null);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        setError(e instanceof Error ? e.message : "No se pudo cargar la configuración");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [branchId, reloadKey]);
+
+  async function saveSettings(e: React.FormEvent) {
+    e.preventDefault();
+    if (!branchId || !settings) return;
+    setSaving(true);
+    setError(null);
+    setSavedMsg(null);
+    try {
+      const updated = await deliveryApi.updateSettings({
+        branch_id: branchId,
+        enabled: settings.enabled,
+        dispatch_mode: settings.dispatch_mode,
+        fleet_mode: settings.fleet_mode,
+        require_proof: settings.require_proof,
+        max_open_deliveries: settings.max_open_deliveries,
+        default_fee: settings.default_fee,
+        free_delivery_from: settings.free_delivery_from,
+        opens_at: settings.opens_at,
+        closes_at: settings.closes_at,
+      });
+      setSettings(updated);
+      setSavedMsg("Configuración guardada.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo guardar");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleCreateZone(e: React.FormEvent) {
+    e.preventDefault();
+    if (!branchId) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await deliveryApi.createZone({
+        branch_id: branchId,
+        name: zoneForm.name,
+        fee: zoneForm.fee || "0",
+        min_order: zoneForm.min_order || "0",
+        free_from: zoneForm.free_from.trim() ? zoneForm.free_from : null,
+        eta_min: Number(zoneForm.eta_min) || 20,
+        eta_max: Number(zoneForm.eta_max) || 45,
+        neighborhoods: zoneForm.neighborhoods
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+      });
+      setZoneOpen(false);
+      setZoneForm({
+        name: "",
+        fee: "4000",
+        min_order: "0",
+        free_from: "",
+        eta_min: "20",
+        eta_max: "40",
+        neighborhoods: "",
+      });
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo crear la zona");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function toggleZone(z: DeliveryZone) {
+    if (!branchId) return;
+    try {
+      await deliveryApi.updateZone(z.id, { branch_id: branchId, active: !z.active });
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo actualizar la zona");
+    }
+  }
+
+  return (
+    <div className="space-y-6 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold text-slate-900">Zonas, tarifas y reglas</h1>
+          <p className="text-sm text-slate-500">
+            Definí horarios, prueba de entrega obligatoria y zonas de cobertura con tarifa automática.
+          </p>
+        </div>
+        <Button size="sm" onClick={() => setZoneOpen(true)}>
+          <Plus className="mr-2 size-4" />
+          Nueva zona
+        </Button>
+      </div>
+
+      {error && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {error}
+        </div>
+      )}
+      {savedMsg && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+          {savedMsg}
+        </div>
+      )}
+
+      {/* Configuración general */}
+      {!loading && settings && (
+        <Card className="p-5">
+          <form onSubmit={saveSettings} className="space-y-4">
+            <h2 className="text-sm font-semibold text-slate-900">Parámetros de la sede</h2>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Modo de despacho
+                </label>
+                <select
+                  className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
+                  value={settings.dispatch_mode}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      dispatch_mode: e.target.value as DeliverySettings["dispatch_mode"],
+                    })
+                  }
+                >
+                  <option value="MANUAL">Manual</option>
+                  <option value="SUGGESTED">Sugerido</option>
+                  <option value="AUTOMATIC">Automático</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">Tipo de flota</label>
+                <select
+                  className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
+                  value={settings.fleet_mode}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      fleet_mode: e.target.value as DeliverySettings["fleet_mode"],
+                    })
+                  }
+                >
+                  <option value="OWN">Flota propia</option>
+                  <option value="EXTERNAL">Externos</option>
+                  <option value="MIXED">Mixta</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Prueba al entregar
+                </label>
+                <select
+                  className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
+                  value={settings.require_proof}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      require_proof: e.target.value as DeliverySettings["require_proof"],
+                    })
+                  }
+                >
+                  <option value="NONE">Opcional</option>
+                  <option value="NOTE">Nota / nombre obligatorio</option>
+                  <option value="OTP">PIN OTP obligatorio</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Máx. entregas simultáneas
+                </label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={settings.max_open_deliveries}
+                  onChange={(e) =>
+                    setSettings({ ...settings, max_open_deliveries: Number(e.target.value) || 1 })
+                  }
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Tarifa por defecto ($)
+                </label>
+                <Input
+                  type="number"
+                  min="0"
+                  value={settings.default_fee}
+                  onChange={(e) => setSettings({ ...settings, default_fee: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Envío gratis desde ($)
+                </label>
+                <Input
+                  type="number"
+                  min="0"
+                  value={settings.free_delivery_from ?? ""}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      free_delivery_from: e.target.value.trim() ? e.target.value : null,
+                    })
+                  }
+                  placeholder="Sin tope"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">Hora apertura</label>
+                <Input
+                  type="time"
+                  value={settings.opens_at}
+                  onChange={(e) => setSettings({ ...settings, opens_at: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">Hora cierre</label>
+                <Input
+                  type="time"
+                  value={settings.closes_at}
+                  onChange={(e) => setSettings({ ...settings, closes_at: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <Button type="submit" size="sm" disabled={saving}>
+                <Save className="mr-1.5 size-4" />
+                {saving ? "Guardando..." : "Guardar parámetros"}
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
+
+      {/* Zonas */}
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {zones.length === 0 ? (
+          <Card className="col-span-full p-8 text-center text-sm text-slate-500">
+            No tenés zonas creadas aún. Creá zonas por barrio o sector para cobrar tarifas exactas.
+          </Card>
+        ) : (
+          zones.map((z) => (
+            <Card key={z.id} className="space-y-3 p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="font-semibold text-slate-900">{z.name}</h3>
+                  <p className="text-xs text-slate-500">
+                    ETA {z.eta_min}-{z.eta_max} min
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                    z.active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"
+                  }`}
+                >
+                  {z.active ? "Activa" : "Inactiva"}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                <span>
+                  Tarifa: <strong>{formatCop(z.fee)}</strong>
+                </span>
+                <span>
+                  Mínimo: <strong>{formatCop(z.min_order)}</strong>
+                </span>
+                {z.free_from && (
+                  <span>
+                    Gratis desde: <strong>{formatCop(z.free_from)}</strong>
+                  </span>
+                )}
+              </div>
+              {z.neighborhoods.length > 0 && (
+                <p className="text-xs text-slate-500">Barrios: {z.neighborhoods.join(", ")}</p>
+              )}
+              <div className="flex justify-end border-t border-slate-100 pt-2">
+                <Button size="sm" variant="outline" onClick={() => void toggleZone(z)}>
+                  {z.active ? "Desactivar" : "Activar"}
+                </Button>
+              </div>
+            </Card>
+          ))
+        )}
+      </div>
+
+      {/* Modal nueva zona */}
+      <Dialog open={zoneOpen} onOpenChange={setZoneOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Nueva zona de domicilio</DialogTitle>
+            <DialogDescription>
+              Definí tarifa, pedido mínimo y los barrios que cubre esta zona.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleCreateZone} className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Nombre *</label>
+              <Input
+                required
+                value={zoneForm.name}
+                onChange={(e) => setZoneForm({ ...zoneForm, name: e.target.value })}
+                placeholder="Ej: Zona Norte"
+              />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">Tarifa ($)</label>
+                <Input
+                  type="number"
+                  min="0"
+                  required
+                  value={zoneForm.fee}
+                  onChange={(e) => setZoneForm({ ...zoneForm, fee: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">Mínimo ($)</label>
+                <Input
+                  type="number"
+                  min="0"
+                  value={zoneForm.min_order}
+                  onChange={(e) => setZoneForm({ ...zoneForm, min_order: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Gratis desde ($)
+                </label>
+                <Input
+                  type="number"
+                  min="0"
+                  value={zoneForm.free_from}
+                  onChange={(e) => setZoneForm({ ...zoneForm, free_from: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  ETA mín (min)
+                </label>
+                <Input
+                  type="number"
+                  min="0"
+                  value={zoneForm.eta_min}
+                  onChange={(e) => setZoneForm({ ...zoneForm, eta_min: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  ETA máx (min)
+                </label>
+                <Input
+                  type="number"
+                  min="0"
+                  value={zoneForm.eta_max}
+                  onChange={(e) => setZoneForm({ ...zoneForm, eta_max: e.target.value })}
+                />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Barrios (separados por coma)
+              </label>
+              <Input
+                value={zoneForm.neighborhoods}
+                onChange={(e) => setZoneForm({ ...zoneForm, neighborhoods: e.target.value })}
+                placeholder="Centro, Chapinero, Cedritos"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setZoneOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? "Guardando..." : "Crear zona"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

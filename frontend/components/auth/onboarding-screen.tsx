@@ -22,7 +22,7 @@ import {
 
 import { api, ApiError, friendlyError, type BusinessType } from "@/lib/api";
 import { useSession } from "@/lib/stores/session";
-import { AUTH_ENABLED } from "@/lib/supabase/config";
+import { AUTH_ENABLED } from "@/lib/auth/config";
 import { cn } from "@/lib/utils";
 
 import {
@@ -189,28 +189,28 @@ export function OnboardingScreen() {
           </div>
 
           <div className="space-y-2.5">
-            <p className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+            <p className="text-xs font-semibold tracking-wider text-[#B9B6C8] uppercase">
               Primeros pasos recomendados
             </p>
-            <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200">
+            <div className="divide-y divide-white/10 rounded-2xl border border-white/15 bg-white/[0.04]">
               {steps.map((s, idx) => {
                 const Icon = s.icon;
                 return (
                   <Link
                     key={s.href}
                     href={s.href}
-                    className="flex items-center justify-between p-3.5 transition hover:bg-slate-50"
+                    className="flex items-center justify-between p-3.5 transition hover:bg-white/[0.08]"
                   >
                     <div className="flex items-center gap-3">
-                      <div className="flex size-7 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-600">
+                      <div className="flex size-7 items-center justify-center rounded-full bg-white/10 text-xs font-bold text-white">
                         {idx + 1}
                       </div>
-                      <Icon className="size-4 text-slate-400" />
-                      <span className="text-sm font-medium text-slate-800">
+                      <Icon className="size-4 text-[#C9B8FF]" />
+                      <span className="text-sm font-medium text-white">
                         {s.title}
                       </span>
                     </div>
-                    <ChevronRight className="size-4 text-slate-400" />
+                    <ChevronRight className="size-4 text-[#B9B6C8]" />
                   </Link>
                 );
               })}
@@ -269,11 +269,11 @@ export function OnboardingScreen() {
             className={inputClass}
             placeholder="Licorera La 15"
           />
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[#B9B6C8]">
             Así aparece en la tirilla. Ej.: Licorera La 15
           </p>
           {businessNameError && (
-            <p className="text-xs font-medium text-red-600">{businessNameError}</p>
+            <p className="text-xs font-medium text-rose-400">{businessNameError}</p>
           )}
         </div>
 
@@ -298,23 +298,23 @@ export function OnboardingScreen() {
                   className={cn(
                     "flex flex-col items-start rounded-2xl border p-3 text-left transition-all",
                     isSelected
-                      ? "border-brand bg-brand-soft"
-                      : "border-slate-200 bg-white hover:border-slate-300",
+                      ? "border-[#C9B8FF] bg-[#6C3EF5]/25 ring-2 ring-[#6C3EF5]/40"
+                      : "border-white/15 bg-white/[0.06] hover:border-white/30 hover:bg-white/[0.11]",
                   )}
                 >
-                  <Icon className={cn("size-5 mb-2", isSelected ? "text-brand" : "text-slate-500")} />
-                  <span className="text-sm font-semibold text-slate-900">{opt.title}</span>
-                  <span className="mt-0.5 text-xs text-slate-500">{opt.description}</span>
+                  <Icon className={cn("mb-2 size-5", isSelected ? "text-[#D8CCFF]" : "text-[#B9B6C8]")} />
+                  <span className="text-sm font-semibold text-white">{opt.title}</span>
+                  <span className="mt-0.5 text-xs leading-snug text-[#C4C1D4]">{opt.description}</span>
                 </button>
               );
             })}
           </div>
           {businessType === "RESTAURANTE" && (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#B9B6C8]">
               Las mesas y la cocina llegan más adelante. Por ahora vendés en mostrador.
             </p>
           )}
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[#B9B6C8]">
             Podés cambiar esto cuando quieras en Ajustes.
           </p>
           {businessTypeError && (
