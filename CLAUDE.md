@@ -47,8 +47,9 @@ una API de Next, leé la guía en `frontend/node_modules/next/dist/docs/`.
 8. **Frontend:** todo pasa por `api.*` con su mock; el modo demo tiene que
    funcionar completo, con datos colombianos en COP. Lo que el usuario no tiene
    permiso de usar no se muestra (`useSession().can("x:y")`).
-9. **Textos de la UI en español de Colombia con voseo** ("Cobrá", "Guardá"),
-   cortos y claros para un tendero.
+9. **Textos de la UI en español neutro de Colombia, sin voseo ni modismos
+   regionales** ("Cobre", "Guarde", "Puede probar"), cortos y claros para un
+   tendero. El bot de soporte y el asistente del panel hablan de usted.
 10. **Cada endpoint nuevo** lleva su tipo en `lib/api/types.ts`, su función con
     mock en `lib/api/index.ts` y su fila en `backend/README.md`.
 11. **Pruebas:** unitarias para la lógica pura, de base de datos para lo que

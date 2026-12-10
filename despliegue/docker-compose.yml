@@ -42,6 +42,42 @@ services:
     mem_limit: 1g
     logging: *logs
 
+  soporte:
+    build:
+      context: ../soporte
+      dockerfile: ../despliegue/soporte.Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: "8081"
+      RUST_LOG: ${RUST_LOG:-info}
+      SUPPORT_LLM_API_KEY: ${SUPPORT_LLM_API_KEY:-}
+      SUPPORT_LLM_MODEL: ${SUPPORT_LLM_MODEL:-deepseek-chat}
+      SUPPORT_LLM_BASE_URL: ${SUPPORT_LLM_BASE_URL:-https://api.deepseek.com}
+      SUPPORT_TURNSTILE_SECRET: ${SUPPORT_TURNSTILE_SECRET:-}
+      SUPPORT_TURNSTILE_SITE_KEY: ${SUPPORT_TURNSTILE_SITE_KEY:-}
+      SUPPORT_DAILY_TOKEN_BUDGET: ${SUPPORT_DAILY_TOKEN_BUDGET:-400000}
+      SUPPORT_RATE_PER_IP: ${SUPPORT_RATE_PER_IP:-8}
+      SUPPORT_RATE_WINDOW_SECS: ${SUPPORT_RATE_WINDOW_SECS:-3600}
+      SUPPORT_GLOBAL_RATE_PER_WINDOW: ${SUPPORT_GLOBAL_RATE_PER_WINDOW:-200}
+      SUPPORT_SESSION_MAX_TURNS: ${SUPPORT_SESSION_MAX_TURNS:-30}
+      SUPPORT_MAX_TOKENS: ${SUPPORT_MAX_TOKENS:-700}
+      SUPPORT_TIMEOUT_SECS: ${SUPPORT_TIMEOUT_SECS:-12}
+      SUPPORT_CORPUS_MAX_BYTES: ${SUPPORT_CORPUS_MAX_BYTES:-48000}
+      # Interruptor de corte: SUPPORT_ENABLED=false en el .env del host apaga el chat.
+      SUPPORT_ENABLED: ${SUPPORT_ENABLED:-true}
+      SUPPORT_TRUST_PROXY: "true"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/v1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    # Tiene que superar el drenaje del servicio (SUPPORT_TIMEOUT_SECS + 2 s, 14 s
+    # por defecto): si no, Docker manda SIGKILL antes de que el cierre termine.
+    stop_grace_period: 20s
+    mem_limit: 256m
+    logging: *logs
+
   caddy:
     image: caddy:2
     restart: unless-stopped
@@ -57,6 +93,7 @@ services:
       - caddy_config:/config
     depends_on:
       - web
+      - soporte
     mem_limit: 256m
     logging: *logs
 
