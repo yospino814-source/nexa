@@ -126,6 +126,13 @@ cargo run
 curl -s localhost:8081/v1/health | jq
 ```
 
+Para chatear con el bot a mano, en el mismo `cargo run` abrí
+<http://localhost:8081/pruebas/chat>: es una página de prueba que habla con el
+servicio real, muestra el texto apareciendo y, al final de cada respuesta, el
+status, la latencia, las secciones que citó y si derivó. La ruta vive detrás de
+`debug_assertions`, así que el binario de release que corre en Docker no la
+incluye.
+
 Sin clave del modelo el servicio arranca igual y responde 503 en el chat: sirve para
 probar el widget y el contrato. Para ver respuestas reales hace falta la clave.
 

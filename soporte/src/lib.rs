@@ -51,11 +51,27 @@ impl AppState {
 }
 
 pub fn app(state: Arc<AppState>) -> Router {
-    Router::new()
+    let router = Router::new()
         .route("/v1/health", get(health))
         .route("/v1/soporte/config", get(config_publica))
         .route("/v1/soporte/chat", post(chat::chat))
-        .with_state(state)
+        .with_state(state);
+
+    // Página de prueba con el chat real, para mirar a mano cómo responde el
+    // bot. Va detrás de `debug_assertions`: el binario de release que corre en
+    // Docker no la incluye, así que no agrega superficie en producción.
+    #[cfg(debug_assertions)]
+    let router = router.route("/pruebas/chat", get(chat_de_pruebas));
+
+    router
+}
+
+#[cfg(debug_assertions)]
+const CHAT_DE_PRUEBAS: &str = include_str!("../pruebas/chat.html");
+
+#[cfg(debug_assertions)]
+async fn chat_de_pruebas() -> axum::response::Html<&'static str> {
+    axum::response::Html(CHAT_DE_PRUEBAS)
 }
 
 /// Lo mínimo que necesita el widget para hablar con el bot. El secreto de

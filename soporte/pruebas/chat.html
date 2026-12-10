@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="es-CO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat de pruebas · Nexi</title>
+<style>
+  :root {
+    --carbon: #1A1D24;
+    --indigo: #3D4FE0;
+    --fondo: #F6F7FB;
+    --papel: #FFFFFF;
+    --tinta: #1A1D24;
+    --suave: #5B6272;
+    --linea: #E2E5EE;
+    --ok: #12A150;
+    --aviso: #E8A400;
+    --marca: linear-gradient(90deg, #FF3D8B, #6C3EF5);
+    --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+    --texto: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--fondo);
+    color: var(--tinta);
+    font-family: var(--texto);
+    font-size: 15px;
+    line-height: 1.55;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+  }
+
+  header {
+    padding: 14px 20px;
+    background: var(--papel);
+    border-bottom: 1px solid var(--linea);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .logo {
+    width: 34px; height: 34px;
+    border-radius: 10px;
+    background: var(--marca);
+    display: grid; place-items: center;
+    color: #fff; font-family: var(--display); font-weight: 700;
+  }
+
+  header h1 {
+    margin: 0;
+    font-family: var(--display);
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  header p {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--suave);
+  }
+
+  #hilo {
+    overflow-y: auto;
+    padding: 22px 20px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    scroll-behavior: smooth;
+  }
+
+  .fila { display: flex; gap: 10px; max-width: 760px; width: 100%; margin: 0 auto; }
+  .fila.yo { justify-content: flex-end; }
+
+  .burbuja {
+    position: relative;
+    padding: 11px 14px;
+    border-radius: 14px;
+    max-width: min(80%, 540px);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .bot .burbuja {
+    background: var(--papel);
+    border: 1px solid var(--linea);
+    border-bottom-left-radius: 4px;
+    box-shadow: 0 1px 2px rgba(26, 29, 36, 0.04);
+  }
+
+  .yo .burbuja {
+    background: var(--carbon);
+    color: #fff;
+    border-bottom-right-radius: 4px;
+  }
+
+  .meta {
+    margin-top: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    font-size: 11.5px;
+    color: var(--suave);
+  }
+
+  .chip {
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--linea);
+    background: #fff;
+    font-size: 11px;
+  }
+
+  .chip.fuente { border-color: #cdd3f7; color: #3b46b8; }
+  .chip.escala { border-color: #f6dca8; color: #8a6400; background: #fffbf0; }
+
+  .wa {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: var(--ok);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none;
+    margin-top: 10px;
+  }
+
+  /* Cursor de escritura: sólo existe mientras se revela el texto. */
+  .cursor {
+    display: inline-block;
+    width: 2px; height: 1.05em;
+    margin-left: 1px;
+    vertical-align: -0.16em;
+    background: var(--indigo);
+    animation: parpadeo 1s steps(2, start) infinite;
+  }
+
+  @keyframes parpadeo { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+  /* Los tres puntos: rebote escalonado, sin mover el layout. */
+  .puntos {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 1.35em;
+  }
+
+  .puntos i {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--suave);
+    opacity: 0.45;
+    animation: oscilar 1.15s ease-in-out infinite;
+  }
+
+  .puntos i:nth-child(2) { animation-delay: 0.14s; }
+  .puntos i:nth-child(3) { animation-delay: 0.28s; }
+
+  @keyframes oscilar {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+    30% { transform: translateY(-5px); opacity: 1; }
+  }
+
+  form {
+    display: flex;
+    gap: 10px;
+    padding: 14px 20px 20px;
+    background: var(--papel);
+    border-top: 1px solid var(--linea);
+  }
+
+  .campo {
+    flex: 1;
+    display: flex;
+    gap: 10px;
+    max-width: 760px;
+    margin: 0 auto;
+    width: 100%;
+  }
+
+  textarea {
+    flex: 1;
+    resize: none;
+    padding: 12px 14px;
+    border: 1px solid var(--linea);
+    border-radius: 12px;
+    font: inherit;
+    color: inherit;
+    background: var(--fondo);
+    min-height: 46px;
+    max-height: 150px;
+  }
+
+  textarea:focus-visible, button:focus-visible {
+    outline: 2px solid var(--indigo);
+    outline-offset: 2px;
+  }
+
+  button {
+    padding: 0 20px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--carbon);
+    color: #fff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  button[disabled] { opacity: 0.45; cursor: not-allowed; }
+
+  /* Menos movimiento: sin rebote ni cursor, el texto aparece de golpe. */
+  @media (prefers-reduced-motion: reduce) {
+    .puntos i { animation: none; opacity: 0.7; }
+    .cursor { animation: none; }
+    #hilo { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo" aria-hidden="true">N</div>
+  <div>
+    <h1>Chat de pruebas · Nexi</h1>
+    <p>Hable directo con <code>/v1/soporte/chat</code>. Sólo en builds de desarrollo.</p>
+  </div>
+</header>
+
+<div id="hilo" role="log" aria-live="polite" aria-label="Conversación"></div>
+
+<form id="form">
+  <div class="campo">
+    <textarea id="texto" rows="1" placeholder="Escriba su pregunta y Enter…" autofocus></textarea>
+    <button id="enviar" type="submit">Enviar</button>
+  </div>
+</form>
+
+<script>
+  // Mismos límites que el contrato del servicio.
+  var MAX_HISTORIAL = 12;
+  var MAX_CARACTERES = 1500;
+  var BOT_URL = "/v1/soporte/chat";
+
+  var hilo = document.getElementById("hilo");
+  var form = document.getElementById("form");
+  var texto = document.getElementById("texto");
+  var enviar = document.getElementById("enviar");
+
+  var historial = [];
+  // crypto.randomUUID() es v4: es lo que exige el servicio.
+  var sesion = crypto.randomUUID();
+  var ocupado = false;
+
+  function alFondo(antes) {
+    // No le robamos el scroll a quien está leyendo más arriba.
+    var pegado = hilo.scrollHeight - hilo.scrollTop - hilo.clientHeight < 120;
+    if (pegado) hilo.scrollTop = hilo.scrollHeight;
+    return antes;
+  }
+
+  // El texto viene del modelo y de lo que escribe un visitante: acá sólo se
+  // crean nodos y texto, nunca HTML. Parte por `**` y alterna: lo que va entre
+  // dos marcas queda en negrita. Un `**` sin cerrar deja el resto como texto
+  // normal porque su parte no tiene par.
+  function ponerNegritas(destino, texto) {
+    var partes = texto.split("**");
+    // Con una cantidad impar de marcas la última parte quedó sin cerrar: se
+    // escribe tal cual para no comerse el texto que la sigue.
+    var sinPar = partes.length % 2 === 0 ? partes.length - 1 : -1;
+    partes.forEach(function (parte, indice) {
+      if (indice % 2 === 0 || indice === sinPar) {
+        destino.appendChild(document.createTextNode(parte));
+        return;
+      }
+      var fuerte = document.createElement("strong");
+      fuerte.textContent = parte;
+      destino.appendChild(fuerte);
+    });
+  }
+
+  // Las líneas con `- `, `• ` o `* ` arman una lista; el resto son párrafos.
+  // Las líneas vacías se descartan porque los márgenes ya separan.
+  function formatear(destino, texto) {
+    var lista = null; // la lista del bloque de líneas consecutivas
+    texto.split("\n").forEach(function (linea) {
+      var item = linea.match(/^\s*(?:[-•*])\s+(.*)$/);
+      if (item) {
+        if (!lista) {
+          lista = document.createElement("ul");
+          destino.appendChild(lista);
+        }
+        var punto = document.createElement("li");
+        ponerNegritas(punto, item[1]);
+        lista.appendChild(punto);
+        return;
+      }
+      lista = null;
+      if (!linea.trim()) return;
+      var parrafo = document.createElement("div");
+      ponerNegritas(parrafo, linea);
+      destino.appendChild(parrafo);
+    });
+  }
+
+  // Fuente del revelado: sin marcas, para que durante la escritura no se vean
+  // los asteriscos ni las viñetas pegadas al texto.
+  function sinMarcas(texto) {
+    return texto.split("\n").map(function (linea) {
+      return linea.replace(/^\s*(?:[-•*])\s+/, "").replace(/\*\*/g, "");
+    }).join("\n");
+  }
+
+  function burbuja(quien, contenido) {
+    var fila = document.createElement("div");
+    fila.className = "fila " + (quien === "yo" ? "yo" : "bot");
+
+    var caja = document.createElement("div");
+    caja.className = "burbuja";
+
+    if (typeof contenido === "string") {
+      // El texto del bot trae negritas y listas; lo del visitante va tal cual.
+      if (quien === "yo") {
+        caja.textContent = contenido;
+      } else {
+        formatear(caja, contenido);
+      }
+    } else {
+      caja.appendChild(contenido);
+    }
+
+    fila.appendChild(caja);
+    hilo.appendChild(fila);
+    alFondo();
+    return caja;
+  }
+
+  function tresPuntos() {
+    var caja = document.createElement("span");
+    caja.className = "puntos";
+    caja.setAttribute("aria-label", "Nexi está escribiendo");
+    for (var i = 0; i < 3; i++) caja.appendChild(document.createElement("i"));
+    return caja;
+  }
+
+  function meta(datos) {
+    var fila = document.createElement("div");
+    fila.className = "meta";
+
+    function chip(clase, etiqueta) {
+      var el = document.createElement("span");
+      el.className = "chip " + clase;
+      el.textContent = etiqueta;
+      fila.appendChild(el);
+    }
+
+    chip("", datos.status + " · " + datos.ms + " ms");
+    (datos.fuentes || []).forEach(function (id) { chip("fuente", id); });
+    if (datos.escalate) chip("escala", "derivado");
+
+    if (datos.escalate) {
+      var wa = document.createElement("a");
+      wa.className = "wa";
+      wa.href = "https://wa.me/573000000000?text=" + encodeURIComponent("Hola, vengo del bot de Nexa");
+      wa.target = "_blank";
+      wa.rel = "noopener";
+      wa.textContent = "Seguir por WhatsApp";
+      fila.appendChild(wa);
+    }
+
+    return fila;
+  }
+
+  /// Revela el texto de a poco. La duración depende del largo, así una
+  /// respuesta corta no se siente lenta ni una larga se hace eterna.
+  function escribir(caja, textoFinal, alTerminar) {
+    var reducido = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reducido || textoFinal.length === 0) {
+      caja.textContent = "";
+      formatear(caja, textoFinal);
+      if (alTerminar) alTerminar();
+      return;
+    }
+
+    var destino = document.createElement("span");
+    var cursor = document.createElement("span");
+    cursor.className = "cursor";
+    cursor.setAttribute("aria-hidden", "true");
+
+    caja.textContent = "";
+    caja.appendChild(destino);
+    caja.appendChild(cursor);
+
+    // Se revela el texto sin marcas y al final se pinta formateado: si no, el
+    // visitante vería los `**` mientras se escribe.
+    var limpio = sinMarcas(textoFinal);
+    var total = limpio.length;
+    var duracion = Math.min(2600, Math.max(450, total * 11)); // ms
+    var inicio = null;
+    var mostrado = 0;
+
+    function paso(ahora) {
+      if (inicio === null) inicio = ahora;
+      var progreso = Math.min(1, (ahora - inicio) / duracion);
+      // Curva suave: arranca rápido y frena al final, como quien escribe.
+      var suave = 1 - Math.pow(1 - progreso, 2.2);
+      var hasta = Math.ceil(suave * total);
+
+      // Se corta en el borde de la palabra: aparecen palabras, no letras
+      // sueltas, que es lo que hace que se lea fluido.
+      while (hasta < total && limpio[hasta] !== " " && limpio[hasta] !== "\n") {
+        hasta++;
+      }
+
+      if (hasta > mostrado) {
+        mostrado = hasta;
+        destino.textContent = limpio.slice(0, mostrado);
+        alFondo();
+      }
+
+      if (progreso < 1) {
+        requestAnimationFrame(paso);
+      } else {
+        // El cursor se va y el texto ya completo se pinta con negritas y listas.
+        cursor.remove();
+        caja.textContent = "";
+        formatear(caja, textoFinal);
+        alFondo();
+        if (alTerminar) alTerminar();
+      }
+    }
+
+    requestAnimationFrame(paso);
+  }
+
+  // El backend exige que la conversación empiece y termine en el usuario.
+  function recortar() {
+    var ultimos = historial.slice(-MAX_HISTORIAL);
+    while (ultimos.length && ultimos[0].role !== "user") ultimos.shift();
+    return ultimos;
+  }
+
+  function pintarError(caja, motivo) {
+    caja.classList.add("error");
+    caja.textContent = motivo;
+  }
+
+  form.addEventListener("submit", function (evento) {
+    evento.preventDefault();
+    var pregunta = texto.value.trim();
+    if (!pregunta || ocupado) return;
+
+    if (pregunta.length > MAX_CARACTERES) {
+      alert("El mensaje pasa de " + MAX_CARACTERES + " caracteres.");
+      return;
+    }
+
+    ocupado = true;
+    enviar.disabled = true;
+    texto.value = "";
+    texto.style.height = "auto";
+
+    burbuja("yo", pregunta);
+    historial.push({ role: "user", content: pregunta });
+
+    // Los tres puntos viven dentro de la burbuja mientras se espera.
+    var pensando = burbuja("bot", tresPuntos());
+    var inicio = performance.now();
+
+    fetch(BOT_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        session_id: sesion,
+        messages: recortar(),
+        turnstile_token: null
+      })
+    }).then(function (respuesta) {
+      return respuesta.text().then(function (crudo) {
+        var cuerpo = {};
+        try { cuerpo = JSON.parse(crudo); } catch (e) { cuerpo = { reply: crudo }; }
+        return { ok: respuesta.ok, status: respuesta.status, cuerpo: cuerpo };
+      });
+    }).then(function (resultado) {
+      var ms = Math.round(performance.now() - inicio);
+      var cuerpo = resultado.cuerpo || {};
+
+      // La burbuja de espera se reusa: nunca quedan dos.
+      pensando.textContent = "";
+
+      if (!resultado.ok) {
+        pintarError(pensando, (cuerpo.error || "Error " + resultado.status) + " · " + ms + " ms");
+        return;
+      }
+
+      var respuesta = cuerpo.reply || "";
+      historial.push({ role: "assistant", content: respuesta });
+
+      escribir(pensando, respuesta, function () {
+        pensando.appendChild(meta({
+          status: resultado.status,
+          ms: ms,
+          fuentes: (cuerpo.sources || []).map(function (s) { return s.id; }),
+          escalate: !!cuerpo.escalate
+        }));
+        alFondo();
+      });
+    }).catch(function (error) {
+      pensando.textContent = "";
+      pintarError(pensando, "No se pudo conectar: " + error.message);
+    }).then(function () {
+      ocupado = false;
+      enviar.disabled = false;
+      texto.focus();
+    });
+  });
+
+  // Enter envía; Shift+Enter hace salto de línea.
+  texto.addEventListener("keydown", function (evento) {
+    if (evento.key === "Enter" && !evento.shiftKey) {
+      evento.preventDefault();
+      form.requestSubmit();
+    }
+  });
+
+  // La caja crece con el texto, sin barra interna hasta el tope.
+  texto.addEventListener("input", function () {
+    texto.style.height = "auto";
+    texto.style.height = Math.min(texto.scrollHeight, 150) + "px";
+  });
+
+  burbuja("bot", "Hola, soy Nexi. Pregúnteme lo que quiera y le contesto con lo que sé de Nexa.");
+</script>
+</body>
+</html>
