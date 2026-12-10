@@ -327,7 +327,7 @@ async fn la_sesion_se_corta_al_llegar_al_tope() {
 
     assert_eq!(primera, StatusCode::OK);
     assert_eq!(segunda, StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(cuerpo["error"], "Probá de nuevo en un rato");
+    assert_eq!(cuerpo["error"], "Intente de nuevo en un rato");
     assert_eq!(otra, StatusCode::OK);
 }
 
@@ -358,7 +358,7 @@ async fn la_ip_se_corta_al_llegar_al_tope() {
 
     assert_eq!(primera, StatusCode::OK);
     assert_eq!(segunda, StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(cuerpo["error"], "Probá de nuevo en un rato");
+    assert_eq!(cuerpo["error"], "Intente de nuevo en un rato");
     assert_eq!(otra_ip, StatusCode::OK);
 }
 
@@ -383,7 +383,7 @@ async fn el_tope_global_del_servicio_responde_429() {
 
     assert_eq!(primera, StatusCode::OK);
     assert_eq!(segunda, StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(cuerpo["error"], "Probá de nuevo en un rato");
+    assert_eq!(cuerpo["error"], "Intente de nuevo en un rato");
 }
 
 #[tokio::test]
@@ -467,7 +467,7 @@ async fn sin_presupuesto_de_tokens_responde_429_y_no_llama_al_modelo() {
     let (status, cuerpo, _) = pedir(state, chat("10.0.0.1:50000", &una_pregunta(SESION))).await;
 
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(cuerpo["error"], "Probá de nuevo en un rato");
+    assert_eq!(cuerpo["error"], "Intente de nuevo en un rato");
     // El rechazo corta antes del proveedor: no se gastó un solo token.
     assert_eq!(llamadas.load(Ordering::SeqCst), 0);
 }

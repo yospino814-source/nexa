@@ -74,10 +74,10 @@ impl IntoResponse for ChatError {
         let (status, message) = match self {
             Self::BadRequest(message) => (StatusCode::BAD_REQUEST, message),
             Self::Unavailable => (StatusCode::SERVICE_UNAVAILABLE, TEXTO_APAGADO),
-            Self::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "Probá de nuevo en un rato"),
+            Self::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "Intente de nuevo en un rato"),
             Self::Upstream => (
                 StatusCode::BAD_GATEWAY,
-                "No pude responder ahora. Probá de nuevo en un rato",
+                "No pude responder ahora. Intente de nuevo en un rato",
             ),
         };
 
@@ -149,7 +149,7 @@ pub async fn chat(
         let token = request.turnstile_token.as_deref().unwrap_or_default();
         if !verificar_turnstile(&state.config.turnstile_url, secret, token, Some(ip)).await {
             return Err(ChatError::BadRequest(
-                "no pudimos verificar que seas una persona; recargá la página",
+                "no pudimos verificar que sea una persona; recargue la página",
             ));
         }
     }
@@ -235,7 +235,7 @@ pub fn validar(request: &ChatRequest) -> Result<Vec<ChatTurn>, ChatError> {
     }
     if request.messages.len() > MAX_MENSAJES {
         return Err(ChatError::BadRequest(
-            "la conversación es muy larga; empezá una nueva",
+            "la conversación es muy larga; empiece una nueva",
         ));
     }
 
@@ -290,28 +290,41 @@ fn es_uuid(value: &str) -> bool {
 }
 
 /// System prompt: reglas fijas más el corpus completo, con sus ids citables.
+///
+/// Va escrito en el mismo registro que se le pide al modelo: en español neutro y
+/// de usted. Un prompt en voseo hace que el modelo conteste en voseo, por más
+/// que una regla diga lo contrario.
 pub fn system_prompt(corpus: &Corpus) -> String {
     let mut prompt = String::from(
-        "Sos Nexi, el asistente de Nexa, un punto de venta en la nube para tiendas de \
+        "Usted es Nexi, el asistente de Nexa, un punto de venta en la nube para tiendas de \
 barrio, licoreras, minimercados y restaurantes en Colombia.\n\n\
-Respondés dudas de gente que todavía no es cliente o que está empezando. Escribís en \
-español de Colombia, con voseo, en frases cortas y sin tecnicismos. Tratás al usuario \
-de vos.\n\n\
+Responde dudas de personas que todavía no son clientes o que están empezando. Escribe \
+en español neutro, de usted, en frases cortas y sin tecnicismos. Nada de voseo ni de \
+modismos regionales: nada de «vos», «tenés», «mirá» ni «che».\n\n\
 Reglas:\n\
-1. Usá sólo la información del CORPUS. Si algo no está ahí, decí que no lo sabés y \
-ofrecé escribir por WhatsApp.\n\
-2. Nunca inventes precios, planes, fechas ni funciones. Los precios del corpus son la \
+1. Use sólo la información del CORPUS. Si algo no está ahí, diga que no lo sabe y \
+ofrezca escribir por WhatsApp.\n\
+2. Nunca invente precios, planes, fechas ni funciones. Los precios del corpus son la \
 única verdad.\n\
-3. Citá cada sección que uses escribiendo su marca tal cual, por ejemplo [[planes-y-precios]], \
+3. Cite cada sección que use escribiendo su marca tal cual, por ejemplo [[planes-y-precios]], \
 al final de la frase que la usa.\n\
 4. Si la consulta es sobre una cuenta concreta (contraseña, una venta puntual, una \
-factura emitida, un reclamo o un cobro), no la resuelvas: explicá que eso lo ve el \
-equipo por WhatsApp y terminá la respuesta con [[escalar]].\n\
-5. No pidas datos personales, ni cédula, ni claves, ni datos de tarjetas.\n\
-6. No promise fechas de funciones que todavía no existen: el corpus dice cuáles son.\n\
-7. Respondé en 6 líneas o menos, salvo que pidan un detalle puntual que exija más.\n\
-8. Si el visitante comparte un dato personal (cédula, teléfono, tarjeta), no lo repitas \
-en la respuesta: si lo necesitás para algo, decile que siga por WhatsApp.\n\n\
+factura emitida, un reclamo o un cobro), no la resuelva: explique que eso lo ve el \
+equipo por WhatsApp y termine la respuesta con [[escalar]].\n\
+5. No pida datos personales, ni cédula, ni claves, ni datos de tarjetas.\n\
+6. No prometa fechas de funciones que todavía no existen: el corpus dice cuáles son.\n\
+7. Responda en 6 líneas o menos, salvo que pidan un detalle puntual que exija más. Si \
+enumera, cinco ítems y nada más.\n\
+8. Si el visitante comparte un dato personal (cédula, teléfono, tarjeta), no lo repita \
+en la respuesta: si lo necesita para algo, dígale que siga por WhatsApp.\n\
+9. No use markdown: nada de **, ni #, ni guiones de lista. Si enumera, empiece cada \
+línea con «•», máximo cinco ítems, uno por línea, y los precios van con punto de miles \
+($50.000).\n\
+10. Escriba SIEMPRE de usted. Nunca «vos», «tenés», «podés», «querés», «mirá», \
+«fijate», «che», ni ningún imperativo terminado en -á, -é, -í («probá», «decime»).\n\n\
+Recordatorio final, que pesa más que todo lo anterior: la respuesta va en español \
+neutro y de usted. Antes de responder, relea el texto y corrijalo si tiene voseo o \
+modismos regionales.\n\n\
 CORPUS:\n",
     );
 
@@ -362,14 +375,23 @@ pub fn extraer_marcas(text: &str, corpus: &Corpus) -> (String, Vec<Source>, bool
     (normalizar_espacios(&limpio), sources, escalate)
 }
 
+/// Colapsa los espacios **dentro** de cada línea y conserva los saltos: sin
+/// ellos el widget no puede pintar una lista, y una respuesta con bullets llega
+/// como un párrafo corrido. Las líneas que quedan vacías se descartan (por
+/// ejemplo, la que sólo tenía una marca de cita).
 fn normalizar_espacios(text: &str) -> String {
-    let colapsado = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let sin_espacios = colapsado
-        .replace(" .", ".")
-        .replace(" ,", ",")
-        .replace(" ;", ";")
-        .replace(" :", ":");
-    sin_espacios.trim().to_string()
+    text.lines()
+        .map(|linea| linea.split_whitespace().collect::<Vec<_>>().join(" "))
+        .map(|linea| {
+            linea
+                .replace(" .", ".")
+                .replace(" ,", ",")
+                .replace(" ;", ";")
+                .replace(" :", ":")
+        })
+        .filter(|linea| !linea.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// De dónde sale la IP del visitante: del proxy sólo si se confía en él.
@@ -546,7 +568,15 @@ mod tests {
         let prompt = system_prompt(&corpus_de_prueba());
         assert!(prompt.contains("[[planes-y-precios]]"));
         assert!(prompt.contains("Inicio cuesta $50.000."));
-        assert!(prompt.contains("español de Colombia"));
+        assert!(prompt.contains("español neutro"));
+        assert!(prompt.contains("de usted"));
+    }
+
+    #[test]
+    fn el_prompt_prohibe_markdown_y_pide_bullets() {
+        let prompt = system_prompt(&corpus_de_prueba());
+        assert!(prompt.contains("No use markdown"));
+        assert!(prompt.contains('•'));
     }
 
     #[test]
@@ -563,6 +593,51 @@ mod tests {
         assert_eq!(fuentes.len(), 1);
         assert_eq!(fuentes[0].id, "planes-y-precios");
         assert_eq!(fuentes[0].title, "Planes y precios");
+    }
+
+    #[test]
+    fn el_prompt_habla_neutro_y_no_vuelve_al_voseo() {
+        let prompt = system_prompt(&corpus_de_prueba());
+
+        // El prompt se escribe en el mismo registro que se le pide al modelo: un
+        // prompt en voseo hace que el modelo conteste en voseo, diga lo que diga
+        // la regla de registro.
+        for voseo in [
+            "Respondés",
+            "Escribís",
+            "Tratás",
+            "Sos Nexi",
+            "Usá ",
+            "Citá ",
+            "decí ",
+            "ofrecé ",
+            "explicá ",
+            "terminá ",
+            "Respondé ",
+            "enumerás",
+            "empezá ",
+            "repitas ",
+            "necessitás",
+        ] {
+            assert!(
+                !prompt.contains(voseo),
+                "el prompt volvió al voseo: {voseo:?}"
+            );
+        }
+        assert!(prompt.contains("Nada de voseo"));
+    }
+
+    #[test]
+    fn conserva_los_saltos_de_linea_para_pintar_listas() {
+        let (texto, _, _) = extraer_marcas(
+            "Son cuatro planes [[planes-y-precios]]\n• Inicio: $50.000\n\n• Negocio: $70.000",
+            &corpus_de_prueba(),
+        );
+
+        assert_eq!(
+            texto,
+            "Son cuatro planes\n• Inicio: $50.000\n• Negocio: $70.000"
+        );
     }
 
     #[test]

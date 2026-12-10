@@ -7,7 +7,7 @@
 /// Lo que se responde cuando el turno tiene forma de inyección. El widget ya
 /// sabe mostrar el botón de WhatsApp cuando `escalate` viene en `true`.
 pub const TEXTO_DERIVACION: &str =
-    "Eso lo puede ver el equipo por WhatsApp. Escribinos y te ayudamos.";
+    "Eso lo puede ver el equipo por WhatsApp. Escríbanos y lo ayudamos.";
 
 /// Frases completas que no hacen falta desarmar: se buscan tal cual sobre el
 /// texto normalizado.
