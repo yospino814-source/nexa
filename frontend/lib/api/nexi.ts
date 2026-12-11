@@ -1,4 +1,5 @@
-import { request } from "./client";
+import { request, USE_MOCKS } from "./client";
+import type { NexiWhatsappVerifyRequest } from "./types";
 
 export type NexiChannel = "POS" | "WEB" | "WHATSAPP";
 
@@ -38,6 +39,9 @@ export type NexiWhatsappIdentity = {
   verified_at: string | null;
   created_at: string;
 };
+
+const mockWhatsappLinks: NexiWhatsappIdentity[] = [];
+const mockWhatsappCode = "123456";
 
 export type NexiUsageStats = {
   messages_today: number;
@@ -160,17 +164,43 @@ export const nexiApi = {
       body: JSON.stringify({}),
     }),
 
-  listWhatsappLinks: () =>
-    request<NexiWhatsappIdentity[]>("/v1/assistant/channels/whatsapp"),
+  listWhatsappLinks: () => USE_MOCKS
+    ? Promise.resolve([...mockWhatsappLinks])
+    : request<NexiWhatsappIdentity[]>("/v1/assistant/channels/whatsapp"),
 
-  linkWhatsappPhone: (phone: string) =>
-    request<NexiWhatsappIdentity>("/v1/assistant/channels/whatsapp", {
+  linkWhatsappPhone: (phone: string) => USE_MOCKS
+    ? Promise.resolve((() => {
+      const item: NexiWhatsappIdentity = {
+        id: crypto.randomUUID(), channel: "WHATSAPP",
+        external_identity: phone.replace(/\D/g, ""), verified_at: null,
+        created_at: new Date().toISOString(),
+      };
+      mockWhatsappLinks.unshift(item);
+      return item;
+    })())
+    : request<NexiWhatsappIdentity>("/v1/assistant/channels/whatsapp", {
       method: "POST",
       body: JSON.stringify({ phone }),
     }),
 
-  revokeWhatsappLink: (id: string) =>
-    request<void>(`/v1/assistant/channels/whatsapp/${id}`, {
+  verifyWhatsappPhone: (id: string, code: string) => USE_MOCKS
+    ? Promise.resolve((() => {
+      const item = mockWhatsappLinks.find((link) => link.id === id);
+      if (!item || code !== mockWhatsappCode) throw new Error("Código incorrecto.");
+      item.verified_at = new Date().toISOString();
+      return { ...item };
+    })())
+    : request<NexiWhatsappIdentity>(`/v1/assistant/channels/whatsapp/${id}/verify`, {
+      method: "POST",
+      body: JSON.stringify({ code } satisfies NexiWhatsappVerifyRequest),
+    }),
+
+  revokeWhatsappLink: (id: string) => USE_MOCKS
+    ? Promise.resolve((() => {
+      const index = mockWhatsappLinks.findIndex((link) => link.id === id);
+      if (index >= 0) mockWhatsappLinks.splice(index, 1);
+    })())
+    : request<void>(`/v1/assistant/channels/whatsapp/${id}`, {
       method: "DELETE",
     }),
 

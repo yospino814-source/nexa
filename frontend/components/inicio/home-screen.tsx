@@ -296,7 +296,7 @@ export function HomeScreen() {
           {
             tone: "blue" as const,
             title: plural(refunds.data.length, "devolución por aprobar", "devoluciones por aprobar"),
-            detail: "Esperan tu autorización",
+            detail: "Esperan su autorización",
             href: "/ordenes/devoluciones",
             action: "Revisar",
           },

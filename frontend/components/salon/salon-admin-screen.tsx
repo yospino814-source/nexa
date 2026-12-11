@@ -65,7 +65,7 @@ export function SalonAdminScreen() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm text-slate-600">
-            {tables.length} {tables.length === 1 ? "mesa" : "mesas"} · {seats} puestos en {zones.length} {zones.length === 1 ? "zona" : "zonas"}. Para tomar pedidos y cobrar usá el punto de venta.
+            {tables.length} {tables.length === 1 ? "mesa" : "mesas"} · {seats} puestos en {zones.length} {zones.length === 1 ? "zona" : "zonas"}. Para tomar pedidos y cobrar use el punto de venta.
           </p>
         </div>
         <Link href="/pos" className="flex h-11 items-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold hover:bg-slate-50">

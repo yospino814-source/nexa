@@ -121,7 +121,7 @@ export function ImportScreen() {
   async function handleAnalyze() {
     if (!file || !mapping || !inspect) return;
     if (mapping.nombre === null) {
-      setErrorMsg("Elegí cuál columna de tu archivo tiene el nombre del producto.");
+      setErrorMsg("Elija qué columna de su archivo tiene el nombre del producto.");
       return;
     }
     setAnalyzing(true);
@@ -203,7 +203,7 @@ export function ImportScreen() {
   return (
     <NxPage
       title="Importar productos"
-      subtitle={`Cargá tu catálogo desde cualquier archivo Excel (.xlsx) o CSV para la sede ${branch.name}.`}
+      subtitle={`Cargue su catálogo desde cualquier archivo Excel (.xlsx) o CSV para la sede ${branch.name}.`}
       actions={
         <a className="nxbtn" href="/plantilla-productos.csv" download="plantilla-productos.csv">
           Descargar plantilla CSV
@@ -218,7 +218,7 @@ export function ImportScreen() {
 
       {/* Paso 1: elegir el archivo */}
       {step === "UPLOAD" && (
-        <NxPanel title="1. Elegí tu archivo de productos">
+        <NxPanel title="1. Elija su archivo de productos">
           <div
             className={dragOver ? "mxdrop over" : "mxdrop"}
             onDragOver={(e) => {
@@ -235,11 +235,11 @@ export function ImportScreen() {
               if (e.target !== fileInputRef.current) fileInputRef.current?.click();
             }}
           >
-            <b>{file ? file.name : "Arrastrá tu archivo Excel (.xlsx) o CSV aquí"}</b>
+            <b>{file ? file.name : "Arrastre su archivo Excel (.xlsx) o CSV aquí"}</b>
             <small>
               {file
                 ? `${(file.size / 1024).toFixed(1)} KB. Hacé clic para cambiarlo.`
-                : "o elegilo desde tu computador (máximo 2 MB o 5.000 filas)"}
+                : "o elíjalo desde su computador (máximo 2 MB o 5.000 filas)"}
             </small>
             <input
               type="file"
@@ -272,10 +272,10 @@ export function ImportScreen() {
       {step === "MAP" && inspect && mapping && (
         <>
           <NxPanel
-            title={`2. Relacioná las columnas de ${file?.name ?? "tu archivo"} (${inspect.total_rows} filas)`}
+            title={`2. Relacione las columnas de ${file?.name ?? "su archivo"} (${inspect.total_rows} filas)`}
           >
             <p className="mb-4 text-sm text-slate-600">
-              Detectamos automáticamente las columnas que reconocimos. Revisalas o cambiá cualquiera
+              Detectamos automáticamente las columnas que reconocimos. Revíselas o cambie cualquiera
               antes de validar.
             </p>
 
@@ -328,8 +328,8 @@ export function ImportScreen() {
                   ¿Cómo querés manejar el IVA en los productos que no lo traen?
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Ahorrale trabajo manual al tendero: elegí una regla automática y NEXA completa el
-                  impuesto por vos.
+                  Ahorre trabajo manual: elija una regla automática y NEXA completa el
+                  impuesto por usted.
                 </p>
               </div>
 
@@ -465,7 +465,7 @@ export function ImportScreen() {
             {inspect.sample_rows.length > 0 && (
               <div className="mt-5">
                 <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Muestra de tu archivo (primeras {inspect.sample_rows.length} filas)
+                  Muestra de su archivo (primeras {inspect.sample_rows.length} filas)
                 </h3>
                 <div className="overflow-x-auto rounded-xl border border-slate-200">
                   <table className="w-full text-left text-xs">
@@ -693,7 +693,7 @@ export function ImportScreen() {
           <div className="stickySave">
             <span>
               {analysis.summary.errors > 0
-                ? "Corregí los errores o ajustá las columnas para poder importar."
+                ? "Corrija los errores o ajuste las columnas para poder importar."
                 : `${analysis.summary.create} nuevos y ${analysis.summary.update} para actualizar.`}
             </span>
             <div className="mxactions">

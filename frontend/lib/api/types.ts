@@ -1442,6 +1442,9 @@ export type WhatsappLinkResponse = {
   url: string;
 };
 
+/** POST /v1/assistant/channels/whatsapp/{id}/verify */
+export type NexiWhatsappVerifyRequest = { code: string };
+
 /** GET /v1/reports/dashboard?branch_id=&from=&to= */
 export type DashboardDateRange = {
   from: string;

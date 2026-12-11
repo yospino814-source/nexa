@@ -5,6 +5,7 @@
 // caja obligatorio, idempotencia por id) para que la UI se comporte igual.
 
 import { ApiError, downloadBlob, request, requestBlob, saveBlob, USE_MOCKS } from "./client";
+import { nexiApi } from "./nexi";
 import {
   mockSupplierDocumentConfirm,
   mockSupplierDocumentCreate,
@@ -1598,6 +1599,7 @@ function mockPendingRefund(id: Uuid): Refund {
 // --------------------------------------------------------------------- API
 
 export const api = {
+  nexi: nexiApi,
   business: {
     /** GET /v1/business */
     async get(): Promise<BusinessInfo> {

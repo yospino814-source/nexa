@@ -10,6 +10,7 @@ use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -28,6 +29,8 @@ use crate::error::{self, ApiError, DomainError};
 use crate::reports::dashboard;
 use crate::routes::{Body, Path, Query};
 use crate::tenancy;
+use crate::whatsapp::cloud;
+use crate::whatsapp::engine::Reply;
 
 type ApiResult<T> = Result<T, ApiError>;
 
@@ -77,6 +80,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/v1/assistant/channels/whatsapp/{id}",
             delete(revoke_whatsapp_link),
+        )
+        .route(
+            "/v1/assistant/channels/whatsapp/{id}/verify",
+            post(verify_whatsapp_phone),
         )
         .route("/v1/assistant/usage", get(get_usage))
         .route("/v1/assistant/digest", get(get_daily_digest))
@@ -330,20 +337,128 @@ async fn link_whatsapp_phone(
         ));
     }
 
+    let random = Uuid::new_v4();
+    let bytes = random.as_bytes();
+    let code = format!(
+        "{:06}",
+        u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) % 1_000_000
+    );
+    let id = Uuid::new_v4();
+    let code_hash = otp_hash(id, &code);
     let row = sqlx::query_as::<_, ChannelIdentityItem>(
         "insert into public.nexi_channel_identities
-            (tenant_id, user_id, channel, external_identity, verified_at)
-         values ($1, $2, 'WHATSAPP', $3, now())
+            (id, tenant_id, user_id, channel, external_identity, verified_at,
+             verification_code_hash, verification_expires_at)
+         values ($1, $2, $3, 'WHATSAPP', $4, null, $5, now() + interval '10 minutes')
          returning id, channel, external_identity, verified_at, created_at",
     )
+    .bind(id)
     .bind(scope.tenant)
     .bind(scope.user)
     .bind(&digits)
+    .bind(code_hash)
     .fetch_one(&mut *tx)
     .await?;
 
+    let phone_number_id: Option<String> = sqlx::query_scalar(
+        "select phone_number_id from public.whatsapp_bots
+          where tenant_id = $1 and active and ($2::uuid is null or branch_id = $2)
+          order by branch_id limit 1",
+    )
+    .bind(scope.tenant)
+    .bind(scope.branch)
+    .fetch_optional(&mut *tx)
+    .await?;
+
     tx.commit().await?;
+    if let (Some(env), Some(phone_number_id)) = (cloud::env(), phone_number_id) {
+        if env.access_token.is_some() {
+            cloud::send_all(
+                env,
+                &phone_number_id,
+                &digits,
+                &[Reply::Text(format!(
+                    "Su código de verificación de NEXI es {code}. Vence en 10 minutos."
+                ))],
+            )
+            .await;
+        } else {
+            tracing::warn!("WhatsApp sin token de envío: código de verificación no enviado");
+        }
+    } else {
+        tracing::warn!("WhatsApp no configurado para esta sede: código de verificación no enviado");
+    }
     Ok((StatusCode::CREATED, Json(row)))
+}
+
+pub(super) fn otp_hash(id: Uuid, code: &str) -> String {
+    format!("{:x}", Sha256::digest(format!("{id}:{code}").as_bytes()))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct VerifyWhatsappReq {
+    pub code: String,
+}
+
+async fn verify_whatsapp_phone(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Body(req): Body<VerifyWhatsappReq>,
+) -> ApiResult<Json<ChannelIdentityItem>> {
+    if req.code.len() != 6 || !req.code.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(error::validation("El código debe tener 6 dígitos."));
+    }
+    let (scope, mut tx) = tenancy::begin(&state.pool, &user.claims).await?;
+    scope.require_permission("nexi:use")?;
+    let stored: Option<(String,)> = sqlx::query_as(
+        "select verification_code_hash from public.nexi_channel_identities
+          where id = $1 and user_id = $2 and revoked_at is null and verified_at is null
+            and verification_expires_at > now() and verification_attempts < 5
+          for update",
+    )
+    .bind(id)
+    .bind(scope.user)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((stored_hash,)) = stored else {
+        return Err(error::coded(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "NEXI_OTP_INVALID",
+            "El código venció, se agotaron los intentos o el vínculo no está pendiente.",
+            None,
+        ));
+    };
+    let expected = otp_hash(id, &req.code);
+    let matches = stored_hash.len() == expected.len()
+        && stored_hash
+            .bytes()
+            .zip(expected.bytes())
+            .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+            == 0;
+    if !matches {
+        sqlx::query("update public.nexi_channel_identities set verification_attempts = verification_attempts + 1 where id = $1 and user_id = $2")
+            .bind(id).bind(scope.user).execute(&mut *tx).await?;
+        tx.commit().await?;
+        return Err(error::coded(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "NEXI_OTP_INVALID",
+            "Código incorrecto o vencido.",
+            None,
+        ));
+    }
+    let row = sqlx::query_as::<_, ChannelIdentityItem>(
+        "update public.nexi_channel_identities
+            set verified_at = now(), verification_code_hash = null, verification_expires_at = null
+          where id = $1 and user_id = $2
+          returning id, channel, external_identity, verified_at, created_at",
+    )
+    .bind(id)
+    .bind(scope.user)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(row))
 }
 
 async fn revoke_whatsapp_link(

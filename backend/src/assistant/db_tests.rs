@@ -765,6 +765,8 @@ async fn nexi_security_isolation_tools_and_fallback_e2e() {
     )
     .await;
     assert_eq!(st, StatusCode::CREATED, "link wa: {link}");
+    assert!(link["verified_at"].is_null());
+    let link_id: Uuid = link["id"].as_str().unwrap().parse().unwrap();
 
     let resolved_admin: Option<Uuid> =
         sqlx::query_scalar("select private.nexi_whatsapp_admin_user($1, '573009998877')")
@@ -772,7 +774,111 @@ async fn nexi_security_isolation_tools_and_fallback_e2e() {
             .fetch_one(&admin)
             .await
             .unwrap();
+    assert_eq!(resolved_admin, None);
+    let resolved_other_tenant: Option<Uuid> =
+        sqlx::query_scalar("select private.nexi_whatsapp_admin_user($1, '573009998877')")
+            .bind(tenant_b)
+            .fetch_one(&admin)
+            .await
+            .unwrap();
+    assert_eq!(resolved_other_tenant, None);
+    let (st, _) = http_req(
+        &app,
+        Method::POST,
+        &format!("/v1/assistant/channels/whatsapp/{link_id}/verify"),
+        Some(&tok_owner_b),
+        Some(json!({"code":"123456"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
+    let (st, _) = http_req(
+        &app,
+        Method::POST,
+        &format!("/v1/assistant/channels/whatsapp/{link_id}/verify"),
+        Some(&tok_owner_a),
+        Some(json!({"code":"000000"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
+    let attempts: i32 = sqlx::query_scalar(
+        "select verification_attempts from nexi_channel_identities where id = $1",
+    )
+    .bind(link_id)
+    .fetch_one(&admin)
+    .await
+    .unwrap();
+    assert_eq!(attempts, 1);
+    let hash = super::api::otp_hash(link_id, "123456");
+    sqlx::query("update nexi_channel_identities set verification_code_hash = $1 where id = $2")
+        .bind(hash)
+        .bind(link_id)
+        .execute(&admin)
+        .await
+        .unwrap();
+    let (st, verified) = http_req(
+        &app,
+        Method::POST,
+        &format!("/v1/assistant/channels/whatsapp/{link_id}/verify"),
+        Some(&tok_owner_a),
+        Some(json!({"code":"123456"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "verify wa: {verified}");
+    assert!(!verified["verified_at"].is_null());
+    let resolved_admin: Option<Uuid> =
+        sqlx::query_scalar("select private.nexi_whatsapp_admin_user($1, '573009998877')")
+            .bind(tenant_a)
+            .fetch_one(&admin)
+            .await
+            .unwrap();
     assert_eq!(resolved_admin, Some(owner_a));
+
+    let (st, pending) = http_req(
+        &app,
+        Method::POST,
+        "/v1/assistant/channels/whatsapp",
+        Some(&tok_owner_a),
+        Some(json!({ "phone": "573009998878" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "second link wa: {pending}");
+    let pending_id: Uuid = pending["id"].as_str().unwrap().parse().unwrap();
+    let verify_path = format!("/v1/assistant/channels/whatsapp/{pending_id}/verify");
+    let hash = super::api::otp_hash(pending_id, "123456");
+    sqlx::query("update nexi_channel_identities set verification_code_hash = $1 where id = $2")
+        .bind(hash)
+        .bind(pending_id)
+        .execute(&admin)
+        .await
+        .unwrap();
+    for _ in 0..5 {
+        let (st, _) = http_req(
+            &app,
+            Method::POST,
+            &verify_path,
+            Some(&tok_owner_a),
+            Some(json!({"code":"000000"})),
+        )
+        .await;
+        assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let attempts: i32 = sqlx::query_scalar(
+        "select verification_attempts from nexi_channel_identities where id = $1",
+    )
+    .bind(pending_id)
+    .fetch_one(&admin)
+    .await
+    .unwrap();
+    assert_eq!(attempts, 5);
+    let (st, _) = http_req(
+        &app,
+        Method::POST,
+        &verify_path,
+        Some(&tok_owner_a),
+        Some(json!({"code":"123456"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
 
     // Un número de cliente normal NO resuelve como admin
     let resolved_customer: Option<Uuid> =

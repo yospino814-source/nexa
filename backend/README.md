@@ -62,7 +62,8 @@ Todas las rutas requieren autenticación. Las consultas usan el negocio y la sed
 | `POST` | `/v1/assistant/conversations/{id}/messages` | Envía mensaje; admite `branch_id` e `idempotency_key`. |
 | `POST` | `/v1/assistant/conversations/{id}/archive` | Archiva una conversación propia. |
 | `GET` | `/v1/assistant/channels/whatsapp` | Lista teléfonos administrativos vinculados. |
-| `POST` | `/v1/assistant/channels/whatsapp` | Vincula un teléfono administrativo. |
+| `POST` | `/v1/assistant/channels/whatsapp` | Crea un vínculo pendiente y envía un código de 6 dígitos por WhatsApp si está configurado; vence en 10 minutos. |
+| `POST` | `/v1/assistant/channels/whatsapp/{id}/verify` | Verifica el vínculo con `{ "code": "123456" }`; máximo 5 intentos. |
 | `DELETE` | `/v1/assistant/channels/whatsapp/{id}` | Revoca un vínculo. |
 | `GET` | `/v1/assistant/usage` | Consulta uso de NEXI. |
 | `GET` | `/v1/assistant/digest` | Consulta el resumen diario. |

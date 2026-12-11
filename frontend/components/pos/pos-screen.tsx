@@ -215,7 +215,7 @@ export function PosScreen() {
       const acc = accounts.find((a) => a.id === table.account_id || a.table_id === table.id);
       const id = table.account_id ?? acc?.id ?? null;
       if (!id) {
-        setNotice("No se encontró la cuenta de esta mesa. Recargá el salón.");
+        setNotice("No se encontró la cuenta de esta mesa. Recargue el salón.");
         return;
       }
       setAccount(null);
@@ -259,14 +259,14 @@ export function PosScreen() {
       return;
     }
     if (tier) {
-      setNotice(`Las presentaciones todavía no se pueden cargar a una mesa. Agregá «${item.name}» por unidad.`);
+      setNotice(`Las presentaciones todavía no se pueden cargar a una mesa. Agregue «${item.name}» por unidad.`);
       return;
     }
     try {
       const prod = await api.products.get(item.product_id, branchId);
       if (prod.option_groups?.some((g) => g.active && g.min_select > 0)) {
         setNotice(
-          `«${item.name}» tiene opciones obligatorias y la comanda de mesa todavía no las guarda. Dejalas opcionales en Inventario › Modificadores (si el cliente no pide nada, se prepara normal) o vendelo en «Venta directa».`,
+          `«${item.name}» tiene opciones obligatorias y la comanda de mesa todavía no las guarda. Déjelas opcionales en Inventario › Modificadores (si el cliente no pide nada, se prepara normal) o véndalo en «Venta directa».`,
         );
         return;
       }
@@ -425,10 +425,10 @@ export function PosScreen() {
   const subtitle =
     mode === "mesas"
       ? accountId
-        ? "Tocá los productos para agregarlos a la comanda."
-        : "Tocá una mesa para abrir o continuar su comanda."
+        ? "Toque los productos para agregarlos a la comanda."
+        : "Toque una mesa para abrir o continuar su comanda."
       : businessType === "TIENDA" || businessType === "BODEGA"
-      ? "Escaneá códigos, pesá productos y cobrá."
+      ? "Escanee códigos, pese productos y cobre."
       : businessType === "LICORERA"
         ? "Venta rápida por botella, unidad y combo."
         : "Venta rápida en mostrador o para llevar.";

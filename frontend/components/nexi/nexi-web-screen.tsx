@@ -17,7 +17,7 @@ import {
 import { ExecTopbar } from "@/components/nexa/exec-topbar";
 import { Nexi } from "@/components/nexa/nexi";
 import { NexiMessageContent } from "@/components/nexi/nexi-message-content";
-import { ApiError } from "@/lib/api";
+import { api, ApiError, USE_MOCKS } from "@/lib/api";
 import {
   nexiApi,
   type NexiBusinessGraphSnapshot,
@@ -62,6 +62,7 @@ export function NexiWebScreen() {
   const [waLinks, setWaLinks] = useState<NexiWhatsappIdentity[]>([]);
   const [waModalOpen, setWaModalOpen] = useState(false);
   const [waPhoneInput, setWaPhoneInput] = useState("");
+  const [waCodes, setWaCodes] = useState<Record<string, string>>({});
 
   const [text, setText] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -81,7 +82,7 @@ export function NexiWebScreen() {
     Promise.all([
       nexiApi.listConversations(branch.id),
       nexiApi.getUsage().catch(() => null),
-      nexiApi.listWhatsappLinks().catch(() => []),
+      api.nexi.listWhatsappLinks().catch(() => []),
       nexiApi.getGraph(branch.id).catch(() => null),
     ])
       .then(async ([list, u, links, g]) => {
@@ -195,7 +196,7 @@ export function NexiWebScreen() {
     if (!waPhoneInput.trim()) return;
     setError(null);
     try {
-      const created = await nexiApi.linkWhatsappPhone(waPhoneInput.trim());
+      const created = await api.nexi.linkWhatsappPhone(waPhoneInput.trim());
       setWaLinks((prev) => [created, ...prev]);
       setWaPhoneInput("");
     } catch (err) {
@@ -205,10 +206,21 @@ export function NexiWebScreen() {
 
   async function handleRevokeWhatsapp(id: string) {
     try {
-      await nexiApi.revokeWhatsappLink(id);
+      await api.nexi.revokeWhatsappLink(id);
       setWaLinks((prev) => prev.filter((item) => item.id !== id));
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo desvincular el número");
+    }
+  }
+
+  async function handleVerifyWhatsapp(id: string) {
+    setError(null);
+    try {
+      const updated = await api.nexi.verifyWhatsappPhone(id, waCodes[id] ?? "");
+      setWaLinks((prev) => prev.map((item) => item.id === id ? updated : item));
+      setWaCodes((prev) => ({ ...prev, [id]: "" }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo verificar el número");
     }
   }
 
@@ -606,6 +618,7 @@ export function NexiWebScreen() {
             />
             <Button type="submit">Vincular</Button>
           </form>
+          {USE_MOCKS && <p className="text-xs text-slate-500">En el demo, utilice el código 123456.</p>}
 
           <div className="space-y-2 pt-2">
             {waLinks.length === 0 ? (
@@ -614,17 +627,33 @@ export function NexiWebScreen() {
               waLinks.map((item) => (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                  className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
                 >
-                  <span className="font-mono text-xs text-slate-800">+{item.external_identity}</span>
-                  <button
-                    type="button"
-                    onClick={() => void handleRevokeWhatsapp(item.id)}
-                    className="text-rose-600 hover:text-rose-700"
-                    title="Desvincular número"
-                  >
-                    <Trash2 className="size-4" />
-                  </button>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs text-slate-800">+{item.external_identity}</span>
+                    <span className="text-xs">{item.verified_at ? "Verificado" : "Pendiente de código"}</span>
+                    <button
+                      type="button"
+                      onClick={() => void handleRevokeWhatsapp(item.id)}
+                      className="text-rose-600 hover:text-rose-700"
+                      title="Desvincular número"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </div>
+                  {!item.verified_at && (
+                    <div className="mt-2 flex gap-2">
+                      <Input
+                        aria-label={`Código de verificación para +${item.external_identity}`}
+                        inputMode="numeric"
+                        maxLength={6}
+                        placeholder="Código de 6 dígitos"
+                        value={waCodes[item.id] ?? ""}
+                        onChange={(e) => setWaCodes((prev) => ({ ...prev, [item.id]: e.target.value.replace(/\D/g, "") }))}
+                      />
+                      <Button type="button" disabled={(waCodes[item.id] ?? "").length !== 6} onClick={() => void handleVerifyWhatsapp(item.id)}>Verificar</Button>
+                    </div>
+                  )}
                 </div>
               ))
             )}

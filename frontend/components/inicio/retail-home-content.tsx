@@ -521,7 +521,7 @@ export function RetailHomeContent({
               <AlertTriangle className="mt-0.5 size-4 text-rose-500" />
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">Alertas y pendientes</h2>
-                <p className="text-xs text-slate-500">Tareas que requieren tu atención</p>
+                <p className="text-xs text-slate-500">Tareas que requieren su atención</p>
               </div>
             </div>
             {may("/inventario") && (

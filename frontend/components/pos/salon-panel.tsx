@@ -150,7 +150,7 @@ export function SalonPanel({
           </span>
           <p className="text-sm font-semibold text-slate-900">Todavía no hay mesas</p>
           <p className="text-xs text-slate-500">
-            Creá las mesas de esta sede en <strong>Salón y atención › Mesas del salón</strong>.
+            Cree las mesas de esta sede en <strong>Salón y atención › Mesas del salón</strong>.
           </p>
           <Link
             href="/salon"
