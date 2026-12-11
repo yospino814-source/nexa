@@ -52,6 +52,8 @@ select u.id, b.tenant_id, null, public.tipo_id('ROL', 'DUENO') from u, b;
 
 Todas las rutas requieren autenticación. Las consultas usan el negocio y la sede resueltos por la membresía con RLS. NEXI y sus herramientas son de solo lectura sobre los datos comerciales. Los dos envíos de chat comparten un límite en memoria de 20 solicitudes por minuto por negocio y usuario; al superarlo responden `429` con JSON (`code: NEXI_RATE_LIMIT`). El contador se reinicia al reiniciar el servidor y se aplica por instancia.
 
+Si todos los proveedores de análisis fallan, el chat responde `503` (`NEXI_PROVIDER_UNAVAILABLE`); si agota el tiempo, responde `504` (`NEXI_PROVIDER_TIMEOUT`). En ambos casos se puede reintentar y no se guarda una respuesta ficticia en la conversación. El backend registra el fallo por proveedor para el diagnóstico operativo.
+
 | Método | Ruta | Uso |
 |---|---|---|
 | `POST` | `/v1/assistant/chat` | Chat compatible con el panel; cuerpo `messages` y `branch_id` opcional. |

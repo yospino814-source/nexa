@@ -689,6 +689,28 @@ async fn nexi_security_isolation_tools_and_fallback_e2e() {
         .unwrap();
     assert_eq!(msgs.len(), 4);
 
+    // Si todos los proveedores fallan, responder 503 sin guardar una respuesta ficticia.
+    let (unavailable_url, _) = start_gemini_mock(true).await;
+    let mut cfg_unavailable = cfg_gemini.clone();
+    cfg_unavailable.gemini.as_mut().unwrap().base_url = unavailable_url;
+    let err = orchestrator::send_in_conversation(
+        &app_pool,
+        &cfg_unavailable,
+        &claims_owner,
+        conv_id,
+        Some(branch_a),
+        "¿Cuánto vendí hoy?",
+        Some("idem-unavailable"),
+        None,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let msgs_after_failure = conversation::list_messages(&app_pool, &claims_owner, conv_id, 50)
+        .await
+        .unwrap();
+    assert_eq!(msgs_after_failure.len(), 4);
+
     // 6. Fallback automático en modo `free`: Gemini falla (500) -> cae a Groq (200) con tool calling
     let (gem_fail_url, _) = start_gemini_mock(true).await;
     let (groq_url, groq_seen) = start_openai_compat_mock("/v1/chat/completions").await;

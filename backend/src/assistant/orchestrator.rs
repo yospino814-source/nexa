@@ -13,18 +13,12 @@ use super::graph;
 use super::guardrails;
 use super::memory::{self, RECENT_WINDOW};
 use super::prompts;
-use super::providers::{
-    NexiConfig, ProviderKind, TokenUsage, ToolResult, TurnMessage, router,
-};
+use super::providers::{NexiConfig, ProviderKind, TokenUsage, ToolResult, TurnMessage, router};
 use super::tools::registry;
 use super::usage;
 use crate::auth::Claims;
 use crate::error::{self, ApiError};
 
-const MSG_UNAVAILABLE: &str =
-    "Ahora mismo no puedo conectarme al motor de análisis. Intente de nuevo en un momento.";
-const MSG_TIMEOUT: &str =
-    "Me demoré más de lo esperado consultando. Intente con una pregunta un poco más puntual.";
 const MSG_TOO_MANY_ROUNDS: &str =
     "Necesité demasiados pasos para reunir esa respuesta. Intente dividiendo la pregunta.";
 
@@ -111,7 +105,7 @@ pub async fn run_reasoning_loop(
             .await
             {
                 Ok(o) => o,
-                Err(_) => return (MSG_UNAVAILABLE.to_string(), pinned_provider, used_model, total_usage),
+                Err(err) => return Err(err),
             };
 
             // Mantener el mismo proveedor durante las rondas de herramientas de un mismo turno.
@@ -123,8 +117,10 @@ pub async fn run_reasoning_loop(
                 let answer = out
                     .text
                     .filter(|t| !t.trim().is_empty())
-                    .unwrap_or_else(|| "No encontré datos adicionales para responder esa consulta.".into());
-                return (answer, pinned_provider, used_model, total_usage);
+                    .unwrap_or_else(|| {
+                        "No encontré datos adicionales para responder esa consulta.".into()
+                    });
+                return Ok((answer, pinned_provider, used_model, total_usage));
             }
 
             convo.push(TurnMessage::AssistantToolCalls {
@@ -166,17 +162,32 @@ pub async fn run_reasoning_loop(
             convo.push(TurnMessage::ToolResults(results));
         }
 
-        (
+        Ok((
             MSG_TOO_MANY_ROUNDS.to_string(),
             pinned_provider,
             used_model,
             total_usage,
-        )
+        ))
     };
 
     let (reply, prov, model, usage_acc) = match tokio::time::timeout(cfg.timeout, loop_fut).await {
-        Ok(tuple) => tuple,
-        Err(_) => (MSG_TIMEOUT.to_string(), None, None, TokenUsage::default()),
+        Ok(Ok(tuple)) => tuple,
+        Ok(Err(_)) => {
+            return Err(error::coded(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "NEXI_PROVIDER_UNAVAILABLE",
+                "NEXI no pudo consultar los proveedores de análisis. Inténtelo de nuevo en un momento.",
+                None,
+            ));
+        }
+        Err(_) => {
+            return Err(error::coded(
+                StatusCode::GATEWAY_TIMEOUT,
+                "NEXI_PROVIDER_TIMEOUT",
+                "NEXI tardó demasiado en consultar los proveedores. Inténtelo con una pregunta más puntual.",
+                None,
+            ));
+        }
     };
 
     let latency_ms = started.elapsed().as_millis() as i32;

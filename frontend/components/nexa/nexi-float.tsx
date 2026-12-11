@@ -156,9 +156,7 @@ export function NexiFloat() {
     } catch (e) {
       setLastFailedText(clean);
       if (e instanceof ApiError && e.status === 503) {
-        setError(
-          "NEXI no tiene proveedor configurado todavía (configure GEMINI_API_KEY, GROQ_API_KEY u OPENROUTER_API_KEY en el backend).",
-        );
+        setError(e.message);
       } else {
         setError(e instanceof Error ? e.message : "No fue posible consultar ahora. Intente de nuevo.");
       }
