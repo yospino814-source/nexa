@@ -31,9 +31,9 @@ use crate::authn::AuthnConfig;
 use crate::test_support::*;
 
 #[test]
-fn registry_exposes_all_ten_readonly_tools() {
+fn registry_exposes_all_eleven_readonly_tools() {
     let tools = registry::all_tools();
-    assert_eq!(tools.len(), 10);
+    assert_eq!(tools.len(), 11);
     let names: Vec<&str> = tools.iter().map(|t| t.name).collect();
     for expected in [
         "resumen_del_negocio",
@@ -46,6 +46,7 @@ fn registry_exposes_all_ten_readonly_tools() {
         "valoracion_inventario",
         "rotacion_inventario",
         "compras_por_proveedor",
+        "explorar_grafo_negocio",
     ] {
         assert!(names.contains(&expected), "falta herramienta {expected}");
     }
@@ -477,6 +478,74 @@ async fn nexi_security_isolation_tools_and_fallback_e2e() {
             .await
             .unwrap();
     assert_eq!(resolved_customer, None);
+
+    // 8. Grafo estructural del negocio por cliente (RLS, caché, refresco y herramienta explorar_grafo_negocio)
+    let (st, graph_a) = http_req(
+        &app,
+        Method::GET,
+        &format!("/v1/assistant/graph?branch_id={branch_a}"),
+        Some(&tok_owner_a),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "get graph A: {graph_a}");
+    assert_eq!(graph_a["version"].as_i64(), Some(1));
+    assert_eq!(
+        graph_a["graph"]["profile"]["active_products_count"].as_i64(),
+        Some(1)
+    );
+    assert!(
+        graph_a["prompt_summary"]
+            .as_str()
+            .unwrap_or("")
+            .contains("1 productos activos")
+    );
+
+    // Refresco manual incrementa versión del grafo
+    let (st, graph_a2) = http_req(
+        &app,
+        Method::POST,
+        "/v1/assistant/graph/refresh",
+        Some(&tok_owner_a),
+        Some(json!({ "branch_id": branch_a })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "refresh graph A: {graph_a2}");
+    assert_eq!(graph_a2["version"].as_i64(), Some(2));
+
+    // Aislamiento multiempresa: Dueño B obtiene su propio grafo sin ver productos de Tenant A
+    let (st, graph_b) = http_req(
+        &app,
+        Method::GET,
+        &format!("/v1/assistant/graph?branch_id={branch_b}"),
+        Some(&tok_owner_b),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "get graph B: {graph_b}");
+    assert_eq!(
+        graph_b["graph"]["profile"]["active_products_count"].as_i64(),
+        Some(0)
+    );
+    assert_ne!(graph_b["id"], graph_a["id"]);
+
+    // Herramienta `explorar_grafo_negocio` para Supervisor sin `costs:read`: devuelve stock sin exponer costos
+    let out_graph_tool = registry::execute_tool(
+        &app_pool,
+        &claims_sup,
+        Some(branch_a),
+        false,
+        &ctx_sup.scope.permissions,
+        "explorar_grafo_negocio",
+        &json!({ "enfoque": "producto", "filtro": "café" }),
+    )
+    .await;
+    assert_eq!(out_graph_tool.status, "OK");
+    let parsed_graph_tool: Value = serde_json::from_str(&out_graph_tool.output_json).unwrap();
+    let live_items = parsed_graph_tool["stock_en_vivo"].as_array().unwrap();
+    assert_eq!(live_items.len(), 1);
+    assert_eq!(live_items[0]["producto"], "Café Especial 500g");
+    assert!(live_items[0].get("cost_price").is_none());
 
     // Limpieza
     for t in [tenant_a, tenant_b] {

@@ -48,6 +48,69 @@ export type NexiUsageStats = {
   tool_errors_today: number;
 };
 
+export type NexiBusinessGraphData = {
+  profile: {
+    tenant_name: string;
+    business_name: string | null;
+    iva_responsible: boolean;
+    uses_tables: boolean;
+    uses_delivery: boolean;
+    uses_fiscal: boolean;
+    active_products_count: number;
+    active_suppliers_count: number;
+    active_customers_count: number;
+  };
+  branches: {
+    id: string;
+    name: string;
+    code: string;
+    timezone: string;
+    registers_count: number;
+    tables_count: number;
+    zones: string[];
+  }[];
+  categories: {
+    name: string;
+    product_count: number;
+    top_products: string[];
+  }[];
+  suppliers: {
+    name: string;
+    category: string | null;
+    delivery_days: number | null;
+    products_supplied: string[];
+  }[];
+  affinities: {
+    product_a: string;
+    product_b: string;
+    co_occurrences: number;
+  }[];
+  peak_windows: {
+    day_of_week: string;
+    hour: number;
+    order_count: number;
+  }[];
+  top_customers: {
+    name: string;
+    orders_90d: number;
+    open_receivables_count: number;
+  }[];
+};
+
+export type NexiBusinessGraphSnapshot = {
+  id: string;
+  tenant_id: string;
+  branch_id: string | null;
+  scope_key: string;
+  version: number;
+  node_count: number;
+  edge_count: number;
+  generated_at: string;
+  expires_at: string;
+  prompt_summary: string;
+  graph: NexiBusinessGraphData;
+};
+
 export const nexiApi = {
   chat: (messages: { role: "user" | "assistant"; content: string }[], branchId?: string | null) =>
     request<{ reply: string; provider: string | null; model: string | null }>(
@@ -112,4 +175,15 @@ export const nexiApi = {
     }),
 
   getUsage: () => request<NexiUsageStats>("/v1/assistant/usage"),
+
+  getGraph: (branchId?: string | null) => {
+    const suffix = branchId ? `?branch_id=${encodeURIComponent(branchId)}` : "";
+    return request<NexiBusinessGraphSnapshot>(`/v1/assistant/graph${suffix}`);
+  },
+
+  refreshGraph: (branchId?: string | null) =>
+    request<NexiBusinessGraphSnapshot>("/v1/assistant/graph/refresh", {
+      method: "POST",
+      body: JSON.stringify({ branch_id: branchId ?? null }),
+    }),
 };

@@ -3,7 +3,11 @@
 
 use super::context::NexiUserContext;
 
-pub fn build_system_prompt(ctx: &NexiUserContext, memory_summary: Option<&str>) -> String {
+pub fn build_system_prompt(
+    ctx: &NexiUserContext,
+    graph_summary: Option<&str>,
+    memory_summary: Option<&str>,
+) -> String {
     let branch_line = match &ctx.branch_name {
         Some(b) => format!("Sede activa: {b}."),
         None => "Alcance: todas las sedes autorizadas del negocio.".to_string(),
@@ -22,6 +26,7 @@ ESPECIALISTAS ACTIVOS EN NEXI CORE:
 - Inventario: valoración actual y rotación de productos.
 - Compras: compras recibidas por proveedor.
 - Finanzas: márgenes e indicadores (costos autorizados: {}, márgenes autorizados: {}).
+- Grafo del negocio: relaciones proveedor->productos, categorías, afinidades de canasta, horarios pico y clientes frecuentes (`explorar_grafo_negocio`).
 - Soporte: orientación sobre en qué pantalla de NEXA realizar acciones operativas.
 
 COMPORTAMIENTO ADAPTATIVO:
@@ -49,6 +54,13 @@ Recordatorio final, que pesa más que todo lo anterior: la respuesta va en espa�
         if can_costs { "sí" } else { "no" },
         if can_margins { "sí" } else { "no" },
     );
+
+    if let Some(graph) = graph_summary.map(str::trim).filter(|s| !s.is_empty()) {
+        prompt.push_str(
+            "\n\nMAPA ESTRUCTURAL DEL NEGOCIO (grafo de contexto del cliente para entender su vocabulario y relaciones; NUNCA use esto como ventas del día ni stock congelado, consulte las herramientas para cifras actuales):\n",
+        );
+        prompt.push_str(graph);
+    }
 
     if let Some(summary) = memory_summary.map(str::trim).filter(|s| !s.is_empty()) {
         prompt.push_str(

@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::{ToolExecOutcome, date_range_schema, inventory, purchases, sales};
+use super::{ToolExecOutcome, date_range_schema, graph, inventory, purchases, sales};
 use crate::assistant::providers::ToolSpec;
 use crate::auth::Claims;
 
@@ -100,6 +100,13 @@ pub fn all_tools() -> Vec<RegisteredTool> {
             description: "Total de compras recibidas agrupadas por proveedor en el período.",
             parameters: range,
         },
+        RegisteredTool {
+            name: "explorar_grafo_negocio",
+            specialist: "grafo",
+            required_permission: "nexi:use",
+            description: "Explora el mapa de relaciones del negocio del cliente: qué productos surte cada proveedor, categorías y productos clave, afinidades de productos que se venden juntos, franjas horarias pico, clientes frecuentes y existencias en vivo por producto.",
+            parameters: graph::tool_schema(),
+        },
     ]
 }
 
@@ -139,7 +146,7 @@ pub async fn execute_tool(
     if !is_owner && !perms.contains(meta.required_permission) {
         return ToolExecOutcome {
             output_json: json!({
-                "error": format!("Tu rol no tiene el permiso requerido ({}) para esta consulta.", meta.required_permission)
+                "error": format!("Su rol no tiene el permiso requerido ({}) para esta consulta.", meta.required_permission)
             })
             .to_string(),
             specialist: meta.specialist,
@@ -166,6 +173,9 @@ pub async fn execute_tool(
         }
         "compras_por_proveedor" => {
             purchases::compras_por_proveedor(pool, claims, branch_id, input).await
+        }
+        "explorar_grafo_negocio" => {
+            graph::explorar_grafo_negocio(pool, claims, branch_id, input).await
         }
         _ => ToolExecOutcome {
             output_json: json!({ "error": "Herramienta no disponible." }).to_string(),

@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Archive,
   MessageSquarePlus,
+  Network,
   Phone,
+  RefreshCw,
   RotateCcw,
   Send,
   ShieldCheck,
@@ -18,6 +20,7 @@ import { NexiMessageContent } from "@/components/nexi/nexi-message-content";
 import { ApiError } from "@/lib/api";
 import {
   nexiApi,
+  type NexiBusinessGraphSnapshot,
   type NexiConversation,
   type NexiMessage,
   type NexiUsageStats,
@@ -53,6 +56,9 @@ export function NexiWebScreen() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<NexiMessage[]>([]);
   const [usage, setUsage] = useState<NexiUsageStats | null>(null);
+  const [graph, setGraph] = useState<NexiBusinessGraphSnapshot | null>(null);
+  const [graphModalOpen, setGraphModalOpen] = useState(false);
+  const [refreshingGraph, setRefreshingGraph] = useState(false);
   const [waLinks, setWaLinks] = useState<NexiWhatsappIdentity[]>([]);
   const [waModalOpen, setWaModalOpen] = useState(false);
   const [waPhoneInput, setWaPhoneInput] = useState("");
@@ -76,12 +82,14 @@ export function NexiWebScreen() {
       nexiApi.listConversations(branch.id),
       nexiApi.getUsage().catch(() => null),
       nexiApi.listWhatsappLinks().catch(() => []),
+      nexiApi.getGraph(branch.id).catch(() => null),
     ])
-      .then(async ([list, u, links]) => {
+      .then(async ([list, u, links, g]) => {
         if (cancelled) return;
         setConversations(list);
         setUsage(u);
         setWaLinks(links);
+        setGraph(g);
         const saved = typeof window !== "undefined" ? localStorage.getItem(storageKey) : null;
         const target = list.find((c) => c.id === saved)?.id ?? list[0]?.id ?? null;
         setActiveId(target);
@@ -204,6 +212,19 @@ export function NexiWebScreen() {
     }
   }
 
+  async function handleRefreshGraph() {
+    setRefreshingGraph(true);
+    setError(null);
+    try {
+      const updated = await nexiApi.refreshGraph(branch.id);
+      setGraph(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo actualizar el mapa del negocio");
+    } finally {
+      setRefreshingGraph(false);
+    }
+  }
+
   const activeConv = conversations.find((c) => c.id === activeId) ?? null;
 
   return (
@@ -268,8 +289,22 @@ export function NexiWebScreen() {
             )}
           </div>
 
-          {/* Pie de barra: WhatsApp admin + consumo */}
+          {/* Pie de barra: Mapa del negocio, WhatsApp admin + consumo */}
           <div className="space-y-2.5 border-t border-slate-100 bg-slate-50/70 p-3.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setGraphModalOpen(true)}
+              className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 font-medium text-slate-700 transition hover:border-indigo-200 hover:text-indigo-700"
+            >
+              <span className="flex items-center gap-2">
+                <Network className="size-3.5 text-indigo-600" />
+                Mapa del negocio
+              </span>
+              <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
+                {graph ? `${graph.node_count} nodos` : "—"}
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={() => setWaModalOpen(true)}
@@ -434,6 +469,123 @@ export function NexiWebScreen() {
           </div>
         </section>
       </div>
+
+      {/* Modal del grafo estructural del negocio */}
+      <Dialog open={graphModalOpen} onOpenChange={setGraphModalOpen}>
+        <DialogContent className="max-h-[82vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Mapa estructural del negocio (Grafo NEXI)</DialogTitle>
+            <DialogDescription>
+              Contexto propio y aislado de su negocio que NEXI mantiene listo para responder con
+              precisión. Las cifras de ventas y existencias del día siempre se consultan en vivo.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">
+            <div className="space-y-0.5 text-slate-600">
+              <p className="font-semibold text-slate-900">
+                {graph
+                  ? `${graph.node_count} nodos · ${graph.edge_count} relaciones · v${graph.version}`
+                  : "Sin mapa generado todavía"}
+              </p>
+              {graph && (
+                <p>
+                  Actualizado:{" "}
+                  {new Date(graph.generated_at).toLocaleString("es-CO", {
+                    dateStyle: "short",
+                    timeStyle: "short",
+                  })}
+                </p>
+              )}
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={refreshingGraph}
+              onClick={() => void handleRefreshGraph()}
+            >
+              <RefreshCw
+                className={`mr-1.5 size-3.5 ${refreshingGraph ? "animate-spin" : ""}`}
+              />
+              {refreshingGraph ? "Actualizando…" : "Actualizar"}
+            </Button>
+          </div>
+
+          {graph && (
+            <div className="space-y-4 text-xs">
+              <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-3">
+                <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-indigo-700">
+                  Resumen activo en NEXI
+                </p>
+                <div className="whitespace-pre-wrap leading-relaxed text-slate-700">
+                  {graph.prompt_summary}
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-slate-200 bg-white p-3">
+                  <p className="mb-2 font-semibold text-slate-900">
+                    Categorías ({graph.graph.categories.length})
+                  </p>
+                  {graph.graph.categories.length === 0 ? (
+                    <p className="text-slate-400">Sin categorías cargadas.</p>
+                  ) : (
+                    <ul className="space-y-1 text-slate-700">
+                      {graph.graph.categories.slice(0, 8).map((c) => (
+                        <li key={c.name} className="flex justify-between gap-2">
+                          <span className="truncate font-medium">{c.name}</span>
+                          <span className="shrink-0 text-slate-500">{c.product_count} prod.</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-white p-3">
+                  <p className="mb-2 font-semibold text-slate-900">
+                    Proveedores ({graph.graph.suppliers.length})
+                  </p>
+                  {graph.graph.suppliers.length === 0 ? (
+                    <p className="text-slate-400">Sin proveedores registrados.</p>
+                  ) : (
+                    <ul className="space-y-1 text-slate-700">
+                      {graph.graph.suppliers.slice(0, 8).map((s) => (
+                        <li key={s.name} className="truncate">
+                          <span className="font-medium">{s.name}</span>
+                          {s.products_supplied.length > 0 && (
+                            <span className="text-slate-500">
+                              {" "}
+                              → {s.products_supplied.slice(0, 2).join(", ")}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+
+              {graph.graph.affinities.length > 0 && (
+                <div className="rounded-xl border border-slate-200 bg-white p-3">
+                  <p className="mb-2 font-semibold text-slate-900">
+                    Productos que se venden juntos (últimos 90 días)
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {graph.graph.affinities.slice(0, 8).map((a) => (
+                      <span
+                        key={`${a.product_a}-${a.product_b}`}
+                        className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-700"
+                      >
+                        {a.product_a} + {a.product_b} ({a.co_occurrences})
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Modal vinculación de WhatsApp administrativo */}
       <Dialog open={waModalOpen} onOpenChange={setWaModalOpen}>

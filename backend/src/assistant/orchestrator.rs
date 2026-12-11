@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::context::{self, NexiUserContext};
 use super::conversation::{self, StoredMessage};
+use super::graph;
 use super::guardrails;
 use super::memory::{self, RECENT_WINDOW};
 use super::prompts;
@@ -83,7 +84,11 @@ pub async fn run_reasoning_loop(
         .build()
         .map_err(|e| ApiError::Internal(anyhow::anyhow!("http client: {e}")))?;
 
-    let system = prompts::build_system_prompt(ctx, memory_summary);
+    let graph_summary = graph::get_or_refresh_graph(pool, claims, ctx.scope.branch, false)
+        .await
+        .ok()
+        .map(|g| g.prompt_summary);
+    let system = prompts::build_system_prompt(ctx, graph_summary.as_deref(), memory_summary);
     let is_owner = ctx.scope.role == "DUENO";
     let tool_specs = registry::specs_for_permissions(is_owner, &ctx.scope.permissions);
     let complexity = router::classify_query(latest_user_prompt);

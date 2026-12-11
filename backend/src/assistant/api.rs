@@ -17,6 +17,7 @@ use super::context;
 use super::conversation::{
     self, ConversationSummary, CreateConversationReq, StoredMessage,
 };
+use super::graph::{self, BusinessGraphSnapshot};
 use super::orchestrator;
 use super::providers::{NexiConfig, TurnMessage};
 use super::usage::{self, NexiUsageStats};
@@ -55,6 +56,8 @@ pub fn router() -> Router<AppState> {
         )
         .route("/v1/assistant/usage", get(get_usage))
         .route("/v1/assistant/digest", get(get_daily_digest))
+        .route("/v1/assistant/graph", get(get_business_graph))
+        .route("/v1/assistant/graph/refresh", post(refresh_business_graph))
 }
 
 // ------------------------------------------------------------------ Endpoint compatible /chat
@@ -379,6 +382,34 @@ async fn get_daily_digest(
         dashboard: dash,
         nexi_usage,
     }))
+}
+
+#[derive(Deserialize)]
+struct GraphQuery {
+    branch_id: Option<Uuid>,
+}
+
+#[derive(Deserialize)]
+struct RefreshGraphReq {
+    branch_id: Option<Uuid>,
+}
+
+async fn get_business_graph(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Query(q): Query<GraphQuery>,
+) -> ApiResult<Json<BusinessGraphSnapshot>> {
+    let snap = graph::get_or_refresh_graph(&state.pool, &user.claims, q.branch_id, false).await?;
+    Ok(Json(snap))
+}
+
+async fn refresh_business_graph(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Body(req): Body<RefreshGraphReq>,
+) -> ApiResult<Json<BusinessGraphSnapshot>> {
+    let snap = graph::get_or_refresh_graph(&state.pool, &user.claims, req.branch_id, true).await?;
+    Ok(Json(snap))
 }
 
 // ------------------------------------------------------------------ Entrada de canal WhatsApp admin

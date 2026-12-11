@@ -4,6 +4,7 @@
 //! todas delegan en servicios existentes que validan `Scope`, RLS, `reports:read`,
 //! `costs:read` y `margins:read`.
 
+pub mod graph;
 pub mod inventory;
 pub mod purchases;
 pub mod registry;
@@ -50,7 +51,7 @@ pub fn parse_date_arg(input: &Value, key: &str) -> Result<Option<NaiveDate>, Str
         Some(s) => s
             .parse::<NaiveDate>()
             .map(Some)
-            .map_err(|_| format!("La fecha «{s}» no es válida; usá AAAA-MM-DD.")),
+            .map_err(|_| format!("La fecha «{s}» no es válida; use AAAA-MM-DD.")),
     }
 }
 
