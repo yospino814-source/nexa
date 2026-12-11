@@ -122,6 +122,8 @@ pub fn base_allows(role: &str, code: &str) -> bool {
                 | "delivery:dispatch"
                 | "delivery:courier"
                 | "delivery:cash"
+                | "nexi:use"
+                | "nexi:history"
         ),
         "BODEGA" => matches!(
             code,

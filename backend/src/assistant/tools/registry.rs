@@ -1,0 +1,177 @@
+//! Tool Registry: catálogo cerrado de herramientas autorizadas para NEXI 1.0.
+//!
+//! Cada herramienta declara su especialista, permiso requerido, esquema JSON
+//! y función ejecutora de solo lectura.
+
+use std::collections::HashSet;
+
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use super::{ToolExecOutcome, date_range_schema, inventory, purchases, sales};
+use crate::assistant::providers::ToolSpec;
+use crate::auth::Claims;
+
+#[derive(Debug, Clone)]
+pub struct RegisteredTool {
+    pub name: &'static str,
+    pub specialist: &'static str,
+    pub required_permission: &'static str,
+    pub description: &'static str,
+    pub parameters: Value,
+}
+
+pub fn all_tools() -> Vec<RegisteredTool> {
+    let range = date_range_schema();
+    let empty_obj = json!({
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+    });
+    vec![
+        RegisteredTool {
+            name: "resumen_del_negocio",
+            specialist: "ventas",
+            required_permission: "reports:read",
+            description: "Resumen general del período: venta bruta y neta, cantidad de ventas, ticket promedio, margen (si autorizado), devoluciones, ventas por hora/día, top productos, medios de pago, productos con stock bajo y fiado vencido.",
+            parameters: range.clone(),
+        },
+        RegisteredTool {
+            name: "ventas_por_producto",
+            specialist: "ventas",
+            required_permission: "reports:read",
+            description: "Ventas por producto en el período: unidades vendidas, ingresos y, si el rol tiene permiso, costo y margen.",
+            parameters: range.clone(),
+        },
+        RegisteredTool {
+            name: "ventas_por_medio_pago",
+            specialist: "ventas",
+            required_permission: "reports:read",
+            description: "Desglose de ventas por medio de pago (efectivo, datáfono/tarjeta, Nequi/QR, transferencia, crédito/fiado).",
+            parameters: range.clone(),
+        },
+        RegisteredTool {
+            name: "ventas_por_dia",
+            specialist: "ventas",
+            required_permission: "reports:read",
+            description: "Serie diaria de ventas cobradas, devoluciones, venta neta y margen diario en el período.",
+            parameters: range.clone(),
+        },
+        RegisteredTool {
+            name: "ventas_por_categoria",
+            specialist: "ventas",
+            required_permission: "reports:read",
+            description: "Ventas agrupadas por categoría de producto en el período.",
+            parameters: range.clone(),
+        },
+        RegisteredTool {
+            name: "ventas_por_cajero",
+            specialist: "ventas",
+            required_permission: "reports:read",
+            description: "Rendimiento y ventas cobradas por cajero/usuario en el período.",
+            parameters: range.clone(),
+        },
+        RegisteredTool {
+            name: "mapa_de_ventas",
+            specialist: "ventas",
+            required_permission: "reports:read",
+            description: "Mapa de calor de ventas por día de la semana (1=lunes..7=domingo) y hora (0..23) para identificar horas pico.",
+            parameters: range.clone(),
+        },
+        RegisteredTool {
+            name: "valoracion_inventario",
+            specialist: "inventario",
+            required_permission: "reports:read",
+            description: "Existencias actuales en inventario y valoración total (costo visible solo con permiso costs:read).",
+            parameters: empty_obj,
+        },
+        RegisteredTool {
+            name: "rotacion_inventario",
+            specialist: "inventario",
+            required_permission: "reports:read",
+            description: "Rotación de inventario en el período: unidades vendidas frente al stock disponible para detectar baja o alta rotación.",
+            parameters: range.clone(),
+        },
+        RegisteredTool {
+            name: "compras_por_proveedor",
+            specialist: "compras",
+            required_permission: "reports:read",
+            description: "Total de compras recibidas agrupadas por proveedor en el período.",
+            parameters: range,
+        },
+    ]
+}
+
+/// Filtra las especificaciones de herramientas según los permisos efectivos del usuario.
+pub fn specs_for_permissions(is_owner: bool, perms: &HashSet<String>) -> Vec<ToolSpec> {
+    all_tools()
+        .into_iter()
+        .filter(|t| is_owner || perms.contains(t.required_permission))
+        .map(|t| ToolSpec {
+            name: t.name,
+            description: t.description,
+            parameters: t.parameters,
+        })
+        .collect()
+}
+
+/// Ejecuta una herramienta validando primero que exista en el registro y que el usuario tenga su permiso.
+pub async fn execute_tool(
+    pool: &PgPool,
+    claims: &Claims,
+    branch_id: Option<Uuid>,
+    is_owner: bool,
+    perms: &HashSet<String>,
+    name: &str,
+    input: &Value,
+) -> ToolExecOutcome {
+    let tools = all_tools();
+    let Some(meta) = tools.iter().find(|t| t.name == name) else {
+        return ToolExecOutcome {
+            output_json: json!({ "error": format!("Herramienta no registrada: {name}") }).to_string(),
+            specialist: "core",
+            status: "VALIDATION_ERROR",
+            error_code: Some("UNKNOWN_TOOL"),
+        };
+    };
+
+    if !is_owner && !perms.contains(meta.required_permission) {
+        return ToolExecOutcome {
+            output_json: json!({
+                "error": format!("Tu rol no tiene el permiso requerido ({}) para esta consulta.", meta.required_permission)
+            })
+            .to_string(),
+            specialist: meta.specialist,
+            status: "FORBIDDEN",
+            error_code: Some("MISSING_PERMISSION"),
+        };
+    }
+
+    match name {
+        "resumen_del_negocio" => sales::resumen_del_negocio(pool, claims, branch_id, input).await,
+        "ventas_por_producto" => sales::ventas_por_producto(pool, claims, branch_id, input).await,
+        "ventas_por_medio_pago" => {
+            sales::ventas_por_medio_pago(pool, claims, branch_id, input).await
+        }
+        "ventas_por_dia" => sales::ventas_por_dia(pool, claims, branch_id, input).await,
+        "ventas_por_categoria" => sales::ventas_por_categoria(pool, claims, branch_id, input).await,
+        "ventas_por_cajero" => sales::ventas_por_cajero(pool, claims, branch_id, input).await,
+        "mapa_de_ventas" => sales::mapa_de_ventas(pool, claims, branch_id, input).await,
+        "valoracion_inventario" => {
+            inventory::valoracion_inventario(pool, claims, branch_id, input).await
+        }
+        "rotacion_inventario" => {
+            inventory::rotacion_inventario(pool, claims, branch_id, input).await
+        }
+        "compras_por_proveedor" => {
+            purchases::compras_por_proveedor(pool, claims, branch_id, input).await
+        }
+        _ => ToolExecOutcome {
+            output_json: json!({ "error": "Herramienta no disponible." }).to_string(),
+            specialist: "core",
+            status: "ERROR",
+            error_code: Some("UNHANDLED_TOOL"),
+        },
+    }
+}

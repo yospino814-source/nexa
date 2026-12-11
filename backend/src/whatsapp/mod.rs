@@ -198,6 +198,48 @@ pub(crate) async fn process(
         return Ok(None);
     };
     let from: String = m.from.chars().filter(char::is_ascii_digit).collect();
+
+    // Si el número pertenece a un administrador verificado en NEXI, enrutar al
+    // asistente administrativo (aislado del bot de pedidos de clientes).
+    let admin_user: Option<Uuid> = {
+        let mut check_tx = system_tx(pool, tenant, branch).await?;
+        let uid: Option<Uuid> =
+            sqlx::query_scalar("select private.nexi_whatsapp_admin_user($1, $2)")
+                .bind(tenant)
+                .bind(&from)
+                .fetch_optional(&mut *check_tx)
+                .await?
+                .flatten();
+        check_tx.commit().await?;
+        uid
+    };
+    if let Some(admin_uid) = admin_user {
+        let pnid: String = {
+            let mut btx = system_tx(pool, tenant, branch).await?;
+            let p: String = sqlx::query_scalar(
+                "select phone_number_id from whatsapp_bots where branch_id = $1",
+            )
+            .bind(branch)
+            .fetch_one(&mut *btx)
+            .await?;
+            btx.commit().await?;
+            p
+        };
+        if let Some(reply_text) = crate::assistant::handle_whatsapp_inbound(
+            pool,
+            tenant,
+            branch,
+            admin_uid,
+            &m.wa_message_id,
+            &m.body,
+        )
+        .await?
+        {
+            return Ok(Some((pnid, vec![Reply::Text(reply_text)])));
+        }
+        return Ok(None);
+    }
+
     let mut tx = system_tx(pool, tenant, branch).await?;
 
     let (conv_id, state, updated_at): (Uuid, serde_json::Value, DateTime<Utc>) = sqlx::query_as(

@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 
 import { BrandMark } from "@/components/nexa/brand";
+import { NexiFloat } from "@/components/nexa/nexi-float";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -347,6 +348,7 @@ export function DesignShell({ children }: { children: React.ReactNode }) {
         </div>
         {children}
       </div>
+      <NexiFloat />
     </div>
   );
 }

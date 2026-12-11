@@ -171,6 +171,12 @@ export function designNav({ businessType, usesTables, showStorefrontPreview = fa
           ],
         },
         {
+          id: "nexi",
+          label: "Asistente NEXI",
+          icon: "chart",
+          href: "/nexi",
+        },
+        {
           id: "tax",
           label: "Control tributario",
           icon: "file",
