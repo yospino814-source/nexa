@@ -515,15 +515,15 @@ pub async fn analyze_csv_with_options(
         let h_idx = opts.header_row.unwrap_or(0).min(records.len() - 1);
         (h_idx, custom)
     } else {
-        let found = records
-            .iter()
-            .take(5)
-            .enumerate()
-            .find_map(|(i, row)| {
-                let norm: Vec<String> = row.iter().map(|h| normalize_header(h)).collect();
-                let m = detect_columns(&norm);
-                if m.nombre.is_some() { Some((i, m)) } else { None }
-            });
+        let found = records.iter().take(5).enumerate().find_map(|(i, row)| {
+            let norm: Vec<String> = row.iter().map(|h| normalize_header(h)).collect();
+            let m = detect_columns(&norm);
+            if m.nombre.is_some() {
+                Some((i, m))
+            } else {
+                None
+            }
+        });
         match found {
             Some(pair) => pair,
             None => {
@@ -1232,6 +1232,9 @@ pub async fn commit_import(
     .execute(&mut *tx)
     .await?;
 
+    if new_committed > current_committed_usize {
+        crate::assistant::graph::invalidate_for_tenant(&mut tx, scope.tenant).await?;
+    }
     tx.commit().await?;
 
     Ok(CommitResponse {
@@ -1309,19 +1312,54 @@ fn suggest_colombia_tax(name: &str, category: Option<&str>) -> &'static str {
 
     // 1. Exentos / excluidos típicos de canasta básica (0%)
     const EXENTO_KW: &[&str] = &[
-        "arroz", "leche", "huevo", "pan_tajado", "pan_para", "arepa", "queso", "panela",
-        "lenteja", "frijol", "arveja", "agua_sin_gas", "sal_refinada", "pollo", "carne",
-        "pescado", "papa_criolla", "fruta", "verdura", "banano", "platano", "tomate", "cebolla",
+        "arroz",
+        "leche",
+        "huevo",
+        "pan_tajado",
+        "pan_para",
+        "arepa",
+        "queso",
+        "panela",
+        "lenteja",
+        "frijol",
+        "arveja",
+        "agua_sin_gas",
+        "sal_refinada",
+        "pollo",
+        "carne",
+        "pescado",
+        "papa_criolla",
+        "fruta",
+        "verdura",
+        "banano",
+        "platano",
+        "tomate",
+        "cebolla",
     ];
-    if EXENTO_KW.iter().any(|kw| text.contains(kw)) && !text.contains("conserva") && !text.contains("saborizada") {
+    if EXENTO_KW.iter().any(|kw| text.contains(kw))
+        && !text.contains("conserva")
+        && !text.contains("saborizada")
+    {
         return "EXENTO";
     }
 
     // 2. Gravados al 5% típicos en minimercados colombianos
     const IVA5_KW: &[&str] = &[
-        "cafe", "chocolate_de_mesa", "avena", "harina", "pasta_", "espagueti", "aceite",
-        "azucar", "salchicha", "mortadela", "jamon", "toallas_higienicas", "panales",
-        "mantequilla", "margarina",
+        "cafe",
+        "chocolate_de_mesa",
+        "avena",
+        "harina",
+        "pasta_",
+        "espagueti",
+        "aceite",
+        "azucar",
+        "salchicha",
+        "mortadela",
+        "jamon",
+        "toallas_higienicas",
+        "panales",
+        "mantequilla",
+        "margarina",
     ];
     if IVA5_KW.iter().any(|kw| text.contains(kw)) {
         return "IVA5";
@@ -1730,13 +1768,37 @@ mod tests {
 
     #[test]
     fn suggests_colombia_tax_by_product_and_category() {
-        assert_eq!(suggest_colombia_tax("Leche entera 1 L", Some("Lácteos")), "EXENTO");
-        assert_eq!(suggest_colombia_tax("Huevos AA x 12", Some("Lácteos")), "EXENTO");
-        assert_eq!(suggest_colombia_tax("Arroz blanco 1 kg", Some("Abarrotes")), "EXENTO");
-        assert_eq!(suggest_colombia_tax("Café molido 250 g", Some("Abarrotes")), "IVA5");
-        assert_eq!(suggest_colombia_tax("Azúcar blanca 1 kg", Some("Abarrotes")), "IVA5");
-        assert_eq!(suggest_colombia_tax("Pasta espagueti 500 g", Some("Abarrotes")), "IVA5");
-        assert_eq!(suggest_colombia_tax("Detergente en polvo 500 g", Some("Aseo del hogar")), "IVA19");
-        assert_eq!(suggest_colombia_tax("Gaseosa cola 1.5 L", Some("Bebidas")), "IVA19");
+        assert_eq!(
+            suggest_colombia_tax("Leche entera 1 L", Some("Lácteos")),
+            "EXENTO"
+        );
+        assert_eq!(
+            suggest_colombia_tax("Huevos AA x 12", Some("Lácteos")),
+            "EXENTO"
+        );
+        assert_eq!(
+            suggest_colombia_tax("Arroz blanco 1 kg", Some("Abarrotes")),
+            "EXENTO"
+        );
+        assert_eq!(
+            suggest_colombia_tax("Café molido 250 g", Some("Abarrotes")),
+            "IVA5"
+        );
+        assert_eq!(
+            suggest_colombia_tax("Azúcar blanca 1 kg", Some("Abarrotes")),
+            "IVA5"
+        );
+        assert_eq!(
+            suggest_colombia_tax("Pasta espagueti 500 g", Some("Abarrotes")),
+            "IVA5"
+        );
+        assert_eq!(
+            suggest_colombia_tax("Detergente en polvo 500 g", Some("Aseo del hogar")),
+            "IVA19"
+        );
+        assert_eq!(
+            suggest_colombia_tax("Gaseosa cola 1.5 L", Some("Bebidas")),
+            "IVA19"
+        );
     }
 }

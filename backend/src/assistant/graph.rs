@@ -16,12 +16,25 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::auth::Claims;
 use crate::error::ApiError;
 use crate::tenancy;
+
+/// Caduca todos los alcances del grafo del negocio dentro de la transacción comercial.
+/// Un negocio sin grafo previo simplemente afecta cero filas.
+pub async fn invalidate_for_tenant(
+    tx: &mut Transaction<'_, Postgres>,
+    tenant_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("update public.nexi_business_graphs set expires_at = now() where tenant_id = $1")
+        .bind(tenant_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BusinessProfileNode {
@@ -195,7 +208,10 @@ pub fn render_prompt_summary(data: &BusinessGraphData) -> String {
             .take(5)
             .map(|b| {
                 if b.tables_count > 0 {
-                    format!("{} ({} cajas, {} mesas)", b.name, b.registers_count, b.tables_count)
+                    format!(
+                        "{} ({} cajas, {} mesas)",
+                        b.name, b.registers_count, b.tables_count
+                    )
                 } else {
                     format!("{} ({} cajas)", b.name, b.registers_count)
                 }
@@ -217,7 +233,12 @@ pub fn render_prompt_summary(data: &BusinessGraphData) -> String {
                         "{} ({}: {})",
                         c.name,
                         c.product_count,
-                        c.top_products.iter().take(3).cloned().collect::<Vec<_>>().join(", ")
+                        c.top_products
+                            .iter()
+                            .take(3)
+                            .cloned()
+                            .collect::<Vec<_>>()
+                            .join(", ")
                     )
                 }
             })
@@ -255,9 +276,17 @@ pub fn render_prompt_summary(data: &BusinessGraphData) -> String {
             .affinities
             .iter()
             .take(5)
-            .map(|a| format!("{} + {} ({} tickets)", a.product_a, a.product_b, a.co_occurrences))
+            .map(|a| {
+                format!(
+                    "{} + {} ({} tickets)",
+                    a.product_a, a.product_b, a.co_occurrences
+                )
+            })
             .collect();
-        lines.push(format!("- Afinidades frecuentes (90 días): {}.", affs.join("; ")));
+        lines.push(format!(
+            "- Afinidades frecuentes (90 días): {}.",
+            affs.join("; ")
+        ));
     }
 
     if !data.peak_windows.is_empty() {
@@ -265,9 +294,17 @@ pub fn render_prompt_summary(data: &BusinessGraphData) -> String {
             .peak_windows
             .iter()
             .take(4)
-            .map(|w| format!("{} {:02}:00 ({} ventas)", w.day_of_week, w.hour, w.order_count))
+            .map(|w| {
+                format!(
+                    "{} {:02}:00 ({} ventas)",
+                    w.day_of_week, w.hour, w.order_count
+                )
+            })
             .collect();
-        lines.push(format!("- Franjas pico históricas (90 días): {}.", peaks.join(", ")));
+        lines.push(format!(
+            "- Franjas pico históricas (90 días): {}.",
+            peaks.join(", ")
+        ));
     }
 
     let mut summary = lines.join("\n");
@@ -576,11 +613,13 @@ pub async fn get_or_refresh_graph(
 
     let affinities: Vec<ProductAffinityEdge> = aff_rows
         .into_iter()
-        .map(|(product_a, product_b, co_occurrences)| ProductAffinityEdge {
-            product_a,
-            product_b,
-            co_occurrences,
-        })
+        .map(
+            |(product_a, product_b, co_occurrences)| ProductAffinityEdge {
+                product_a,
+                product_b,
+                co_occurrences,
+            },
+        )
         .collect();
 
     // 6. Ventanas horarias pico (hora de Colombia, últimos 90 días)
@@ -688,11 +727,7 @@ pub async fn get_or_refresh_graph(
         .iter()
         .map(|s| s.products_supplied.len())
         .sum();
-    let category_edges: usize = graph
-        .categories
-        .iter()
-        .map(|c| c.top_products.len())
-        .sum();
+    let category_edges: usize = graph.categories.iter().map(|c| c.top_products.len()).sum();
     let edge_count = (supplier_edges + category_edges + graph.affinities.len()) as i32;
 
     let prompt_summary = render_prompt_summary(&graph);

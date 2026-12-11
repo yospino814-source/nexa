@@ -11,12 +11,13 @@ use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 use super::context;
-use super::conversation::{
-    self, ConversationSummary, CreateConversationReq, StoredMessage,
-};
+use super::conversation::{self, ConversationSummary, CreateConversationReq, StoredMessage};
 use super::graph::{self, BusinessGraphSnapshot};
 use super::orchestrator;
 use super::providers::{NexiConfig, TurnMessage};
@@ -29,6 +30,29 @@ use crate::routes::{Body, Path, Query};
 use crate::tenancy;
 
 type ApiResult<T> = Result<T, ApiError>;
+
+const CHAT_LIMIT_PER_MINUTE: u32 = 20;
+static CHAT_RATE: OnceLock<Mutex<HashMap<(Uuid, Uuid), (Instant, u32)>>> = OnceLock::new();
+
+pub(super) fn check_chat_rate(tenant: Uuid, user: Uuid) -> ApiResult<()> {
+    let limiter = CHAT_RATE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut entries = limiter
+        .lock()
+        .map_err(|_| ApiError::Internal(anyhow::anyhow!("chat limiter poisoned")))?;
+    let now = Instant::now();
+    entries.retain(|_, (start, _)| now.duration_since(*start) < Duration::from_secs(60));
+    let entry = entries.entry((tenant, user)).or_insert((now, 0));
+    if entry.1 >= CHAT_LIMIT_PER_MINUTE {
+        return Err(error::coded(
+            StatusCode::TOO_MANY_REQUESTS,
+            "NEXI_RATE_LIMIT",
+            "Ha alcanzado el límite de 20 mensajes por minuto. Inténtelo de nuevo en un momento.",
+            None,
+        ));
+    }
+    entry.1 += 1;
+    Ok(())
+}
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -87,7 +111,9 @@ async fn legacy_chat(
     Body(req): Body<LegacyChatReq>,
 ) -> ApiResult<Json<LegacyChatResp>> {
     if req.messages.is_empty() || req.messages.len() > 20 {
-        return Err(error::validation("messages debe tener entre 1 y 20 elementos"));
+        return Err(error::validation(
+            "messages debe tener entre 1 y 20 elementos",
+        ));
     }
     if req.messages.first().map(|m| m.role.as_str()) != Some("user")
         || req.messages.last().map(|m| m.role.as_str()) != Some("user")
@@ -113,7 +139,9 @@ async fn legacy_chat(
     }
 
     let cfg = NexiConfig::from_env();
-    let ctx = context::resolve_context(&state.pool, &user.claims, req.branch_id, "nexi:use").await?;
+    let ctx =
+        context::resolve_context(&state.pool, &user.claims, req.branch_id, "nexi:use").await?;
+    check_chat_rate(ctx.scope.tenant, ctx.scope.user)?;
     let latest = req
         .messages
         .last()
@@ -215,6 +243,14 @@ async fn send_message(
     Path(id): Path<Uuid>,
     Body(req): Body<SendMessageReq>,
 ) -> ApiResult<Json<SendMessageResp>> {
+    let (scope, tx) = if let Some(branch_id) = req.branch_id {
+        tenancy::begin_in_branch(&state.pool, &user.claims, branch_id).await?
+    } else {
+        tenancy::begin(&state.pool, &user.claims).await?
+    };
+    scope.require_permission("nexi:use")?;
+    check_chat_rate(scope.tenant, scope.user)?;
+    tx.commit().await?;
     let cfg = NexiConfig::from_env();
     let (user_message, assistant_message) = orchestrator::send_in_conversation(
         &state.pool,
@@ -376,7 +412,8 @@ async fn get_daily_digest(
         },
     )
     .await?;
-    let nexi_usage = usage::get_usage_stats(&state.pool, &user.claims, cfg.daily_token_limit).await?;
+    let nexi_usage =
+        usage::get_usage_stats(&state.pool, &user.claims, cfg.daily_token_limit).await?;
     Ok(Json(DailyDigestResp {
         date: today.to_string(),
         dashboard: dash,

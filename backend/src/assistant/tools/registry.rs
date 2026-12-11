@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::{ToolExecOutcome, date_range_schema, graph, inventory, purchases, sales};
+use super::{ToolExecOutcome, date_range_schema, graph, inventory, operations, purchases, sales};
 use crate::assistant::providers::ToolSpec;
 use crate::auth::Claims;
 
@@ -98,7 +98,35 @@ pub fn all_tools() -> Vec<RegisteredTool> {
             specialist: "compras",
             required_permission: "reports:read",
             description: "Total de compras recibidas agrupadas por proveedor en el período.",
-            parameters: range,
+            parameters: range.clone(),
+        },
+        RegisteredTool {
+            name: "estado_caja_actual",
+            specialist: "caja",
+            required_permission: "cash:see_expected|reports:read",
+            description: "Sesiones de caja abiertas de la sede, base inicial, ingresos, egresos y saldo de efectivo actual.",
+            parameters: json!({"type":"object","properties":{},"additionalProperties":false}),
+        },
+        RegisteredTool {
+            name: "cartera_y_clientes",
+            specialist: "clientes",
+            required_permission: "reports:read",
+            description: "Cuentas por cobrar abiertas y vencidas, y clientes con mayor saldo o compras del período.",
+            parameters: range.clone(),
+        },
+        RegisteredTool {
+            name: "resumen_domicilios",
+            specialist: "domicilios",
+            required_permission: "delivery:read",
+            description: "Domicilios de hoy por estado, entregas demoradas y recaudo contra entrega.",
+            parameters: json!({"type":"object","properties":{},"additionalProperties":false}),
+        },
+        RegisteredTool {
+            name: "estado_facturacion_dian",
+            specialist: "facturacion",
+            required_permission: "reports:read",
+            description: "Documentos fiscales del período por estado DIAN.",
+            parameters: date_range_schema(),
         },
         RegisteredTool {
             name: "explorar_grafo_negocio",
@@ -114,7 +142,7 @@ pub fn all_tools() -> Vec<RegisteredTool> {
 pub fn specs_for_permissions(is_owner: bool, perms: &HashSet<String>) -> Vec<ToolSpec> {
     all_tools()
         .into_iter()
-        .filter(|t| is_owner || perms.contains(t.required_permission))
+        .filter(|t| allowed(is_owner, perms, t.required_permission))
         .map(|t| ToolSpec {
             name: t.name,
             description: t.description,
@@ -136,14 +164,15 @@ pub async fn execute_tool(
     let tools = all_tools();
     let Some(meta) = tools.iter().find(|t| t.name == name) else {
         return ToolExecOutcome {
-            output_json: json!({ "error": format!("Herramienta no registrada: {name}") }).to_string(),
+            output_json: json!({ "error": format!("Herramienta no registrada: {name}") })
+                .to_string(),
             specialist: "core",
             status: "VALIDATION_ERROR",
             error_code: Some("UNKNOWN_TOOL"),
         };
     };
 
-    if !is_owner && !perms.contains(meta.required_permission) {
+    if !allowed(is_owner, perms, meta.required_permission) {
         return ToolExecOutcome {
             output_json: json!({
                 "error": format!("Su rol no tiene el permiso requerido ({}) para esta consulta.", meta.required_permission)
@@ -174,6 +203,18 @@ pub async fn execute_tool(
         "compras_por_proveedor" => {
             purchases::compras_por_proveedor(pool, claims, branch_id, input).await
         }
+        "estado_caja_actual" => {
+            operations::estado_caja_actual(pool, claims, branch_id, input).await
+        }
+        "cartera_y_clientes" => {
+            operations::cartera_y_clientes(pool, claims, branch_id, input).await
+        }
+        "resumen_domicilios" => {
+            operations::resumen_domicilios(pool, claims, branch_id, input).await
+        }
+        "estado_facturacion_dian" => {
+            operations::estado_facturacion_dian(pool, claims, branch_id, input).await
+        }
         "explorar_grafo_negocio" => {
             graph::explorar_grafo_negocio(pool, claims, branch_id, input).await
         }
@@ -184,4 +225,11 @@ pub async fn execute_tool(
             error_code: Some("UNHANDLED_TOOL"),
         },
     }
+}
+
+fn allowed(is_owner: bool, perms: &HashSet<String>, required: &str) -> bool {
+    is_owner
+        || required
+            .split('|')
+            .any(|permission| perms.contains(permission))
 }

@@ -48,6 +48,29 @@ select u.id, b.tenant_id, null, public.tipo_id('ROL', 'DUENO') from u, b;
    Para un cajero de una sola sucursal, usa `branch_id` = id de la sucursal y el rol `CAJERO`.
 5. **Opcional:** activa el hook `public.custom_access_token_hook` en *Authentication → Hooks*. Agrega al JWT el tenant y la sucursal activos. El backend funciona sin él, porque resuelve todo por membresía.
 
+## NEXI Assistant (`/v1/assistant`)
+
+Todas las rutas requieren autenticación. Las consultas usan el negocio y la sede resueltos por la membresía con RLS. NEXI y sus herramientas son de solo lectura sobre los datos comerciales. Los dos envíos de chat comparten un límite en memoria de 20 solicitudes por minuto por negocio y usuario; al superarlo responden `429` con JSON (`code: NEXI_RATE_LIMIT`). El contador se reinicia al reiniciar el servidor y se aplica por instancia.
+
+| Método | Ruta | Uso |
+|---|---|---|
+| `POST` | `/v1/assistant/chat` | Chat compatible con el panel; cuerpo `messages` y `branch_id` opcional. |
+| `GET` | `/v1/assistant/conversations` | Lista conversaciones propias; filtros `branch_id` y `channel`. |
+| `POST` | `/v1/assistant/conversations` | Crea una conversación. |
+| `GET` | `/v1/assistant/conversations/{id}` | Obtiene una conversación propia. |
+| `GET` | `/v1/assistant/conversations/{id}/messages` | Lista mensajes; `limit` opcional. |
+| `POST` | `/v1/assistant/conversations/{id}/messages` | Envía mensaje; admite `branch_id` e `idempotency_key`. |
+| `POST` | `/v1/assistant/conversations/{id}/archive` | Archiva una conversación propia. |
+| `GET` | `/v1/assistant/channels/whatsapp` | Lista teléfonos administrativos vinculados. |
+| `POST` | `/v1/assistant/channels/whatsapp` | Vincula un teléfono administrativo. |
+| `DELETE` | `/v1/assistant/channels/whatsapp/{id}` | Revoca un vínculo. |
+| `GET` | `/v1/assistant/usage` | Consulta uso de NEXI. |
+| `GET` | `/v1/assistant/digest` | Consulta el resumen diario. |
+| `GET` | `/v1/assistant/graph` | Consulta o genera el grafo del negocio; `branch_id` opcional. |
+| `POST` | `/v1/assistant/graph/refresh` | Fuerza la actualización del grafo; `branch_id` opcional. |
+
+Las herramientas `estado_caja_actual`, `cartera_y_clientes`, `resumen_domicilios` y `estado_facturacion_dian` se invocan desde el chat. Caja exige `cash:see_expected` o `reports:read`; clientes y facturación exigen `reports:read`; domicilios exige `delivery:read`. Las herramientas con período aceptan `desde` y `hasta` en formato `AAAA-MM-DD` (máximo 365 días). El grafo se invalida al confirmar una importación CSV o recibir una compra.
+
 ## Tests
 
 ```sh

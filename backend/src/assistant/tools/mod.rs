@@ -6,6 +6,7 @@
 
 pub mod graph;
 pub mod inventory;
+pub mod operations;
 pub mod purchases;
 pub mod registry;
 pub mod sales;

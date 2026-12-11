@@ -2529,6 +2529,7 @@ pub async fn receive_purchase_tx(
     )
     .await?;
 
+    crate::assistant::graph::invalidate_for_tenant(tx, scope.tenant).await?;
     get_purchase_detail_tx(tx, scope, purchase_id).await
 }
 

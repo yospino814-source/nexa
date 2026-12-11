@@ -31,9 +31,9 @@ use crate::authn::AuthnConfig;
 use crate::test_support::*;
 
 #[test]
-fn registry_exposes_all_eleven_readonly_tools() {
+fn registry_exposes_all_fifteen_readonly_tools() {
     let tools = registry::all_tools();
-    assert_eq!(tools.len(), 11);
+    assert_eq!(tools.len(), 15);
     let names: Vec<&str> = tools.iter().map(|t| t.name).collect();
     for expected in [
         "resumen_del_negocio",
@@ -46,9 +46,313 @@ fn registry_exposes_all_eleven_readonly_tools() {
         "valoracion_inventario",
         "rotacion_inventario",
         "compras_por_proveedor",
+        "estado_caja_actual",
+        "cartera_y_clientes",
+        "resumen_domicilios",
+        "estado_facturacion_dian",
         "explorar_grafo_negocio",
     ] {
         assert!(names.contains(&expected), "falta herramienta {expected}");
+    }
+}
+
+#[test]
+fn nexi_new_tools_advertise_only_with_their_permissions() {
+    use std::collections::HashSet;
+    let empty = HashSet::new();
+    let names = |permissions: &HashSet<String>| {
+        registry::specs_for_permissions(false, permissions)
+            .into_iter()
+            .map(|spec| spec.name)
+            .collect::<Vec<_>>()
+    };
+    let none = names(&empty);
+    for name in [
+        "estado_caja_actual",
+        "cartera_y_clientes",
+        "resumen_domicilios",
+        "estado_facturacion_dian",
+    ] {
+        assert!(!none.contains(&name));
+    }
+    let reports = HashSet::from(["reports:read".to_string()]);
+    let report_names = names(&reports);
+    for name in [
+        "estado_caja_actual",
+        "cartera_y_clientes",
+        "estado_facturacion_dian",
+    ] {
+        assert!(report_names.contains(&name));
+    }
+    assert!(!report_names.contains(&"resumen_domicilios"));
+    assert!(
+        names(&HashSet::from(["cash:see_expected".to_string()])).contains(&"estado_caja_actual")
+    );
+    assert!(names(&HashSet::from(["delivery:read".to_string()])).contains(&"resumen_domicilios"));
+}
+
+#[tokio::test]
+async fn nexi_operational_tools_rls_permissions_graph_invalidation_and_rate_limit() {
+    let (Some(admin), Some(pool)) = (admin_pool().await, app_pool().await) else {
+        eprintln!(
+            "sin DATABASE_URL: se salta nexi_operational_tools_rls_permissions_graph_invalidation_and_rate_limit"
+        );
+        return;
+    };
+    let a = seed_tenant(&admin).await;
+    let ba = seed_branch(&admin, a).await;
+    let ua = seed_user(&admin).await;
+    let cashier = seed_user(&admin).await;
+    seed_membership(&admin, a, Some(ba), ua, "DUENO").await;
+    seed_membership(&admin, a, Some(ba), cashier, "CAJERO").await;
+    let b = seed_tenant(&admin).await;
+    let bb = seed_branch(&admin, b).await;
+    let ub = seed_user(&admin).await;
+    seed_membership(&admin, b, Some(bb), ub, "DUENO").await;
+
+    let register: Uuid = sqlx::query_scalar(
+        "select id from cash_registers where tenant_id = $1 and branch_id = $2 limit 1",
+    )
+    .bind(a)
+    .bind(ba)
+    .fetch_one(&admin)
+    .await
+    .unwrap();
+    sqlx::query(
+        "insert into cash_sessions (tenant_id, branch_id, register_id, opened_by, opening_amount)
+        values ($1,$2,$3,$4,10000)",
+    )
+    .bind(a)
+    .bind(ba)
+    .bind(register)
+    .bind(ua)
+    .execute(&admin)
+    .await
+    .unwrap();
+    let customer: Uuid = sqlx::query_scalar(
+        "insert into customers (tenant_id, name) values ($1,'Cliente A') returning id",
+    )
+    .bind(a)
+    .fetch_one(&admin)
+    .await
+    .unwrap();
+    sqlx::query("insert into receivables (tenant_id, branch_id, customer_id, source,
+        principal, amount_total, due_date, created_by) values ($1,$2,$3,'ACUERDO',5000,5000,date '2000-01-01',$4)")
+        .bind(a).bind(ba).bind(customer).bind(ua).execute(&admin).await.unwrap();
+    sqlx::query(
+        "insert into delivery_jobs (tenant_id, branch_id, code, customer_name,
+        address_text, idempotency_key, cod_expected) values ($1,$2,'TEST-NEXI','Cliente A',
+        'Calle 1', $3, 12000)",
+    )
+    .bind(a)
+    .bind(ba)
+    .bind(Uuid::new_v4().to_string())
+    .execute(&admin)
+    .await
+    .unwrap();
+    let order: Uuid = sqlx::query_scalar(
+        "insert into orders (tenant_id, branch_id, sale_type_id,
+        status_id) values ($1,$2,public.tipo_id('VENTA','MOSTRADOR'),
+        public.tipo_id('ORD','CREADA')) returning id",
+    )
+    .bind(a)
+    .bind(ba)
+    .fetch_one(&admin)
+    .await
+    .unwrap();
+    sqlx::query(
+        "insert into fiscal_documents (tenant_id, branch_id, order_id, prefix, number,
+        status_id) values ($1,$2,$3,'NX',1,public.tipo_id('DOCF','PENDIENTE'))",
+    )
+    .bind(a)
+    .bind(ba)
+    .bind(order)
+    .execute(&admin)
+    .await
+    .unwrap();
+
+    let claims_a = claims(ua, Some(a), Some(ba));
+    let claims_b = claims(ub, Some(b), Some(bb));
+    let claims_cashier = claims(cashier, Some(a), Some(ba));
+    let (cashier_scope, cashier_tx) = crate::tenancy::begin_in_branch(&pool, &claims_cashier, ba)
+        .await
+        .unwrap();
+    cashier_tx.commit().await.unwrap();
+    let owner_perms = std::collections::HashSet::new();
+    let names = [
+        "estado_caja_actual",
+        "cartera_y_clientes",
+        "resumen_domicilios",
+        "estado_facturacion_dian",
+    ];
+    for name in names {
+        let out_a = registry::execute_tool(
+            &pool,
+            &claims_a,
+            Some(ba),
+            true,
+            &owner_perms,
+            name,
+            &json!({}),
+        )
+        .await;
+        assert_eq!(out_a.status, "OK", "{name}: {}", out_a.output_json);
+        let out_b = registry::execute_tool(
+            &pool,
+            &claims_b,
+            Some(bb),
+            true,
+            &owner_perms,
+            name,
+            &json!({}),
+        )
+        .await;
+        assert_eq!(out_b.status, "OK", "{name}: {}", out_b.output_json);
+        let va: Value = serde_json::from_str(&out_a.output_json).unwrap();
+        let vb: Value = serde_json::from_str(&out_b.output_json).unwrap();
+        match name {
+            "estado_caja_actual" => {
+                assert_eq!(va["sesiones_abiertas"].as_array().unwrap().len(), 1);
+                assert_eq!(vb["sesiones_abiertas"].as_array().unwrap().len(), 0);
+            }
+            "cartera_y_clientes" => {
+                assert_eq!(va["cuentas_vencidas"], 1);
+                assert_eq!(vb["cuentas_vencidas"], 0);
+            }
+            "resumen_domicilios" => {
+                assert_eq!(va["por_estado"].as_array().unwrap().len(), 1);
+                assert_eq!(vb["por_estado"].as_array().unwrap().len(), 0);
+            }
+            _ => {
+                assert_eq!(va["PENDIENTE"], 1);
+                assert_eq!(vb["PENDIENTE"], 0);
+            }
+        }
+        let denied = registry::execute_tool(
+            &pool,
+            &claims_a,
+            Some(ba),
+            false,
+            &owner_perms,
+            name,
+            &json!({}),
+        )
+        .await;
+        assert_eq!(denied.status, "FORBIDDEN", "{name}");
+        let cashier_result = registry::execute_tool(
+            &pool,
+            &claims_cashier,
+            Some(ba),
+            false,
+            &cashier_scope.permissions,
+            name,
+            &json!({}),
+        )
+        .await;
+        if name == "resumen_domicilios" {
+            assert_eq!(cashier_result.status, "OK", "{name}");
+        } else {
+            assert_eq!(cashier_result.status, "FORBIDDEN", "{name}");
+        }
+        let cross = registry::execute_tool(
+            &pool,
+            &claims_b,
+            Some(ba),
+            true,
+            &owner_perms,
+            name,
+            &json!({}),
+        )
+        .await;
+        assert_ne!(cross.status, "OK", "{name} cruzó el límite RLS");
+    }
+
+    let graph_a = super::graph::get_or_refresh_graph(&pool, &claims_a, Some(ba), false)
+        .await
+        .unwrap();
+    let graph_b = super::graph::get_or_refresh_graph(&pool, &claims_b, Some(bb), false)
+        .await
+        .unwrap();
+    let (scope, mut tx) = crate::tenancy::begin_in_branch(&pool, &claims_a, ba)
+        .await
+        .unwrap();
+    scope.require_permission("nexi:use").unwrap();
+    super::graph::invalidate_for_tenant(&mut tx, Uuid::new_v4())
+        .await
+        .unwrap();
+    super::graph::invalidate_for_tenant(&mut tx, scope.tenant)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let expired_a: bool =
+        sqlx::query_scalar("select expires_at <= now() from nexi_business_graphs where id = $1")
+            .bind(graph_a.id)
+            .fetch_one(&admin)
+            .await
+            .unwrap();
+    let expired_b: bool =
+        sqlx::query_scalar("select expires_at <= now() from nexi_business_graphs where id = $1")
+            .bind(graph_b.id)
+            .fetch_one(&admin)
+            .await
+            .unwrap();
+    assert!(expired_a);
+    assert!(!expired_b);
+
+    for _ in 0..20 {
+        super::api::check_chat_rate(a, ua).unwrap();
+    }
+    assert_eq!(
+        super::api::check_chat_rate(a, ua).unwrap_err().status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert!(super::api::check_chat_rate(b, ub).is_ok());
+    let jwt = JwtValidator::for_tests();
+    let token = jwt.issue(ua).unwrap();
+    let app = crate::app(AppState {
+        pool: pool.clone(),
+        jwt,
+        authn: Arc::new(AuthnConfig::for_tests()),
+    });
+    let (status, body) = http_req(
+        &app,
+        Method::POST,
+        "/v1/assistant/chat",
+        Some(&token),
+        Some(json!({"messages":[{"role":"user","content":"Hola"}],"branch_id":ba})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(body["code"], "NEXI_RATE_LIMIT");
+    let (status, conv) = http_req(
+        &app,
+        Method::POST,
+        "/v1/assistant/conversations",
+        Some(&token),
+        Some(json!({"branch_id":ba,"channel":"WEB"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{conv}");
+    let (status, body) = http_req(
+        &app,
+        Method::POST,
+        &format!(
+            "/v1/assistant/conversations/{}/messages",
+            conv["id"].as_str().unwrap()
+        ),
+        Some(&token),
+        Some(json!({"content":"Hola","branch_id":ba})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(body["code"], "NEXI_RATE_LIMIT");
+
+    for tenant in [a, b] {
+        sqlx::query("delete from tenants where id = $1")
+            .bind(tenant)
+            .execute(&admin)
+            .await
+            .unwrap();
     }
 }
 
