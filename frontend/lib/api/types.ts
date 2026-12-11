@@ -2016,6 +2016,40 @@ export type ImportSummary = {
   errors: number;
   create: number;
   update: number;
+  notes?: string[];
+};
+
+export type ImportColumnMapping = {
+  nombre: number | null;
+  sku: number | null;
+  codigo_barras: number | null;
+  categoria: number | null;
+  unidad: number | null;
+  impuesto: number | null;
+  costo: number | null;
+  precio: number | null;
+  cantidad_inicial: number | null;
+  sku_padre: number | null;
+  atributos: number | null;
+};
+
+export type ImportInspectResponse = {
+  headers: string[];
+  header_row: number;
+  total_rows: number;
+  sample_rows: string[][];
+  suggested_mapping: ImportColumnMapping;
+  available_uoms: string[];
+  detected_categories: string[];
+};
+
+export type ImportAnalyzeOptions = {
+  mapping?: ImportColumnMapping;
+  defaultTax?: string;
+  defaultUom?: string;
+  headerRow?: number;
+  taxMode?: "FIXED" | "AUTO_CO";
+  categoryTaxes?: Record<string, string>;
 };
 
 export type AnalyzeResponse = {

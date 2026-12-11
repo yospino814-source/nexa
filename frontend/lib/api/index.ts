@@ -283,6 +283,8 @@ import type {
   UpdateProductOptionGroupInput,
   AnalyzeResponse,
   CommitResponse,
+  ImportAnalyzeOptions,
+  ImportInspectResponse,
   ImportRowResult,
   LocationRow,
   CreateLocationInput,
@@ -2562,7 +2564,47 @@ export const api = {
       });
     },
 
-    async importAnalyze(branchId: Uuid, file: File): Promise<AnalyzeResponse> {
+    async importInspect(branchId: Uuid, file: File): Promise<ImportInspectResponse> {
+      if (USE_MOCKS) {
+        await delay(200);
+        return {
+          headers: ["SKU", "Nombre", "Categoría", "Unidad", "IVA", "Costo", "Precio", "Stock"],
+          header_row: 0,
+          total_rows: 3,
+          sample_rows: [
+            ["DEMO-1", "Arroz 1 kg", "Abarrotes", "UND", "EXENTO", "3900", "4800", "15"],
+          ],
+          suggested_mapping: {
+            nombre: 1,
+            sku: 0,
+            codigo_barras: null,
+            categoria: 2,
+            unidad: 3,
+            impuesto: 4,
+            costo: 5,
+            precio: 6,
+            cantidad_inicial: 7,
+            sku_padre: null,
+            atributos: null,
+          },
+          available_uoms: ["UND", "KG", "G", "L", "ML", "PAQ", "CAJA"],
+          detected_categories: ["Abarrotes"],
+        };
+      }
+      const formData = new FormData();
+      formData.append("branch_id", branchId);
+      formData.append("file", file);
+      return request<ImportInspectResponse>("/v1/products/import/inspect", {
+        method: "POST",
+        body: formData,
+      });
+    },
+
+    async importAnalyze(
+      branchId: Uuid,
+      file: File,
+      opts?: ImportAnalyzeOptions,
+    ): Promise<AnalyzeResponse> {
       if (USE_MOCKS) {
         await delay(300);
         const text = await file.text();
@@ -2603,6 +2645,14 @@ export const api = {
       const formData = new FormData();
       formData.append("branch_id", branchId);
       formData.append("file", file);
+      if (opts?.mapping) formData.append("mapping", JSON.stringify(opts.mapping));
+      if (opts?.defaultTax) formData.append("default_tax", opts.defaultTax);
+      if (opts?.defaultUom) formData.append("default_uom", opts.defaultUom);
+      if (opts?.headerRow !== undefined) formData.append("header_row", String(opts.headerRow));
+      if (opts?.taxMode) formData.append("tax_mode", opts.taxMode);
+      if (opts?.categoryTaxes && Object.keys(opts.categoryTaxes).length > 0) {
+        formData.append("category_taxes", JSON.stringify(opts.categoryTaxes));
+      }
 
       return request<AnalyzeResponse>("/v1/products/import/analyze", {
         method: "POST",

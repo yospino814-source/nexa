@@ -53,6 +53,45 @@ pub struct ImportSummary {
     pub notes: Vec<String>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ColumnMapping {
+    pub nombre: Option<usize>,
+    pub sku: Option<usize>,
+    pub codigo_barras: Option<usize>,
+    pub categoria: Option<usize>,
+    pub unidad: Option<usize>,
+    pub impuesto: Option<usize>,
+    pub costo: Option<usize>,
+    pub precio: Option<usize>,
+    pub cantidad_inicial: Option<usize>,
+    pub sku_padre: Option<usize>,
+    pub atributos: Option<usize>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ImportOptions {
+    pub mapping: Option<ColumnMapping>,
+    pub default_tax: Option<String>,
+    pub default_uom: Option<String>,
+    pub header_row: Option<usize>,
+    /// "FIXED" (usa default_tax) o "AUTO_CO" (sugiere EXENTO / IVA5 / IVA19 según producto).
+    pub tax_mode: Option<String>,
+    /// Mapa opcional { "aseo del hogar": "IVA19", ... } para fijar IVA por categoría en 1 clic.
+    #[serde(default)]
+    pub category_taxes: HashMap<String, String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct InspectResponse {
+    pub headers: Vec<String>,
+    pub header_row: usize,
+    pub total_rows: usize,
+    pub sample_rows: Vec<Vec<String>>,
+    pub suggested_mapping: ColumnMapping,
+    pub available_uoms: Vec<String>,
+    pub detected_categories: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnalyzeResponse {
     pub session_id: Uuid,
@@ -225,13 +264,97 @@ fn find_subsequence(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
 }
 
-/// Analiza un archivo CSV y genera la sesión de importación.
-pub async fn analyze_csv(
-    pool: &PgPool,
-    claims: &Claims,
-    branch_id: Uuid,
-    csv_bytes: &[u8],
-) -> Result<AnalyzeResponse, ApiError> {
+fn detect_columns(headers: &[String]) -> ColumnMapping {
+    let col_any = |aliases: &[&str]| -> Option<usize> {
+        aliases
+            .iter()
+            .find_map(|a| headers.iter().position(|h| h == a))
+    };
+
+    ColumnMapping {
+        nombre: col_any(&[
+            "nombre",
+            "nombre_producto",
+            "nombre_del_producto",
+            "producto",
+            "descripcion",
+            "item",
+            "articulo",
+            "name",
+        ]),
+        sku: col_any(&["sku", "codigo", "codigo_sku", "referencia", "ref", "cod"]),
+        codigo_barras: col_any(&[
+            "codigo_barras",
+            "codigo_de_barras",
+            "cod_barras",
+            "barras",
+            "ean",
+            "ean13",
+            "barcode",
+        ]),
+        categoria: col_any(&[
+            "categoria",
+            "linea",
+            "grupo",
+            "departamento",
+            "familia",
+            "category",
+        ]),
+        unidad: col_any(&[
+            "unidad",
+            "unidad_medida",
+            "unidad_de_medida",
+            "uom",
+            "medida",
+            "presentacion",
+            "unit",
+        ]),
+        impuesto: col_any(&["impuesto", "iva", "tributo", "tipo_impuesto", "tax"]),
+        costo: col_any(&[
+            "costo",
+            "costo_unitario",
+            "costo_cop",
+            "precio_costo",
+            "precio_de_costo",
+            "precio_compra",
+            "precio_de_compra",
+            "precio_compra_cop",
+            "precio_de_compra_cop",
+            "valor_costo",
+            "valor_compra",
+            "cost",
+        ]),
+        precio: col_any(&[
+            "precio",
+            "precio_cop",
+            "precio_unitario",
+            "precio_venta",
+            "precio_de_venta",
+            "precio_venta_cop",
+            "precio_de_venta_cop",
+            "precio_publico",
+            "pvp",
+            "valor",
+            "valor_venta",
+            "price",
+        ]),
+        cantidad_inicial: col_any(&[
+            "cantidad_inicial",
+            "stock_inicial",
+            "stock",
+            "cantidad",
+            "inventario",
+            "inventario_inicial",
+            "existencias",
+            "existencia",
+            "qty",
+        ]),
+        sku_padre: col_any(&["sku_padre", "padre", "producto_padre", "parent_sku"]),
+        atributos: col_any(&["atributos", "variante", "variantes", "attributes"]),
+    }
+}
+
+fn parse_import_records(csv_bytes: &[u8]) -> Result<Vec<Vec<String>>, ApiError> {
     if csv_bytes.len() > 2 * 1024 * 1024 {
         return Err(error::coded(
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -240,9 +363,6 @@ pub async fn analyze_csv(
             None,
         ));
     }
-
-    let (scope, mut tx) = tenancy::begin_in_branch(pool, claims, branch_id).await?;
-    scope.require(Action::ManageInventory)?;
 
     let records = if csv_bytes.starts_with(b"PK\x03\x04") {
         parse_xlsx_records(csv_bytes)?
@@ -265,7 +385,6 @@ pub async fn analyze_csv(
             None,
         ));
     }
-
     if records.len() > 5001 {
         return Err(error::coded(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -274,50 +393,170 @@ pub async fn analyze_csv(
             None,
         ));
     }
+    Ok(records)
+}
 
-    // Detectar fila de encabezados (hasta las primeras 5 filas, por si hay título en Excel)
-    let name_aliases = [
-        "nombre",
-        "nombre_producto",
-        "nombre_del_producto",
-        "producto",
-        "descripcion",
-        "item",
-        "articulo",
-        "name",
-    ];
-    let (header_row_idx, headers) = records
+/// Inspecciona encabezados, filas de ejemplo y mapeo sugerido antes de validar.
+pub async fn inspect_file(
+    pool: &PgPool,
+    claims: &Claims,
+    branch_id: Uuid,
+    csv_bytes: &[u8],
+) -> Result<InspectResponse, ApiError> {
+    let (scope, mut tx) = tenancy::begin_in_branch(pool, claims, branch_id).await?;
+    scope.require(Action::ManageInventory)?;
+
+    let records = parse_import_records(csv_bytes)?;
+
+    let (header_row_idx, norm_headers) = records
         .iter()
         .take(5)
         .enumerate()
         .find_map(|(i, row)| {
             let norm: Vec<String> = row.iter().map(|h| normalize_header(h)).collect();
-            if norm.iter().any(|h| name_aliases.contains(&h.as_str())) {
+            if detect_columns(&norm).nombre.is_some() {
                 Some((i, norm))
             } else {
                 None
             }
         })
-        .ok_or_else(|| {
-            let found: Vec<String> = records[0]
-                .iter()
-                .map(|s| s.trim())
-                .filter(|s| !s.is_empty())
-                .take(8)
-                .map(|s| format!("'{s}'"))
-                .collect();
-            let detail = if found.is_empty() {
-                String::new()
+        .unwrap_or_else(|| {
+            let norm: Vec<String> = records[0].iter().map(|h| normalize_header(h)).collect();
+            (0, norm)
+        });
+
+    let suggested_mapping = detect_columns(&norm_headers);
+    let headers: Vec<String> = records[header_row_idx]
+        .iter()
+        .enumerate()
+        .map(|(i, h)| {
+            let trimmed = h.trim();
+            if trimmed.is_empty() {
+                format!("Columna {}", i + 1)
             } else {
-                format!(" (en fila 1 se encontró: {})", found.join(", "))
-            };
-            error::coded(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "CSV_MISSING_HEADER",
-                format!("Falta el encabezado obligatorio 'nombre'{detail}"),
-                None,
-            )
-        })?;
+                trimmed.to_string()
+            }
+        })
+        .collect();
+
+    let data_rows = &records[header_row_idx + 1..];
+    let sample_rows: Vec<Vec<String>> = data_rows
+        .iter()
+        .take(3)
+        .map(|row| {
+            let mut padded = row.clone();
+            if padded.len() < headers.len() {
+                padded.resize(headers.len(), String::new());
+            }
+            padded
+        })
+        .collect();
+
+    let mut available_uoms: Vec<String> = sqlx::query_scalar(
+        "select tima_codigo from tbl_tipos_maestra
+          where padre_id = (select tima_id from tbl_tipos_maestra where padre_id is null and tima_codigo = 'UOM')
+          order by tima_codigo asc",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    if available_uoms.is_empty() {
+        available_uoms.push("UND".to_string());
+    }
+
+    let mut detected_cats = std::collections::BTreeSet::new();
+    if let Some(cat_idx) = suggested_mapping.categoria {
+        for row in data_rows {
+            if let Some(val) = row.get(cat_idx) {
+                let t = val.trim();
+                if !t.is_empty() {
+                    detected_cats.insert(t.to_string());
+                }
+            }
+        }
+    }
+
+    tx.commit().await?;
+
+    Ok(InspectResponse {
+        headers,
+        header_row: header_row_idx,
+        total_rows: data_rows.len(),
+        sample_rows,
+        suggested_mapping,
+        available_uoms,
+        detected_categories: detected_cats.into_iter().collect(),
+    })
+}
+
+/// Analiza un archivo CSV y genera la sesión de importación.
+pub async fn analyze_csv(
+    pool: &PgPool,
+    claims: &Claims,
+    branch_id: Uuid,
+    csv_bytes: &[u8],
+) -> Result<AnalyzeResponse, ApiError> {
+    analyze_csv_with_options(pool, claims, branch_id, csv_bytes, ImportOptions::default()).await
+}
+
+/// Analiza y valida un CSV/Excel con mapeo de columnas y valores por defecto opcionales.
+pub async fn analyze_csv_with_options(
+    pool: &PgPool,
+    claims: &Claims,
+    branch_id: Uuid,
+    csv_bytes: &[u8],
+    opts: ImportOptions,
+) -> Result<AnalyzeResponse, ApiError> {
+    let (scope, mut tx) = tenancy::begin_in_branch(pool, claims, branch_id).await?;
+    scope.require(Action::ManageInventory)?;
+
+    let records = parse_import_records(csv_bytes)?;
+
+    let (header_row_idx, mapping) = if let Some(custom) = opts.mapping {
+        let h_idx = opts.header_row.unwrap_or(0).min(records.len() - 1);
+        (h_idx, custom)
+    } else {
+        let found = records
+            .iter()
+            .take(5)
+            .enumerate()
+            .find_map(|(i, row)| {
+                let norm: Vec<String> = row.iter().map(|h| normalize_header(h)).collect();
+                let m = detect_columns(&norm);
+                if m.nombre.is_some() { Some((i, m)) } else { None }
+            });
+        match found {
+            Some(pair) => pair,
+            None => {
+                let first: Vec<String> = records[0]
+                    .iter()
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                    .take(8)
+                    .map(|s| format!("'{s}'"))
+                    .collect();
+                let detail = if first.is_empty() {
+                    String::new()
+                } else {
+                    format!(" (en fila 1 se encontró: {})", first.join(", "))
+                };
+                return Err(error::coded(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "CSV_MISSING_HEADER",
+                    format!("Falta el encabezado obligatorio 'nombre'{detail}"),
+                    None,
+                ));
+            }
+        }
+    };
+
+    let idx_name = mapping.nombre.ok_or_else(|| {
+        error::coded(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "CSV_MISSING_HEADER",
+            "Debés seleccionar cuál columna corresponde al nombre del producto",
+            None,
+        )
+    })?;
 
     let data_rows = &records[header_row_idx + 1..];
     if data_rows.is_empty() {
@@ -329,80 +568,46 @@ pub async fn analyze_csv(
         ));
     }
 
-    let col_any = |aliases: &[&str]| -> Option<usize> {
-        aliases
-            .iter()
-            .find_map(|a| headers.iter().position(|h| h == a))
-    };
+    let idx_sku = mapping.sku;
+    let idx_barcode = mapping.codigo_barras;
+    let idx_cat = mapping.categoria;
+    let idx_uom = mapping.unidad;
+    let idx_tax = mapping.impuesto;
+    let idx_cost = mapping.costo;
+    let idx_price = mapping.precio;
+    let idx_init_qty = mapping.cantidad_inicial;
+    let idx_parent_sku = mapping.sku_padre;
+    let idx_attrs = mapping.atributos;
 
-    let idx_sku = col_any(&["sku", "codigo", "codigo_sku", "referencia", "ref", "cod"]);
-    let idx_barcode = col_any(&[
-        "codigo_barras",
-        "codigo_de_barras",
-        "cod_barras",
-        "barras",
-        "ean",
-        "ean13",
-        "barcode",
-    ]);
-    let idx_name = col_any(&name_aliases).ok_or_else(|| {
-        error::coded(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "CSV_MISSING_HEADER",
-            "Falta el encabezado obligatorio 'nombre'",
-            None,
-        )
-    })?;
-    let idx_cat = col_any(&[
-        "categoria",
-        "linea",
-        "grupo",
-        "departamento",
-        "familia",
-        "category",
-    ]);
-    let idx_uom = col_any(&[
-        "unidad",
-        "unidad_medida",
-        "unidad_de_medida",
-        "uom",
-        "medida",
-        "presentacion",
-        "unit",
-    ]);
-    let idx_tax = col_any(&["impuesto", "iva", "tributo", "tipo_impuesto", "tax"]);
-    let idx_cost = col_any(&[
-        "costo",
-        "costo_unitario",
-        "precio_costo",
-        "precio_de_costo",
-        "precio_compra",
-        "valor_costo",
-        "cost",
-    ]);
-    let idx_price = col_any(&[
-        "precio",
-        "precio_venta",
-        "precio_de_venta",
-        "precio_publico",
-        "pvp",
-        "valor",
-        "valor_venta",
-        "price",
-    ]);
-    let idx_init_qty = col_any(&[
-        "cantidad_inicial",
-        "stock_inicial",
-        "stock",
-        "cantidad",
-        "inventario",
-        "inventario_inicial",
-        "existencias",
-        "existencia",
-        "qty",
-    ]);
-    let idx_parent_sku = col_any(&["sku_padre", "padre", "producto_padre", "parent_sku"]);
-    let idx_attrs = col_any(&["atributos", "variante", "variantes", "attributes"]);
+    let fallback_tax = opts
+        .default_tax
+        .as_deref()
+        .map(normalize_tax_code)
+        .filter(|t| matches!(t.as_str(), "IVA19" | "IVA5" | "INC8" | "EXENTO"))
+        .unwrap_or_else(|| "EXENTO".to_string());
+    let auto_tax_co = opts
+        .tax_mode
+        .as_deref()
+        .map(|m| m.eq_ignore_ascii_case("AUTO_CO"))
+        .unwrap_or(false);
+    let category_taxes: HashMap<String, String> = opts
+        .category_taxes
+        .into_iter()
+        .filter_map(|(k, v)| {
+            let key = k.trim().to_lowercase();
+            let code = normalize_tax_code(&v);
+            if !key.is_empty() && matches!(code.as_str(), "IVA19" | "IVA5" | "INC8" | "EXENTO") {
+                Some((key, code))
+            } else {
+                None
+            }
+        })
+        .collect();
+    let fallback_uom = opts
+        .default_uom
+        .as_deref()
+        .map(|u| u.trim().to_uppercase())
+        .filter(|u| !u.is_empty());
 
     // Consultar unidades UOM válidas en tbl_tipos_maestra
     let valid_uoms: HashSet<String> = sqlx::query_scalar(
@@ -447,6 +652,8 @@ pub async fn analyze_csv(
 
     let mut row_results = Vec::new();
     let mut summary = ImportSummary::default();
+    let mut new_categories = std::collections::BTreeSet::new();
+    let mut auto_tax_counts: BTreeMap<String, usize> = BTreeMap::new();
 
     let can_costs = scope.has_permission("costs:read");
     if !can_costs && idx_cost.is_some() {
@@ -501,24 +708,53 @@ pub async fn analyze_csv(
             }
         }
 
-        // 3. impuesto fuera de IVA19, IVA5, INC8, EXENTO
-        let tax_code = raw_tax.to_uppercase();
+        // 3. impuesto: celda explícita -> override por categoría -> auto Colombia -> fallback_tax
+        let raw_tax_trim = raw_tax.trim();
+        let tax_code = if raw_tax_trim.is_empty() {
+            let resolved = raw_cat
+                .as_deref()
+                .and_then(|c| category_taxes.get(&c.trim().to_lowercase()))
+                .cloned()
+                .unwrap_or_else(|| {
+                    if auto_tax_co {
+                        suggest_colombia_tax(&raw_name, raw_cat.as_deref()).to_string()
+                    } else {
+                        fallback_tax.clone()
+                    }
+                });
+            *auto_tax_counts.entry(resolved.clone()).or_insert(0) += 1;
+            resolved
+        } else {
+            normalize_tax_code(raw_tax_trim)
+        };
         if !valid_taxes.contains(tax_code.as_str()) {
             errors.push(format!("impuesto inválido: {tax_code}"));
         }
 
-        // 4. unidad no existe en UOM
-        let uom_code = raw_uom.to_uppercase();
-        if !valid_uoms.contains(&uom_code) {
-            errors.push(format!("unidad no existe: {uom_code}"));
-        }
+        // 4. unidad: aceptar códigos UOM, presentaciones comerciales o unidad por defecto
+        let normalized_uom = normalize_uom_code(&raw_uom, &valid_uoms);
+        let uom_code = if valid_uoms.contains(&normalized_uom) {
+            normalized_uom
+        } else if let Some(ref fb) = fallback_uom
+            && valid_uoms.contains(fb)
+        {
+            warnings.push(format!(
+                "unidad '{}' reemplazada por {}",
+                raw_uom.trim(),
+                fb
+            ));
+            fb.clone()
+        } else {
+            errors.push(format!("unidad no existe: {normalized_uom}"));
+            normalized_uom
+        };
 
-        // 5. precio o costo no numérico o negativo
+        // 5. precio o costo no numérico o negativo (limpia $, espacios y separadores de miles)
         let parsed_cost = if !can_costs {
             None
         } else if let Some(ref c_str) = raw_cost {
-            match c_str.parse::<Decimal>() {
-                Ok(val) if val >= Decimal::ZERO => Some(val),
+            match parse_money_cell(c_str) {
+                Some(val) if val >= Decimal::ZERO => Some(val),
                 _ => {
                     errors.push("costo no numérico o negativo".to_string());
                     None
@@ -529,8 +765,8 @@ pub async fn analyze_csv(
         };
 
         let parsed_price = if let Some(ref p_str) = raw_price {
-            match p_str.parse::<Decimal>() {
-                Ok(val) if val >= Decimal::ZERO => Some(val),
+            match parse_money_cell(p_str) {
+                Some(val) if val >= Decimal::ZERO => Some(val),
                 _ => {
                     errors.push("precio no numérico o negativo".to_string());
                     None
@@ -564,10 +800,10 @@ pub async fn analyze_csv(
             "CREAR"
         };
 
-        // 8. categoria no existe en la sucursal -> ADVERTENCIA "se creará la categoría"
+        // 8. categoria no existe en la sucursal -> registrar en resumen global (no ensucia cada fila)
         if let Some(ref c) = raw_cat {
             if !existing_categories.contains(&c.to_lowercase()) {
-                warnings.push("se creará la categoría".to_string());
+                new_categories.insert(c.clone());
             }
         }
 
@@ -633,6 +869,45 @@ pub async fn analyze_csv(
                 atributos: attrs,
             },
         });
+    }
+
+    if !new_categories.is_empty() {
+        let preview: Vec<&str> = new_categories.iter().take(6).map(String::as_str).collect();
+        let extra = if new_categories.len() > 6 {
+            format!(" y {} más", new_categories.len() - 6)
+        } else {
+            String::new()
+        };
+        let label = if new_categories.len() == 1 {
+            "categoría nueva"
+        } else {
+            "categorías nuevas"
+        };
+        summary.notes.push(format!(
+            "Se crearán {} {}: {}{}.",
+            new_categories.len(),
+            label,
+            preview.join(", "),
+            extra
+        ));
+    }
+    let auto_tax_total: usize = auto_tax_counts.values().sum();
+    if auto_tax_total > 0 {
+        let breakdown: Vec<String> = auto_tax_counts
+            .iter()
+            .map(|(code, cnt)| format!("{cnt} {code}"))
+            .collect();
+        let origin = if auto_tax_co {
+            "IVA sugerido automáticamente (Colombia)"
+        } else if !category_taxes.is_empty() {
+            "IVA asignado por categoría / valor por defecto"
+        } else {
+            "IVA por defecto"
+        };
+        summary.notes.push(format!(
+            "{origin} aplicado a {auto_tax_total} productos sin IVA en el archivo ({}).",
+            breakdown.join(", ")
+        ));
     }
 
     // Guardar sesión en import_sessions
@@ -1024,6 +1299,125 @@ async fn apply_initial_stock(
     Ok(())
 }
 
+/// Heurística práctica de IVA en Colombia para minimizar trabajo manual al tendero:
+/// - `EXENTO` (0%): canasta básica (leche, huevos, arroz, granos, pan, queso, agua, panela, sal, frutas/verduras).
+/// - `IVA5` (5%): café, chocolate de mesa, avena, harinas, pastas, aceite vegetal, azúcar, embutidos, toallas/pañales.
+/// - `IVA19` (19%): bebidas azucaradas, snacks, confitería, aseo del hogar, cuidado personal, enlatados, mascotas, licores.
+fn suggest_colombia_tax(name: &str, category: Option<&str>) -> &'static str {
+    let text = normalize_header(name);
+    let cat = category.map(normalize_header).unwrap_or_default();
+
+    // 1. Exentos / excluidos típicos de canasta básica (0%)
+    const EXENTO_KW: &[&str] = &[
+        "arroz", "leche", "huevo", "pan_tajado", "pan_para", "arepa", "queso", "panela",
+        "lenteja", "frijol", "arveja", "agua_sin_gas", "sal_refinada", "pollo", "carne",
+        "pescado", "papa_criolla", "fruta", "verdura", "banano", "platano", "tomate", "cebolla",
+    ];
+    if EXENTO_KW.iter().any(|kw| text.contains(kw)) && !text.contains("conserva") && !text.contains("saborizada") {
+        return "EXENTO";
+    }
+
+    // 2. Gravados al 5% típicos en minimercados colombianos
+    const IVA5_KW: &[&str] = &[
+        "cafe", "chocolate_de_mesa", "avena", "harina", "pasta_", "espagueti", "aceite",
+        "azucar", "salchicha", "mortadela", "jamon", "toallas_higienicas", "panales",
+        "mantequilla", "margarina",
+    ];
+    if IVA5_KW.iter().any(|kw| text.contains(kw)) {
+        return "IVA5";
+    }
+
+    // 3. Categorías claramente al 19% o resto general
+    if cat.contains("aseo")
+        || cat.contains("cuidado")
+        || cat.contains("snack")
+        || cat.contains("bebida")
+        || cat.contains("enlatado")
+        || cat.contains("mascota")
+        || cat.contains("licor")
+    {
+        return "IVA19";
+    }
+
+    "IVA19"
+}
+
+/// Normaliza valores de IVA/impuesto desde Excel o CSV (`19`, `19%`, `IVA 19%`, `0`, etc.).
+fn normalize_tax_code(raw: &str) -> String {
+    let cleaned: String = raw
+        .trim()
+        .to_uppercase()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect();
+    match cleaned.as_str() {
+        "" | "0" | "EXENTO" | "EXCLUIDO" | "IVA0" | "NOAPLICA" => "EXENTO".to_string(),
+        "5" | "IVA5" => "IVA5".to_string(),
+        "19" | "IVA19" => "IVA19".to_string(),
+        "8" | "INC8" | "IMPOCONSUMO" | "IMPOCONSUMO8" => "INC8".to_string(),
+        _ => raw.trim().to_uppercase(),
+    }
+}
+
+/// Normaliza unidades comerciales en español (`bolsa`, `botella`, `paquete`, `caja`, `lata`, etc.)
+/// al código UOM vigente en `tbl_tipos_maestra`.
+fn normalize_uom_code(raw: &str, valid_uoms: &HashSet<String>) -> String {
+    let upper = raw.trim().to_uppercase();
+    if valid_uoms.contains(&upper) {
+        return upper;
+    }
+    let norm = normalize_header(raw);
+    let candidates: &[&str] = match norm.as_str() {
+        "unidad" | "unidades" | "un" | "und" | "u" | "pza" | "pieza" | "bolsa" | "frasco"
+        | "sobre" | "cubeta" | "lata" | "tarro" | "tubo" | "rollo" | "barra" | "bandeja" => {
+            &["UND"]
+        }
+        "botella" | "bot" => &["BOT", "UND"],
+        "caja" | "cja" => &["CAJA", "UND"],
+        "paquete" | "paq" | "pack" => &["PAQ", "UND"],
+        "kilo" | "kilos" | "kilogramo" | "kilogramos" | "kg" => &["KG", "UND"],
+        "gramo" | "gramos" | "gr" | "g" => &["G", "GR", "UND"],
+        "litro" | "litros" | "lt" | "l" => &["L", "LT", "UND"],
+        "mililitro" | "mililitros" | "ml" => &["ML", "UND"],
+        _ => &[],
+    };
+    for cand in candidates {
+        if valid_uoms.contains(*cand) {
+            return (*cand).to_string();
+        }
+    }
+    upper
+}
+
+/// Parsea valores monetarios de Excel/CSV tolerando `$`, espacios y separadores de miles (`$3,900`).
+fn parse_money_cell(raw: &str) -> Option<Decimal> {
+    let trimmed = raw
+        .trim()
+        .trim_start_matches("COP")
+        .trim()
+        .trim_start_matches('$')
+        .trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Ok(v) = trimmed.parse::<Decimal>() {
+        return Some(v);
+    }
+    // Quitar comas de miles cuando hay exactamente 3 dígitos después (ej: "3,900" o "1,250,000").
+    let no_spaces: String = trimmed.chars().filter(|c| !c.is_whitespace()).collect();
+    let stripped = if no_spaces.contains(',') && !no_spaces.contains('.') {
+        let parts: Vec<&str> = no_spaces.split(',').collect();
+        if parts.len() >= 2 && parts[1..].iter().all(|p| p.len() == 3) {
+            no_spaces.replace(',', "")
+        } else {
+            no_spaces.replace(',', ".")
+        }
+    } else {
+        no_spaces.replace(',', "")
+    };
+    stripped.parse::<Decimal>().ok()
+}
+
 /// Normaliza un encabezado de CSV/Excel: minúsculas, sin tildes y separadores a `_`.
 fn normalize_header(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
@@ -1332,5 +1726,17 @@ mod tests {
         assert_eq!(rows[0], vec!["nombre", "sku", "", "precio"]);
         assert_eq!(rows[1], vec!["Cerveza Águila", "CERV-01", "", "4500"]);
         assert_eq!(rows[2], vec!["Agua Cristal", "", "", "2000"]);
+    }
+
+    #[test]
+    fn suggests_colombia_tax_by_product_and_category() {
+        assert_eq!(suggest_colombia_tax("Leche entera 1 L", Some("Lácteos")), "EXENTO");
+        assert_eq!(suggest_colombia_tax("Huevos AA x 12", Some("Lácteos")), "EXENTO");
+        assert_eq!(suggest_colombia_tax("Arroz blanco 1 kg", Some("Abarrotes")), "EXENTO");
+        assert_eq!(suggest_colombia_tax("Café molido 250 g", Some("Abarrotes")), "IVA5");
+        assert_eq!(suggest_colombia_tax("Azúcar blanca 1 kg", Some("Abarrotes")), "IVA5");
+        assert_eq!(suggest_colombia_tax("Pasta espagueti 500 g", Some("Abarrotes")), "IVA5");
+        assert_eq!(suggest_colombia_tax("Detergente en polvo 500 g", Some("Aseo del hogar")), "IVA19");
+        assert_eq!(suggest_colombia_tax("Gaseosa cola 1.5 L", Some("Bebidas")), "IVA19");
     }
 }

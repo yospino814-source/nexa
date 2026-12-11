@@ -7,7 +7,8 @@ pub(super) fn router() -> Router<AppState> {
         // Catalogo
         .route("/v1/catalog", get(catalog_list))
         .route("/v1/products/{id}/recipe", get(recipe))
-        // Importación CSV (F2.6)
+        // Importación CSV / Excel (F2.6)
+        .route("/v1/products/import/inspect", post(import_inspect))
         .route("/v1/products/import/analyze", post(import_analyze))
         .route("/v1/products/import/commit", post(import_commit))
         // Productos (F2.3 / F2.5)
@@ -344,6 +345,63 @@ async fn toggle_coupon(
     ))
 }
 
+async fn import_inspect(
+    State(state): State<AppState>,
+    user: AuthUser,
+    headers: axum::http::HeaderMap,
+    body: axum::body::Bytes,
+) -> ApiResult<Json<crate::csv_import::InspectResponse>> {
+    let content_type = headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    let boundary = content_type
+        .split(';')
+        .find_map(|p| p.trim().strip_prefix("boundary="))
+        .ok_or_else(|| {
+            error::coded(
+                StatusCode::BAD_REQUEST,
+                "MISSING_BOUNDARY",
+                "Falta el delimitador (boundary) en Content-Type",
+                None,
+            )
+        })?;
+    let parts = crate::csv_import::parse_multipart_body(&body, boundary.trim_matches('"'));
+    let branch_id_bytes = parts
+        .get("branch_id")
+        .map(|(_, d)| d.as_slice())
+        .ok_or_else(|| {
+            error::coded(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "MISSING_FIELD",
+                "Falta el campo branch_id",
+                None,
+            )
+        })?;
+    let branch_id = String::from_utf8_lossy(branch_id_bytes)
+        .trim()
+        .parse::<Uuid>()
+        .map_err(|_| {
+            error::coded(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "INVALID_UUID",
+                "branch_id inválido",
+                None,
+            )
+        })?;
+    let file_bytes = parts.get("file").map(|(_, d)| d.clone()).ok_or_else(|| {
+        error::coded(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "MISSING_FIELD",
+            "Falta el archivo (campo 'file')",
+            None,
+        )
+    })?;
+    let res = crate::csv_import::inspect_file(&state.pool, &user.claims, branch_id, &file_bytes)
+        .await?;
+    Ok(Json(res))
+}
+
 async fn import_analyze(
     State(state): State<AppState>,
     user: AuthUser,
@@ -355,7 +413,7 @@ async fn import_analyze(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
 
-    let (branch_id, csv_bytes) = if content_type.contains("multipart/form-data") {
+    let (branch_id, csv_bytes, opts) = if content_type.contains("multipart/form-data") {
         let boundary = content_type
             .split(';')
             .find_map(|p| {
@@ -402,7 +460,41 @@ async fn import_analyze(
             )
         })?;
 
-        (branch_id, file_bytes)
+        let mapping = parts
+            .get("mapping")
+            .and_then(|(_, d)| serde_json::from_slice::<crate::csv_import::ColumnMapping>(d).ok());
+        let default_tax = parts
+            .get("default_tax")
+            .map(|(_, d)| String::from_utf8_lossy(d).trim().to_string())
+            .filter(|s| !s.is_empty());
+        let default_uom = parts
+            .get("default_uom")
+            .map(|(_, d)| String::from_utf8_lossy(d).trim().to_string())
+            .filter(|s| !s.is_empty());
+        let header_row = parts
+            .get("header_row")
+            .and_then(|(_, d)| String::from_utf8_lossy(d).trim().parse::<usize>().ok());
+        let tax_mode = parts
+            .get("tax_mode")
+            .map(|(_, d)| String::from_utf8_lossy(d).trim().to_string())
+            .filter(|s| !s.is_empty());
+        let category_taxes = parts
+            .get("category_taxes")
+            .and_then(|(_, d)| serde_json::from_slice::<std::collections::HashMap<String, String>>(d).ok())
+            .unwrap_or_default();
+
+        (
+            branch_id,
+            file_bytes,
+            crate::csv_import::ImportOptions {
+                mapping,
+                default_tax,
+                default_uom,
+                header_row,
+                tax_mode,
+                category_taxes,
+            },
+        )
     } else {
         #[derive(Deserialize)]
         struct JsonImportReq {
@@ -421,11 +513,21 @@ async fn import_analyze(
             )
         })?;
         let content = json_body.file_content.or(json_body.csv).unwrap_or_default();
-        (json_body.branch_id, content.into_bytes())
+        (
+            json_body.branch_id,
+            content.into_bytes(),
+            crate::csv_import::ImportOptions::default(),
+        )
     };
 
-    let res =
-        crate::csv_import::analyze_csv(&state.pool, &user.claims, branch_id, &csv_bytes).await?;
+    let res = crate::csv_import::analyze_csv_with_options(
+        &state.pool,
+        &user.claims,
+        branch_id,
+        &csv_bytes,
+        opts,
+    )
+    .await?;
     Ok(Json(res))
 }
 

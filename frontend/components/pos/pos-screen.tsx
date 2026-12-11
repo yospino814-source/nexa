@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
-import { NxIcon, NxPage } from "@/components/nexa/nx";
+import { ShoppingBag, UtensilsCrossed } from "lucide-react";
+
+import { ExecTopbar } from "@/components/nexa/exec-topbar";
 import { CobrarDialog } from "@/components/cuentas/cobrar-dialog";
 import {
   api,
@@ -162,6 +164,22 @@ export function PosScreen() {
       alive = false;
     };
   }, [branchId, mode, salonVersion]);
+
+  useEffect(() => {
+    // Refresco en tiempo real del salón cada 15 s y al volver al foco.
+    if (mode !== "mesas") return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") setSalonVersion((v) => v + 1);
+    };
+    const id = window.setInterval(refresh, 15_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [mode]);
 
   useEffect(() => {
     // Comanda: la cuenta de la mesa elegida.
@@ -419,58 +437,109 @@ export function PosScreen() {
   const tableUnits = (account?.lines ?? []).reduce((s, l) => s + Number(l.qty), 0);
 
   const actions = (
-    <>
+    <div className="flex flex-wrap items-center gap-2.5">
       {canSeeCash && cashOpenedAt !== undefined && (
         <Link
           href="/caja"
-          className="pvswitch"
           title={cashOpenedAt ? "Ver la caja del turno" : "Abrí la caja para vender"}
+          className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold shadow-2xs transition ${
+            cashOpenedAt
+              ? "border-slate-200 bg-white text-emerald-700 hover:bg-slate-50"
+              : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+          }`}
         >
-          <span className={`pvcashdot${cashOpenedAt ? "" : " off"}`} aria-hidden="true" />
+          <span
+            className={`size-2 rounded-full ${cashOpenedAt ? "bg-emerald-500" : "bg-amber-500"}`}
+            aria-hidden="true"
+          />
           {cashOpenedAt ? `Caja abierta · ${hour(cashOpenedAt)}` : "Caja cerrada · abrir turno"}
         </Link>
       )}
       {can("settings:write") && settings && (
-        <label className="pvswitch" title="Activar la atención en mesas">
+        <label
+          className="inline-flex h-10 cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 shadow-2xs transition hover:bg-slate-50"
+          title="Activar la atención en mesas"
+        >
           <input
             type="checkbox"
             role="switch"
+            className="sr-only"
             checked={usesTables}
             aria-checked={usesTables}
             disabled={savingTables}
             onChange={(e) => toggleTables(e.target.checked)}
           />
-          <span className="pvsw" aria-hidden="true" />
+          <span
+            aria-hidden="true"
+            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition ${
+              usesTables ? "bg-indigo-600" : "bg-slate-300"
+            }`}
+          >
+            <span
+              className={`inline-block size-3.5 rounded-full bg-white shadow transition-transform ${
+                usesTables ? "translate-x-4.5" : "translate-x-1"
+              }`}
+            />
+          </span>
           <span>Mesas</span>
         </label>
       )}
       {usesTables && (
-        <div className="pvmode" role="tablist" aria-label="Tipo de atención">
+        <div
+          className="inline-flex h-10 items-center rounded-xl bg-slate-200/70 p-1"
+          role="tablist"
+          aria-label="Tipo de atención"
+        >
           <button
             type="button"
             role="tab"
             aria-selected={mode === "mesas"}
-            className={mode === "mesas" ? "on" : ""}
             onClick={() => pickMode("mesas")}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
+              mode === "mesas"
+                ? "bg-white text-indigo-700 shadow-2xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
           >
-            <NxIcon name="table" size={16} /> Mesas{openTables > 0 && <em>{openTables}</em>}
+            <UtensilsCrossed className="size-3.5" />
+            Mesas
+            {openTables > 0 && (
+              <span className="ml-0.5 rounded-full bg-indigo-100 px-1.5 py-0.2 text-[10px] font-bold text-indigo-700">
+                {openTables}
+              </span>
+            )}
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={mode === "directa"}
-            className={mode === "directa" ? "on" : ""}
             onClick={() => pickMode("directa")}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
+              mode === "directa"
+                ? "bg-white text-indigo-700 shadow-2xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
           >
-            <NxIcon name="bag" size={16} /> Venta directa
+            <ShoppingBag className="size-3.5" />
+            Venta directa
           </button>
         </div>
       )}
-    </>
+    </div>
   );
 
   return (
-    <NxPage kind="pv" title="Punto de venta" subtitle={subtitle} actions={actions}>
+    <div className="flex min-h-screen flex-col bg-[#F5F7FB] text-slate-900">
+      <ExecTopbar />
+      <div className="flex w-full flex-1 flex-col gap-4 px-5 py-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-xs font-medium text-slate-500">Operación / Punto de venta</p>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Punto de venta</h1>
+            <p className="text-xs text-slate-500">{subtitle}</p>
+          </div>
+          {actions}
+        </div>
       {notice && (
         <p className="pvwarn pvnotice" role="status">
           <span>{notice}</span>
@@ -630,6 +699,7 @@ export function PosScreen() {
           }}
         />
       )}
-    </NxPage>
+      </div>
+    </div>
   );
 }
