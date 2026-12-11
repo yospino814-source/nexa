@@ -42,6 +42,7 @@ export type NexiWhatsappIdentity = {
 
 const mockWhatsappLinks: NexiWhatsappIdentity[] = [];
 const mockWhatsappCode = "123456";
+const mockWhatsappVerification = new Map<string, { attempts: number; expiresAt: number }>();
 
 export type NexiUsageStats = {
   messages_today: number;
@@ -176,6 +177,7 @@ export const nexiApi = {
         created_at: new Date().toISOString(),
       };
       mockWhatsappLinks.unshift(item);
+      mockWhatsappVerification.set(item.id, { attempts: 0, expiresAt: Date.now() + 10 * 60_000 });
       return item;
     })())
     : request<NexiWhatsappIdentity>("/v1/assistant/channels/whatsapp", {
@@ -185,9 +187,18 @@ export const nexiApi = {
 
   verifyWhatsappPhone: (id: string, code: string) => USE_MOCKS
     ? Promise.resolve((() => {
+      if (!/^\d{6}$/.test(code)) throw new Error("El código debe tener 6 dígitos.");
       const item = mockWhatsappLinks.find((link) => link.id === id);
-      if (!item || code !== mockWhatsappCode) throw new Error("Código incorrecto.");
+      const verification = mockWhatsappVerification.get(id);
+      if (!item || !verification || item.verified_at || verification.expiresAt <= Date.now() || verification.attempts >= 5) {
+        throw new Error("El código venció, se agotaron los intentos o el vínculo no está pendiente.");
+      }
+      if (code !== mockWhatsappCode) {
+        verification.attempts += 1;
+        throw new Error("Código incorrecto.");
+      }
       item.verified_at = new Date().toISOString();
+      mockWhatsappVerification.delete(id);
       return { ...item };
     })())
     : request<NexiWhatsappIdentity>(`/v1/assistant/channels/whatsapp/${id}/verify`, {
@@ -199,6 +210,7 @@ export const nexiApi = {
     ? Promise.resolve((() => {
       const index = mockWhatsappLinks.findIndex((link) => link.id === id);
       if (index >= 0) mockWhatsappLinks.splice(index, 1);
+      mockWhatsappVerification.delete(id);
     })())
     : request<void>(`/v1/assistant/channels/whatsapp/${id}`, {
       method: "DELETE",
