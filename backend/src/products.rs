@@ -149,6 +149,10 @@ pub struct ProductListParams {
     pub usage: Option<String>,
     #[serde(default)]
     pub archived: Option<bool>,
+    #[serde(default)]
+    pub active_only: bool,
+    #[serde(default)]
+    pub in_stock_only: bool,
     pub page: Option<i64>,
     pub page_size: Option<i64>,
 }
@@ -432,7 +436,10 @@ pub async fn list_products(
     claims: &Claims,
     params: ProductListParams,
 ) -> Result<ProductListResponse, ApiError> {
-    let (scope, mut tx) = tenancy::begin(pool, claims).await?;
+    let (scope, mut tx) = match params.branch_id {
+        Some(branch) => tenancy::begin_in_branch(pool, claims, branch).await?,
+        None => tenancy::begin(pool, claims).await?,
+    };
     scope.require_permission("inventory:read")?;
 
     let branch_id = params.branch_id.or(scope.branch);
@@ -446,25 +453,42 @@ pub async fn list_products(
         .as_deref()
         .map(|s| format!("%{}%", s.trim().to_lowercase()));
 
-    let total_count: i64 = sqlx::query_scalar(
-        "select count(*)
-           from products p
-          where p.tenant_id = $1
-            and ($2::boolean = true or p.archived_at is null)
-            and ($2::boolean = false or p.archived_at is not null)
-            and ($3::text is null or lower(p.name) like $3 or lower(coalesce(p.sku, '')) like $3 or lower(coalesce(p.barcode, '')) like $3)
-            and ($4::text is null or p.usage = $4)
-            and ($5::uuid is null or exists(select 1 from branch_products bp where bp.product_id = p.id and bp.category_id = $5))",
-    )
-    .bind(scope.tenant)
-    .bind(archived_filter)
-    .bind(&q_pattern)
-    .bind(&params.usage)
-    .bind(params.category_id)
-    .fetch_one(&mut *tx)
-    .await?;
+    let filters = "
+         from products p
+         left join branch_products bp on bp.product_id = p.id and ($2::uuid is not null and bp.branch_id = $2)
+         left join product_categories c on c.id = bp.category_id
+         left join tbl_tipos_maestra tx on tx.tima_id = p.tax_type_id
+        where p.tenant_id = $1
+          and ($3::boolean = true or p.archived_at is null)
+          and ($3::boolean = false or p.archived_at is not null)
+          and ($4::text is null or lower(p.name) like $4 or lower(coalesce(p.sku, '')) like $4 or lower(coalesce(p.barcode, '')) like $4)
+          and ($5::text is null or p.usage = $5)
+          and ($6::uuid is null or ($2::uuid is not null and bp.category_id = $6) or ($2::uuid is null and exists(select 1 from branch_products bp2 where bp2.product_id = p.id and bp2.category_id = $6)))
+          and (not $7 or (p.active and p.archived_at is null and ($2::uuid is null or bp.is_available)))
+          and (not $8 or exists (
+              select 1 from branch_products b
+               where b.product_id = p.id and b.is_available and ($2::uuid is null or b.branch_id = $2)
+                 and p.usage = 'VENTA' and not p.has_variants and p.kind <> 'SERVICIO'
+                 and case when p.is_composed then (
+                     select min(floor(coalesce((select sum(s.on_hand - s.reserved) from stock s
+                               where s.branch_id = b.branch_id and s.product_id = ri.input_product_id), 0) / nullif(ri.qty, 0)))
+                       from recipes r join recipe_items ri on ri.recipe_id = r.id where r.product_id = p.id
+                 ) else (select sum(s.on_hand - s.reserved) from stock s
+                          where s.branch_id = b.branch_id and s.product_id = p.id) end > 0))";
+    let count_sql = format!("select count(*) {filters}");
+    let total_count: i64 = sqlx::query_scalar(&count_sql)
+        .bind(scope.tenant)
+        .bind(branch_id)
+        .bind(archived_filter)
+        .bind(&q_pattern)
+        .bind(&params.usage)
+        .bind(params.category_id)
+        .bind(params.active_only)
+        .bind(params.in_stock_only)
+        .fetch_one(&mut *tx)
+        .await?;
 
-    let mut items: Vec<ProductRow> = sqlx::query_as(
+    let page_sql = format!(
         "select
            p.id,
            p.name,
@@ -483,29 +507,22 @@ pub async fn list_products(
            p.alcohol_degrees,
            p.volume_ml,
            (select (extract(epoch from pi.updated_at) * 1000)::bigint from product_images pi where pi.product_id = p.id) as image_version
-         from products p
-         left join branch_products bp on bp.product_id = p.id and ($2::uuid is not null and bp.branch_id = $2)
-         left join product_categories c on c.id = bp.category_id
-         left join tbl_tipos_maestra tx on tx.tima_id = p.tax_type_id
-        where p.tenant_id = $1
-          and ($3::boolean = true or p.archived_at is null)
-          and ($3::boolean = false or p.archived_at is not null)
-          and ($4::text is null or lower(p.name) like $4 or lower(coalesce(p.sku, '')) like $4 or lower(coalesce(p.barcode, '')) like $4)
-          and ($5::text is null or p.usage = $5)
-          and ($6::uuid is null or ($2::uuid is not null and bp.category_id = $6) or ($2::uuid is null and exists(select 1 from branch_products bp2 where bp2.product_id = p.id and bp2.category_id = $6)))
-        order by p.name
-        limit $7 offset $8",
-    )
-    .bind(scope.tenant)
-    .bind(branch_id)
-    .bind(archived_filter)
-    .bind(&q_pattern)
-    .bind(&params.usage)
-    .bind(params.category_id)
-    .bind(page_size)
-    .bind(offset)
-    .fetch_all(&mut *tx)
-    .await?;
+         {filters}
+        order by p.name, p.id limit $9 offset $10"
+    );
+    let mut items: Vec<ProductRow> = sqlx::query_as(&page_sql)
+        .bind(scope.tenant)
+        .bind(branch_id)
+        .bind(archived_filter)
+        .bind(&q_pattern)
+        .bind(&params.usage)
+        .bind(params.category_id)
+        .bind(params.active_only)
+        .bind(params.in_stock_only)
+        .bind(page_size)
+        .bind(offset)
+        .fetch_all(&mut *tx)
+        .await?;
 
     if !scope.has_permission("costs:read") {
         for p in &mut items {

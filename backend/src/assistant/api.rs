@@ -35,7 +35,8 @@ use crate::whatsapp::engine::Reply;
 type ApiResult<T> = Result<T, ApiError>;
 
 const CHAT_LIMIT_PER_MINUTE: u32 = 20;
-static CHAT_RATE: OnceLock<Mutex<HashMap<(Uuid, Uuid), (Instant, u32)>>> = OnceLock::new();
+type ChatRateEntries = HashMap<(Uuid, Uuid), (Instant, u32)>;
+static CHAT_RATE: OnceLock<Mutex<ChatRateEntries>> = OnceLock::new();
 
 pub(super) fn check_chat_rate(tenant: Uuid, user: Uuid) -> ApiResult<()> {
     let limiter = CHAT_RATE.get_or_init(|| Mutex::new(HashMap::new()));

@@ -24,6 +24,8 @@ pub struct CreateReceivablePaymentRequest {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct ReceivablesFilter {
+    pub branch_id: Option<Uuid>,
+    pub due_in_days: Option<u16>,
     pub customer_id: Option<Uuid>,
     pub status: Option<String>,
     pub overdue: Option<bool>,
@@ -560,6 +562,8 @@ pub async fn list_receivables_tx(
 
     let status_filter = filter.status.as_deref().map(|s| s.trim().to_uppercase());
 
+    let overdue = status_filter.as_deref() == Some("OVERDUE") || filter.overdue.unwrap_or(false);
+    let status_filter = status_filter.filter(|status| status != "OVERDUE");
     let rows = sqlx::query_as::<_, ReceivableRow>(
         r#"
         with q as (
@@ -599,6 +603,10 @@ pub async fn list_receivables_tx(
                  where ri.receivable_id = r.id and ri.amount_paid < ri.amount
             ) i on true
             where r.tenant_id = $1
+              and r.amount_total > r.amount_paid
+              and ($5::uuid is null or r.branch_id = $5)
+              and ($6::integer is null or coalesce(i.first_due, r.due_date)
+                    = (now() at time zone b.timezone)::date + $6)
               and ($2::uuid is null or r.customer_id = $2)
               and (
                   case
@@ -615,7 +623,9 @@ pub async fn list_receivables_tx(
     .bind(scope.tenant)
     .bind(filter.customer_id)
     .bind(status_filter)
-    .bind(filter.overdue)
+    .bind(overdue)
+    .bind(filter.branch_id)
+    .bind(filter.due_in_days.map(i32::from))
     .fetch_all(&mut **tx)
     .await?;
 

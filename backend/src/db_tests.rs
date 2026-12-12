@@ -204,6 +204,16 @@ async fn catalog_checks(app: &PgPool, admin: &PgPool) {
     let c = claims(user, Some(tenant), None);
 
     // Sucursal A: override de precio, impuesto, disponibilidad propia y derivada.
+    for (branch, search, count) in [(branch_a, "", 2), (branch_a, "LiMo", 1), (branch_b, "", 0)] {
+        let params = serde_json::from_value(serde_json::json!({
+            "branch_id": branch, "q": search, "active_only": true,
+            "in_stock_only": true, "page_size": 1
+        }))
+        .unwrap();
+        let page = products::list_products(app, &c, params).await.unwrap();
+        assert_eq!(page.total_count, count);
+        assert_eq!(page.items.len(), count.min(1) as usize);
+    }
     let items_a = catalog::catalog(app, &c, branch_a).await.unwrap();
     let lim = items_a.iter().find(|i| i.product_id == limonada).unwrap();
     assert_eq!(lim.price.unwrap().normalize(), Decimal::from(12000));
@@ -11632,6 +11642,39 @@ async fn f3_payments(app: &PgPool, admin: &PgPool) {
         .await
         .unwrap();
 
+    let (scope, mut tx) = tenancy::begin_in_branch(app, &c_owner, branch).await.unwrap();
+    let days: i32 = sqlx::query_scalar(
+        "select min(i.due_date) - (now() at time zone b.timezone)::date
+           from receivable_installments i join branches b on b.id = $2
+          where i.receivable_id = $1 group by b.timezone",
+    )
+    .bind(rec_id)
+    .bind(branch)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    for (status, due_in_days, count) in [
+        (None, Some(days as u16), 1),
+        (None, Some(2), 0),
+        (Some("OVERDUE".to_owned()), None, 0),
+    ] {
+        let rows = receivables::list_receivables_tx(
+            &mut tx,
+            &scope,
+            receivables::ReceivablesFilter {
+                customer_id: Some(cust.customer.id),
+                branch_id: Some(branch),
+                status,
+                due_in_days,
+                overdue: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(rows.len(), count);
+    }
+    tx.rollback().await.unwrap();
+
     // 1. [P] Un abono de 50.000 sobre cuotas de 33.333,33, 33.333,33 y 33.333,34 paga completa la cuota 1 y abona 16.666,67 a la cuota 2. allocation = [{n:1, amount: 33333.33}, {n:2, amount: 16666.67}], y el due_date de la cuenta pasa al de la cuota 2.
     let pay1_id = Uuid::new_v4();
     let (status1, resp1) = crate::receivables::record_payment(
@@ -11919,13 +11962,14 @@ async fn f3_payments(app: &PgPool, admin: &PgPool) {
         crate::receivables::ReceivablesFilter {
             customer_id: Some(cust.customer.id),
             status: Some("PAGADA".into()),
+            branch_id: Some(branch),
+            due_in_days: None,
             overdue: None,
         },
     )
     .await
     .unwrap();
-    assert_eq!(list_all.len(), 1);
-    assert_eq!(list_all[0].id, rec_id);
+    assert!(list_all.is_empty());
 
     cleanup(admin, tenant, &[owner, cashier]).await;
 }

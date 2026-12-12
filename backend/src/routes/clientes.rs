@@ -31,7 +31,10 @@ async fn list_receivables(
     user: AuthUser,
     Query(filter): Query<receivables::ReceivablesFilter>,
 ) -> ApiResult<Json<Vec<receivables::ReceivableRow>>> {
-    let (scope, mut tx) = tenancy::begin(&state.pool, &user.claims).await?;
+    let (scope, mut tx) = match filter.branch_id {
+        Some(branch) => tenancy::begin_in_branch(&state.pool, &user.claims, branch).await?,
+        None => tenancy::begin(&state.pool, &user.claims).await?,
+    };
     let rows = receivables::list_receivables_tx(&mut tx, &scope, filter).await?;
     tx.commit().await?;
     Ok(Json(rows))

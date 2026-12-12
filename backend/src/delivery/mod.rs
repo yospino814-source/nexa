@@ -319,6 +319,12 @@ pub struct DeliveryJobSummary {
     pub id: Uuid,
     pub branch_id: Uuid,
     pub code: String,
+    #[serde(skip)]
+    #[sqlx(default)]
+    receipt_number: Option<String>,
+    #[serde(skip)]
+    #[sqlx(default)]
+    eta_minutes: Option<i32>,
     pub source_order_id: Option<Uuid>,
     pub source_channel: String,
     pub status: String,
@@ -532,11 +538,13 @@ async fn fetch_job_summary_tx(
         "select j.id, j.branch_id, j.code, j.source_order_id, j.source_channel,
                 j.status, j.delivery_type, j.customer_name, j.customer_phone,
                 j.address_text, j.neighborhood, j.address_reference,
-                j.zone_id, z.name as zone_name,
+                j.zone_id, z.name as zone_name, z.eta_max as eta_minutes,
+                case when o.receipt_number is not null then concat_ws('-', o.receipt_prefix, o.receipt_number) end as receipt_number,
                 j.order_total, j.delivery_fee, j.cod_expected,
                 j.assigned_courier_id, c.display_name as assigned_courier_name,
                 j.instructions, j.version, j.created_at, j.updated_at, j.delivered_at
            from public.delivery_jobs j
+           left join public.orders o on o.id = j.source_order_id
            left join public.delivery_zones z on z.id = j.zone_id
            left join public.delivery_couriers c on c.id = j.assigned_courier_id
           where j.id = $1",
@@ -1550,6 +1558,9 @@ async fn transition_job(
 ) -> ApiResult<Json<DeliveryJobSummary>> {
     let (scope, mut tx) = tenancy::begin_in_branch(&app.pool, &user.claims, req.branch_id).await?;
 
+    if !scope.has_permission("delivery:dispatch") && !scope.has_permission("delivery:courier") {
+        return Err(ApiError::Domain(DomainError::Forbidden));
+    }
     let current: Option<(String, i32, Option<Uuid>, Option<String>)> = sqlx::query_as(
         "select status, version, assigned_courier_id, otp_code
            from public.delivery_jobs
@@ -1585,7 +1596,7 @@ async fn transition_job(
         && expected != version
     {
         return Err(state(
-            "La entrega cambió mientras la editabas; recargá e intentá de nuevo",
+            "La entrega cambió. Actualice la página e inténtelo de nuevo.",
         ));
     }
 
@@ -1812,7 +1823,52 @@ async fn transition_job(
         .await?
         .ok_or(ApiError::Domain(DomainError::NotFound))?;
     tx.commit().await?;
+    notify_delivery_status(req.to_status, &summary);
     Ok(Json(summary))
+}
+
+fn notify_delivery_status(status: JobStatus, job: &DeliveryJobSummary) {
+    let status = match status {
+        JobStatus::InTransit => "EN_CAMINO",
+        JobStatus::Delivered => "ENTREGADO",
+        _ => return,
+    };
+    let (Ok(url), Ok(secret)) = (
+        std::env::var("N8N_DELIVERY_WEBHOOK_URL"),
+        std::env::var("N8N_WEBHOOK_SECRET"),
+    ) else {
+        return;
+    };
+    if url.trim().is_empty() || secret.trim().is_empty() {
+        return;
+    }
+    let payload = serde_json::json!({
+        "status": status,
+        "order_number": job.receipt_number.as_ref().unwrap_or(&job.code),
+        "customer_name": job.customer_name,
+        "customer_phone": job.customer_phone,
+        "courier_name": job.assigned_courier_name,
+        "eta_minutes": if status == "ENTREGADO" { Some(0) } else { job.eta_minutes },
+    });
+    tokio::spawn(async move {
+        let Ok(client) = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(std::time::Duration::from_secs(3))
+            .build()
+        else {
+            tracing::warn!("No se pudo iniciar el cliente de avisos de domicilio");
+            return;
+        };
+        let result = client
+            .post(url.trim())
+            .header("X-Webhook-Secret", secret)
+            .json(&payload)
+            .send()
+            .await;
+        if !result.is_ok_and(|response| response.status().is_success()) {
+            tracing::warn!("Falló el aviso de cambio de estado del domicilio");
+        }
+    });
 }
 
 async fn courier_my_jobs(

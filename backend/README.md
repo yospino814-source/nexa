@@ -305,7 +305,7 @@ Todos, salvo `health`, exigen `Authorization: Bearer <JWT de Supabase>`. Los err
 | PUT | `/v1/users/{id}/role` | Modificar rol de usuario (protege al dueño de auto-degradarse) |
 | PUT | `/v1/users/{id}/status` | Activar o desactivar acceso de un usuario |
 | POST | `/v1/auth/login-attempt` | Registrar o verificar intento de login; tras 5 fallos en 15 min responde 429 |
-| GET | `/v1/products?branch_id=&q=&category_id=&usage=&archived=false&page=&page_size=` | Listado de productos con paginación y filtros (`inventory:read`) |
+| GET | `/v1/products?branch_id=&q=&category_id=&usage=&archived=false&active_only=true&in_stock_only=true&page=&page_size=` | Listado paginado. `active_only` exige producto activo y habilitado en la sede solicitada. `in_stock_only` exige unidades vendibles después de reservas, incluidos los productos compuestos (`inventory:read`) |
 | GET | `/v1/products/{id}?branch_id=` | Detalle completo de producto (`inventory:read`) |
 | POST | `/v1/products` | Crear nuevo producto `{name, sku?, barcode?, kind, usage, unit_measure_code, purchase_uom_code?, purchase_factor?, tax_code, cost_price?, base_price?, reorder_qty?, max_qty?, track_lots?, allow_price_override?, has_variants?, description?, alcohol_degrees?, volume_ml?}` (`inventory:adjust`) |
 | PUT | `/v1/products/{id}` | Actualizar producto (`inventory:adjust`) |
@@ -322,7 +322,7 @@ Todos, salvo `health`, exigen `Authorization: Bearer <JWT de Supabase>`. Los err
 | POST | `/v1/customers/{id}/unarchive` | Desarchivar cliente (`customers:write`) |
 | GET | `/v1/customers/{id}/purchases?page=&page_size=` | Historial de compras del cliente con formato de ventas (`customers:read`) |
 | GET | `/v1/customers/{id}/statement?from=&to=` | Estado de cuenta cronológico con cargos, abonos y devoluciones (`customers:read`) |
-| GET | `/v1/receivables?customer_id=&status=&overdue=` | Listado de cuentas por cobrar con días de mora (`customers:read`) |
+| GET | `/v1/receivables?customer_id=&branch_id=&status=&overdue=&due_in_days=` | Cuentas con saldo pendiente y días de mora (`customers:read`) |
 | GET | `/v1/receivables/summary?branch_id=` | Resumen de cartera: saldos, vencido, semana, mes, antigüedad y top deudores (`customers:read`) |
 | GET | `/v1/receivables/{id}` | Detalle de cuenta por cobrar con cuotas y abonos (`customers:read`) |
 | POST | `/v1/receivables/{id}/payments` | Registrar abono con aplicación a cuotas y caja (`credit:collect`) |
@@ -358,7 +358,7 @@ Módulo de cartera de clientes, cuotas y aplicación de abonos:
 
 | Método | Ruta | Permisos | Parámetros / Cuerpo | Códigos de error |
 |---|---|---|---|---|
-| `GET` | `/v1/receivables` | `customers:read` | Query: `customer_id` (UUID), `status` (`ABIERTA`, `PARCIAL`, `PAGADA`; por defecto abiertas y parciales), `overdue` (`true` filtra solo mora > 0) | 401, 403 |
+| `GET` | `/v1/receivables` | `customers:read` | Query: `customer_id` (UUID), `branch_id` (UUID), `status` (`ABIERTA`, `PARCIAL` u `OVERDUE`), `overdue=true` para mora, `due_in_days=N` para el próximo vencimiento pendiente exactamente en N días según la fecha local de la sede | 401, 403 |
 | `GET` | `/v1/receivables/summary` | `customers:read` | Query: `branch_id` (UUID, opcional). Retorna `total_balance`, `overdue_balance`, `due_this_week`, `collected_this_month`, `aging` (`al_dia`, `d1_30`, `d31_60`, `d61_90`, `d91_120`, `d120_mas`) y `top_debtors` (top 10 por saldo). | 401, 403 |
 | `GET` | `/v1/receivables/{id}` | `customers:read` | Path: `id` (UUID). Retorna datos de la cuenta, tabla de cuotas (`installments`) y pagos recibidos (`payments`). | 401, 403, 404 |
 | `POST` | `/v1/receivables/{id}/payments` | `credit:collect` | Path: `id` (UUID de la cuenta). Body JSON: `{ id, amount, method, reference }`. Aplica cuotas en cascada, valida límites, registra movimiento de caja en EFECTIVO (`ABONO_CARTERA`) y emite auditoría. | 400, 401, 403, 404, 409 (`IDEMPOTENCY_CONFLICT`, `RECEIVABLE_CLOSED`, `PAYMENT_NEEDS_OPEN_SESSION`), 422 (`PAYMENT_EXCEEDS_BALANCE`, `PAYMENT_METHOD_NOT_AVAILABLE`, `PAYMENT_REFERENCE_REQUIRED`) |

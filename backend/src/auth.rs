@@ -92,6 +92,7 @@ impl JwtValidator {
     /// Secreto fijo para las pruebas.
     #[cfg(test)]
     pub fn for_tests() -> Self {
+        init_crypto();
         Self::from_secret("secreto-solo-para-pruebas-0123456789abcdef")
     }
 
