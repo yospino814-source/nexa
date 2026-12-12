@@ -1,0 +1,102 @@
+use super::*;
+#[derive(Deserialize, Default)]
+pub struct Options {
+    channel: Option<String>,
+    title: Option<String>,
+    limit: Option<i64>,
+}
+pub async fn create(
+    State(a): State<App>,
+    Extension(i): Extension<Identity>,
+    Json(o): Json<Options>,
+) -> Result<(StatusCode, Json<Value>), Error> {
+    let title: String = o
+        .title
+        .as_deref()
+        .unwrap_or("Nueva consulta")
+        .trim()
+        .chars()
+        .take(70)
+        .collect();
+    let row=sqlx::query_scalar("insert into nexi_conversations as c(scope_id,branch_id,channel,title) values($1,$2,$3,$4) returning to_jsonb(c)-'scope_id'-'memory'")
+ .bind(i.scope).bind(i.branch).bind(o.channel.as_deref().unwrap_or("POS")).bind(title).fetch_one(&a.db).await?;
+    Ok((StatusCode::CREATED, Json(row)))
+}
+pub async fn list(
+    State(a): State<App>,
+    Extension(i): Extension<Identity>,
+    Query(o): Query<Options>,
+) -> Reply {
+    let rows=sqlx::query_scalar("select to_jsonb(c)-'scope_id'-'memory' from nexi_conversations c where scope_id=$1 and status='ACTIVE' and ($2::text is null or channel=$2) order by last_message_at desc limit 100")
+ .bind(i.scope).bind(o.channel).fetch_all(&a.db).await?;
+    Ok(Json(Value::Array(rows)))
+}
+pub async fn one(
+    State(a): State<App>,
+    Extension(i): Extension<Identity>,
+    Path(id): Path<Uuid>,
+) -> Reply {
+    Ok(Json(sqlx::query_scalar("select to_jsonb(c)-'scope_id'-'memory' from nexi_conversations c where scope_id=$1 and id=$2")
+ .bind(i.scope).bind(id).fetch_one(&a.db).await?))
+}
+pub async fn archive(
+    State(a): State<App>,
+    Extension(i): Extension<Identity>,
+    Path(id): Path<Uuid>,
+) -> Reply {
+    Ok(Json(sqlx::query_scalar("update nexi_conversations c set status='ARCHIVED',updated_at=now() where scope_id=$1 and id=$2 returning to_jsonb(c)-'scope_id'-'memory'")
+ .bind(i.scope).bind(id).fetch_one(&a.db).await?))
+}
+pub async fn messages(
+    State(a): State<App>,
+    Extension(i): Extension<Identity>,
+    Path(id): Path<Uuid>,
+    Query(o): Query<Options>,
+) -> Reply {
+    let _ = one(State(a.clone()), Extension(i.clone()), Path(id)).await?;
+    let mut rows=sqlx::query_scalar("select to_jsonb(m)-'turn_id'-'idempotency_key' from nexi_messages m join nexi_conversations c on c.id=m.conversation_id where c.scope_id=$1 and c.id=$2 order by m.created_at desc limit $3")
+ .bind(i.scope).bind(id).bind(o.limit.unwrap_or(100).clamp(1,200)).fetch_all(&a.db).await?;
+    rows.reverse();
+    Ok(Json(Value::Array(rows)))
+}
+pub async fn graph(State(a): State<App>, Extension(i): Extension<Identity>) -> Reply {
+    Ok(Json(
+        sqlx::query_scalar("select snapshot from nexi_graphs where scope_id=$1")
+            .bind(i.scope)
+            .fetch_optional(&a.db)
+            .await?
+            .unwrap_or(json!({})),
+    ))
+}
+pub async fn replace(
+    State(a): State<App>,
+    Extension(i): Extension<Identity>,
+    Json(data): Json<Value>,
+) -> Reply {
+    if !data.is_object() || data.to_string().len() > 512000 {
+        return Err(StatusCode::BAD_REQUEST.into());
+    }
+    sqlx::query("insert into nexi_graphs(scope_id,snapshot) values($1,$2) on conflict(scope_id) do update set snapshot=excluded.snapshot,refreshed_at=now()")
+ .bind(i.scope).bind(&data).execute(&a.db).await?;
+    Ok(Json(data))
+}
+pub async fn refresh(a: State<App>, i: Extension<Identity>, Json(data): Json<Value>) -> Reply {
+    if data == json!({}) {
+        sqlx::query("update nexi_graphs set refreshed_at=now() where scope_id=$1")
+            .bind(i.scope)
+            .execute(&a.db)
+            .await?;
+        graph(a, i).await
+    } else {
+        replace(a, i, Json(data)).await
+    }
+}
+pub async fn usage(State(a): State<App>, Extension(i): Extension<Identity>) -> Reply {
+    Ok(Json(sqlx::query_scalar("with day as (select date_trunc('day',now(),$2) as start),
+ calls as (select * from nexi_usage,day where scope_id=$1 and created_at>=start),
+ runs as (select * from nexi_tool_runs,day where scope_id=$1 and created_at>=start)
+ select jsonb_build_object('messages_today',count(distinct turn_id),'tokens_today',coalesce(sum(tokens),0),
+ 'daily_token_limit',$3::bigint,'avg_latency_ms',coalesce(avg(latency_ms),0)::bigint,
+ 'tool_runs_today',(select count(*) from runs),'tool_errors_today',(select count(*) from runs where not success)) from calls")
+ .bind(i.scope).bind(i.timezone).bind(i.limit).fetch_one(&a.db).await?))
+}

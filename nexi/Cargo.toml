@@ -1,0 +1,21 @@
+[package]
+name = "nexi"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+axum = { version = "0.8", features = ["macros"] }
+tokio = { version = "1", features = ["full"] }
+sqlx = { version = "0.8", features = ["runtime-tokio", "tls-native-tls", "postgres", "uuid", "chrono", "macros", "migrate", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+thiserror = "2"
+anyhow = "1"
+uuid = { version = "1", features = ["serde", "v4"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls"] }
+subtle = "2"
+sha2 = "0.10"
+base64 = "0.22"
+hmac = "0.12"
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
