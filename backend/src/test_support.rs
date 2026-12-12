@@ -8,7 +8,9 @@ use uuid::Uuid;
 use crate::auth::Claims;
 
 fn database_url() -> Option<String> {
-    dotenvy::dotenv().ok();
+    if std::env::var_os("DATABASE_URL").is_none() {
+        dotenvy::dotenv().ok();
+    }
     std::env::var("DATABASE_URL").ok()
 }
 

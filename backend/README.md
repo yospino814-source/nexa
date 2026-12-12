@@ -50,6 +50,10 @@ select u.id, b.tenant_id, null, public.tipo_id('ROL', 'DUENO') from u, b;
 
 ## NEXI Assistant (`/v1/assistant`)
 
+Con `NEXI_API_URL` y `NEXI_API_KEY` el POS delega chat, conversaciones, uso y grafo a la [API independiente](../nexi/README.md). Sin ambas variables mantiene el motor local. Los historiales se conservan en sus bases respectivas. Las vinculaciones de WhatsApp y el tablero del resumen diario permanecen en el POS.
+
+Configure un secreto independiente de al menos 32 bytes en `NEXI_CONNECTOR_SECRET`. El comando `nexa-backend nexi-tools` exporta el catálogo público de herramientas para registrarlo en NEXI. El conector es interno y no se consume desde el navegador.
+
 Todas las rutas requieren autenticación. Las consultas usan el negocio y la sede resueltos por la membresía con RLS. NEXI y sus herramientas son de solo lectura sobre los datos comerciales. Los dos envíos de chat comparten un límite en memoria de 20 solicitudes por minuto por negocio y usuario; al superarlo responden `429` con JSON (`code: NEXI_RATE_LIMIT`). El contador se reinicia al reiniciar el servidor y se aplica por instancia.
 
 Si todos los proveedores de análisis fallan, el chat responde `503` (`NEXI_PROVIDER_UNAVAILABLE`); si agota el tiempo, responde `504` (`NEXI_PROVIDER_TIMEOUT`). En ambos casos se puede reintentar y no se guarda una respuesta ficticia en la conversación. El backend registra el fallo por proveedor para el diagnóstico operativo.
@@ -57,6 +61,7 @@ Si todos los proveedores de análisis fallan, el chat responde `503` (`NEXI_PROV
 | Método | Ruta | Uso |
 |---|---|---|
 | `POST` | `/v1/assistant/chat` | Chat compatible con el panel; cuerpo `messages` y `branch_id` opcional. |
+| `GET` | `/v1/nexi/connector` | Solo servicios. Requiere secreto, carga firmada por HMAC y membresía vigente. |
 | `GET` | `/v1/assistant/conversations` | Lista conversaciones propias; filtros `branch_id` y `channel`. |
 | `POST` | `/v1/assistant/conversations` | Crea una conversación. |
 | `GET` | `/v1/assistant/conversations/{id}` | Obtiene una conversación propia. |

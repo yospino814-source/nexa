@@ -95,6 +95,10 @@ fn app(state: AppState) -> Router {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("nexi-tools") {
+        println!("{}", assistant::remote::catalog());
+        return Ok(());
+    }
     dotenvy::dotenv().ok();
     auth::init_crypto();
     tracing_subscriber::fmt()

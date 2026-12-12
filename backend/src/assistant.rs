@@ -22,6 +22,7 @@ pub mod memory;
 pub mod orchestrator;
 pub mod prompts;
 pub mod providers;
+pub mod remote;
 pub mod tools;
 pub mod usage;
 

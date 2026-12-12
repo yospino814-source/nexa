@@ -10,7 +10,7 @@ use crate::auth::Claims;
 use crate::error::{self, ApiError};
 use crate::tenancy;
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, serde::Deserialize)]
 pub struct NexiUsageStats {
     pub messages_today: i64,
     pub tokens_today: i64,

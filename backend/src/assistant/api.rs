@@ -59,21 +59,30 @@ pub(super) fn check_chat_rate(tenant: Uuid, user: Uuid) -> ApiResult<()> {
 }
 
 pub fn router() -> Router<AppState> {
-    Router::new()
-        .route("/v1/assistant/chat", post(legacy_chat))
-        .route(
-            "/v1/assistant/conversations",
-            get(list_conversations).post(create_conversation),
-        )
-        .route("/v1/assistant/conversations/{id}", get(get_conversation))
-        .route(
-            "/v1/assistant/conversations/{id}/messages",
-            get(list_messages).post(send_message),
-        )
-        .route(
-            "/v1/assistant/conversations/{id}/archive",
-            post(archive_conversation),
-        )
+    let core = if let Some(remote) = super::remote::Remote::configured() {
+        remote.routes()
+    } else {
+        Router::new()
+            .route("/v1/assistant/chat", post(legacy_chat))
+            .route(
+                "/v1/assistant/conversations",
+                get(list_conversations).post(create_conversation),
+            )
+            .route("/v1/assistant/conversations/{id}", get(get_conversation))
+            .route(
+                "/v1/assistant/conversations/{id}/messages",
+                get(list_messages).post(send_message),
+            )
+            .route(
+                "/v1/assistant/conversations/{id}/archive",
+                post(archive_conversation),
+            )
+            .route("/v1/assistant/usage", get(get_usage))
+            .route("/v1/assistant/graph", get(get_business_graph))
+            .route("/v1/assistant/graph/refresh", post(refresh_business_graph))
+    };
+    core.route("/v1/nexi/connector", get(super::remote::connector))
+        .route("/v1/assistant/digest", get(get_daily_digest))
         .route(
             "/v1/assistant/channels/whatsapp",
             get(list_whatsapp_links).post(link_whatsapp_phone),
@@ -86,10 +95,6 @@ pub fn router() -> Router<AppState> {
             "/v1/assistant/channels/whatsapp/{id}/verify",
             post(verify_whatsapp_phone),
         )
-        .route("/v1/assistant/usage", get(get_usage))
-        .route("/v1/assistant/digest", get(get_daily_digest))
-        .route("/v1/assistant/graph", get(get_business_graph))
-        .route("/v1/assistant/graph/refresh", post(refresh_business_graph))
 }
 
 // ------------------------------------------------------------------ Endpoint compatible /chat
@@ -528,8 +533,11 @@ async fn get_daily_digest(
         },
     )
     .await?;
-    let nexi_usage =
-        usage::get_usage_stats(&state.pool, &user.claims, cfg.daily_token_limit).await?;
+    let nexi_usage = if let Some(remote) = super::remote::Remote::configured() {
+        remote.usage(&state, &user.claims, q.branch_id).await?
+    } else {
+        usage::get_usage_stats(&state.pool, &user.claims, cfg.daily_token_limit).await?
+    };
     Ok(Json(DailyDigestResp {
         date: today.to_string(),
         dashboard: dash,
