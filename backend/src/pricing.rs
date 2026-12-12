@@ -321,7 +321,7 @@ pub fn price_cart(
         let eligible_indices: Vec<usize> = lines
             .iter()
             .enumerate()
-            .filter(|(_, l)| !l.overridden && !(p.skip_tier_lines && l.tier_id.is_some()))
+            .filter(|(_, l)| !(l.overridden || p.skip_tier_lines && l.tier_id.is_some()))
             .map(|(i, _)| i)
             .collect();
 

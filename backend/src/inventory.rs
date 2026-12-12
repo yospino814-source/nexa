@@ -1186,15 +1186,13 @@ pub async fn create_adjustment_tx(
 
     // Coherencia del signo
     match req.reason_code.as_str() {
-        "DANO" | "PERDIDA" | "ROBO" | "VENCIMIENTO" => {
-            if req.qty_delta >= Decimal::ZERO {
-                return Err(error::coded(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    "ADJUST_INVALID",
-                    "Este motivo exige una cantidad negativa (salida).",
-                    None,
-                ));
-            }
+        "DANO" | "PERDIDA" | "ROBO" | "VENCIMIENTO" if req.qty_delta >= Decimal::ZERO => {
+            return Err(error::coded(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "ADJUST_INVALID",
+                "Este motivo exige una cantidad negativa (salida).",
+                None,
+            ));
         }
         "CARGA_INICIAL" => {
             if req.qty_delta <= Decimal::ZERO {
