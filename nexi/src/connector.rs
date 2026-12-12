@@ -39,17 +39,36 @@ pub async fn register(db: &PgPool, id: Uuid, endpoint: &str) -> anyhow::Result<(
             !t.required_permission.is_empty() && t.parameters_schema["type"] == "object",
             "Invalid tool"
         );
-        sqlx::query("insert into nexi_tools(project_id,tool_name,description,parameters_schema,http_endpoint,required_permission)
- values($1,$2,$3,$4,$5,$6) on conflict(project_id,tool_name) do update set description=excluded.description,
- parameters_schema=excluded.parameters_schema,http_endpoint=excluded.http_endpoint,required_permission=excluded.required_permission")
- .bind(id).bind(t.tool_name).bind(t.description).bind(t.parameters_schema).bind(endpoint).bind(t.required_permission).execute(&mut *tx).await?;
+        sqlx::query(
+"insert into nexi_tools(project_id,tool_name,description,parameters_schema,http_endpoint,required_permission)
+             values($1,$2,$3,$4,$5,$6)
+             on conflict(project_id,tool_name) do update
+             set description=excluded.description,
+             parameters_schema=excluded.parameters_schema,http_endpoint=excluded.http_endpoint,required_permission=excluded.required_permission",
+)
+ .bind(id)
+.bind(t.tool_name)
+.bind(t.description)
+.bind(t.parameters_schema)
+.bind(endpoint)
+.bind(t.required_permission)
+.execute(&mut *tx).await?;
     }
     tx.commit().await?;
     Ok(())
 }
 pub async fn allowed(a: &App, i: &Identity) -> Result<Vec<Tool>, Error> {
-    Ok(sqlx::query_as("select * from nexi_tools where project_id=$1 and required_permission=any($2) order by tool_name")
- .bind(i.project).bind(&i.permissions).fetch_all(&a.db).await?)
+    Ok(sqlx::query_as(
+        "select *
+             from nexi_tools
+             where project_id=$1
+             and required_permission=any($2)
+             order by tool_name",
+    )
+    .bind(i.project)
+    .bind(&i.permissions)
+    .fetch_all(&a.db)
+    .await?)
 }
 async fn request(a: &App, i: &Identity, tools: &[Tool], call: &ToolCall) -> anyhow::Result<String> {
     let t = tools
@@ -93,7 +112,16 @@ pub async fn execute(
 ) -> Result<String, Error> {
     let started = Instant::now();
     let result = request(a, i, tools, call).await;
-    sqlx::query("insert into nexi_tool_runs(scope_id,turn_id,tool_name,success,latency_ms) values($1,$2,$3,$4,$5)")
- .bind(i.scope).bind(turn).bind(&call.name).bind(result.is_ok()).bind(started.elapsed().as_millis() as i64).execute(&a.db).await?;
+    sqlx::query(
+        "insert into nexi_tool_runs(scope_id,turn_id,tool_name,success,latency_ms)
+             values($1,$2,$3,$4,$5)",
+    )
+    .bind(i.scope)
+    .bind(turn)
+    .bind(&call.name)
+    .bind(result.is_ok())
+    .bind(started.elapsed().as_millis() as i64)
+    .execute(&a.db)
+    .await?;
     Ok(result.unwrap_or_else(|_| json!({"error":"Consulta no disponible"}).to_string()))
 }

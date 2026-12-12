@@ -54,8 +54,16 @@ pub async fn authenticate(
         .split_once('.')
         .and_then(|(id, _)| id.parse::<Uuid>().ok())
         .ok_or(StatusCode::UNAUTHORIZED)?;
-    let (hash,prompt,timezone,limit):(Vec<u8>,String,String,i64)=sqlx::query_as("select api_key_hash,system_prompt,timezone,daily_token_limit from nexi_projects where id=$1 and active")
- .bind(project).fetch_optional(&app.db).await?.ok_or(StatusCode::UNAUTHORIZED)?;
+    let (hash, prompt, timezone, limit): (Vec<u8>, String, String, i64) = sqlx::query_as(
+        "select api_key_hash,system_prompt,timezone,daily_token_limit
+             from nexi_projects
+             where id=$1
+             and active",
+    )
+    .bind(project)
+    .fetch_optional(&app.db)
+    .await?
+    .ok_or(StatusCode::UNAUTHORIZED)?;
     if !valid(key, &hash) {
         return Err(StatusCode::UNAUTHORIZED.into());
     }
@@ -76,10 +84,20 @@ pub async fn authenticate(
     permissions.sort();
     permissions.dedup();
     let group = format!("{:x}", Sha256::digest(permissions.join(",")));
-    let scope=sqlx::query_scalar("insert into nexi_scopes(project_id,external_tenant_id,external_user_id,branch,access_group)
- values($1,$2,$3,$4,$5) on conflict(project_id,external_tenant_id,external_user_id,branch,access_group)
- do update set branch=excluded.branch returning id")
- .bind(project).bind(&tenant).bind(&user).bind(branch.as_deref().unwrap_or_default()).bind(group).fetch_one(&app.db).await?;
+    let scope=sqlx::query_scalar(
+"insert into nexi_scopes(project_id,external_tenant_id,external_user_id,branch,access_group)
+             values($1,$2,$3,$4,$5)
+             on conflict(project_id,external_tenant_id,external_user_id,branch,access_group)
+             do update
+             set branch=excluded.branch
+             returning id",
+)
+ .bind(project)
+.bind(&tenant)
+.bind(&user)
+.bind(branch.as_deref().unwrap_or_default())
+.bind(group)
+.fetch_one(&app.db).await?;
     req.extensions_mut().insert(Identity {
         project,
         scope,

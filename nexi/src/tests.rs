@@ -115,9 +115,8 @@ async fn postgres_scope_graph_history_and_usage() {
     let other = project(&db).await;
     let (cfg, task) = fake_provider().await;
     let app = router(App {
-        db,
         cfg,
-        http: reqwest::Client::new(),
+        ..App::new(db).unwrap()
     });
     let graph = "/v1/graph";
     assert_eq!(

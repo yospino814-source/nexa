@@ -24,6 +24,7 @@ struct App {
     db: PgPool,
     http: reqwest::Client,
     cfg: NexiConfig,
+    turns: std::sync::Arc<tokio::sync::Semaphore>,
 }
 impl App {
     fn new(db: PgPool) -> anyhow::Result<Self> {
@@ -32,7 +33,12 @@ impl App {
             .redirect(reqwest::redirect::Policy::none())
             .timeout(cfg.timeout)
             .build()?;
-        Ok(Self { db, http, cfg })
+        Ok(Self {
+            db,
+            http,
+            cfg,
+            turns: std::sync::Arc::new(tokio::sync::Semaphore::new(4)),
+        })
     }
 }
 #[derive(Debug)]
