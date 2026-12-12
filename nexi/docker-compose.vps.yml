@@ -1,0 +1,45 @@
+name: nexi
+services:
+  nexi-db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: nexi
+      POSTGRES_DB: nexi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD}
+    networks: [private]
+    volumes:
+      - data:/var/lib/postgresql/data
+    mem_limit: 512m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "nexi", "-d", "nexi"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  nexi-api:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://nexi:${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD}@nexi-db:5432/nexi
+    networks:
+      private: {}
+      shared:
+        aliases: [nexi-api]
+    depends_on:
+      nexi-db:
+        condition: service_healthy
+    mem_limit: 512m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8090/v1/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+networks:
+  private:
+    internal: true
+  shared:
+    external: true
+    name: n8n_evoapi
+volumes:
+  data:

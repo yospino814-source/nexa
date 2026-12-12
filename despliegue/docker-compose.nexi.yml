@@ -1,0 +1,11 @@
+# Optional overlay for installations sharing the n8n network.
+services:
+  api:
+    networks:
+      default: {}
+      nexi_shared:
+        aliases: [nexa-api]
+networks:
+  nexi_shared:
+    external: true
+    name: n8n_evoapi
