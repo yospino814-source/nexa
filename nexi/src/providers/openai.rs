@@ -145,6 +145,7 @@ pub async fn complete_openai_compatible(
                 .unwrap_or("{}");
             let arguments = serde_json::from_str::<Value>(raw_args).unwrap_or_else(|_| json!({}));
             tool_calls.push(ToolCall {
+                thought_signature: None,
                 id,
                 name: name.to_string(),
                 arguments,

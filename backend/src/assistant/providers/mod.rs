@@ -107,7 +107,7 @@ impl NexiConfig {
             api_key,
             model: env_trimmed("NEXI_MODEL_GEMINI")
                 .or_else(|| env_trimmed("NEXA_ASSISTANT_MODEL"))
-                .unwrap_or_else(|| "gemini-2.5-flash".into()),
+                .unwrap_or_else(|| "gemini-3.1-flash-lite".into()),
             base_url: env_trimmed("GEMINI_BASE_URL")
                 .unwrap_or_else(|| "https://generativelanguage.googleapis.com".into())
                 .trim_end_matches('/')
@@ -117,8 +117,7 @@ impl NexiConfig {
         let groq = env_trimmed("GROQ_API_KEY").map(|api_key| ProviderEndpoint {
             kind: ProviderKind::Groq,
             api_key,
-            model: env_trimmed("NEXI_MODEL_GROQ")
-                .unwrap_or_else(|| "llama-3.3-70b-versatile".into()),
+            model: env_trimmed("NEXI_MODEL_GROQ").unwrap_or_else(|| "openai/gpt-oss-120b".into()),
             base_url: env_trimmed("GROQ_BASE_URL")
                 .unwrap_or_else(|| "https://api.groq.com/openai".into())
                 .trim_end_matches('/')
@@ -129,7 +128,7 @@ impl NexiConfig {
             kind: ProviderKind::OpenRouter,
             api_key,
             model: env_trimmed("NEXI_MODEL_OPENROUTER")
-                .unwrap_or_else(|| "meta-llama/llama-3.3-70b-instruct:free".into()),
+                .unwrap_or_else(|| "google/gemma-4-26b-a4b-it:free".into()),
             base_url: env_trimmed("OPENROUTER_BASE_URL")
                 .unwrap_or_else(|| "https://openrouter.ai/api".into())
                 .trim_end_matches('/')
@@ -139,8 +138,7 @@ impl NexiConfig {
         let deepseek = env_trimmed("DEEPSEEK_API_KEY").map(|api_key| ProviderEndpoint {
             kind: ProviderKind::DeepSeek,
             api_key,
-            model: env_trimmed("NEXI_MODEL_DEEPSEEK")
-                .unwrap_or_else(|| "deepseek-chat".into()),
+            model: env_trimmed("NEXI_MODEL_DEEPSEEK").unwrap_or_else(|| "deepseek-chat".into()),
             base_url: env_trimmed("DEEPSEEK_BASE_URL")
                 .unwrap_or_else(|| "https://api.deepseek.com".into())
                 .trim_end_matches('/')
@@ -150,8 +148,7 @@ impl NexiConfig {
         let openai = env_trimmed("OPENAI_API_KEY").map(|api_key| ProviderEndpoint {
             kind: ProviderKind::OpenAi,
             api_key,
-            model: env_trimmed("NEXI_MODEL_OPENAI")
-                .unwrap_or_else(|| "gpt-4o-mini".into()),
+            model: env_trimmed("NEXI_MODEL_OPENAI").unwrap_or_else(|| "gpt-4o-mini".into()),
             base_url: env_trimmed("OPENAI_BASE_URL")
                 .unwrap_or_else(|| "https://api.openai.com".into())
                 .trim_end_matches('/')
@@ -205,6 +202,8 @@ pub struct ToolCall {
     pub id: String,
     pub name: String,
     pub arguments: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thought_signature: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -237,7 +236,9 @@ pub struct TokenUsage {
 impl TokenUsage {
     pub fn accumulate(&mut self, other: TokenUsage) {
         self.prompt_tokens = self.prompt_tokens.saturating_add(other.prompt_tokens);
-        self.completion_tokens = self.completion_tokens.saturating_add(other.completion_tokens);
+        self.completion_tokens = self
+            .completion_tokens
+            .saturating_add(other.completion_tokens);
         self.total_tokens = self.total_tokens.saturating_add(other.total_tokens);
         self.cache_hit_tokens = self.cache_hit_tokens.saturating_add(other.cache_hit_tokens);
     }

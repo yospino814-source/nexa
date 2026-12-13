@@ -59,12 +59,11 @@ pub async fn complete(
                     parts.push(json!({ "text": t }));
                 }
                 for c in calls {
-                    parts.push(json!({
-                        "functionCall": {
-                            "name": c.name,
-                            "args": c.arguments
-                        }
-                    }));
+                    let mut part = json!({"functionCall": {"name": c.name, "args": c.arguments}});
+                    if let Some(signature) = &c.thought_signature {
+                        part["thoughtSignature"] = json!(signature);
+                    }
+                    parts.push(part);
                 }
                 contents.push(json!({ "role": "model", "parts": parts }));
             }
@@ -168,6 +167,10 @@ pub async fn complete(
                 id: format!("gem_{}", Uuid::new_v4().simple()),
                 name: name.to_string(),
                 arguments: args,
+                thought_signature: p
+                    .get("thoughtSignature")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
             });
         }
     }
