@@ -7,6 +7,12 @@ publico: true
 
 # Qué es Nexa
 
+> producto | NEXA es un punto de venta para tiendas, minimercados, licoreras y restaurantes. Funciona desde el navegador del celular, la tableta o el computador.
+> inventario | El inventario permite consultar existencias, vencimientos, stock bajo y movimientos de productos.
+> pedidos | NEXA organiza los pedidos por WhatsApp en un tablero de domicilios. Consulte con soporte la configuración para su negocio.
+> facturacion | NEXA ofrece facturación electrónica DIAN. La modalidad depende del plan.
+> pagos | Puede registrar cobros en efectivo, por Nequi, datáfono o transferencia.
+
 Nexa es un punto de venta en la nube para tiendas de barrio, licoreras, minimercados
 y restaurantes en Colombia. Se usa desde el navegador del computador, la tableta o el
 celular: no hay nada que instalar.

@@ -7,6 +7,8 @@ publico: true
 
 # Lo que todavía no está
 
+> pendientes | Todavía no están disponibles el enlace de pago Bold, los recordatorios automáticos de fiado, la venta por peso, los cobros sin internet ni las comandas por estación. No hay fecha confirmada.
+
 Estas funciones están en camino y **no se anuncian como disponibles**: si alguien
 pregunta por ellas, hay que decir que todavía no están y ofrecer avisar cuando
 salgan.

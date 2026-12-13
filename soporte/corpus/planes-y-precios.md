@@ -7,6 +7,8 @@ publico: true
 
 # Planes y precios
 
+> restaurante | Para su restaurante, el plan Negocio incluye mesas y cuentas abiertas. ¿Quiere gestionar las mesas o recibir pedidos por WhatsApp?
+
 Los precios van sin IVA; el impuesto se suma encima. Son cuatro planes mensuales:
 
 | Plan | Precio al mes | Sedes | Usuarios |

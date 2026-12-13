@@ -154,10 +154,6 @@ pub async fn chat(
         }
     }
 
-    let Some(llm) = state.llm.as_ref() else {
-        return Err(ChatError::Unavailable);
-    };
-
     // Los dos topes se cuentan siempre, sin cortocircuito: un intento cuenta
     // igual para el global aunque esa sesión ya esté cortada.
     let cupo_sesion = state.limiter.permitir_sesion(&request.session_id);
@@ -172,6 +168,19 @@ pub async fn chat(
         return Err(ChatError::RateLimited);
     }
 
+    if let Some(answer) = turns
+        .last()
+        .and_then(|turn| crate::tarifas::consultar(&state.corpus, &turn.content))
+    {
+        return Ok(Json(answer));
+    }
+    let Some(llm) = state.llm.as_ref() else {
+        return turns
+            .last()
+            .and_then(|t| crate::orientacion::consultar(&state.corpus, &t.content))
+            .map(Json)
+            .ok_or(ChatError::Unavailable);
+    };
     let system = system_prompt(&state.corpus);
 
     // Se reserva antes de llamar: consultar y cobrar al volver deja que N
@@ -313,7 +322,10 @@ factura emitida, un reclamo o un cobro), no la resuelva: explique que eso lo ve 
 equipo por WhatsApp y termine la respuesta con [[escalar]].\n\
 5. No pida datos personales, ni cédula, ni claves, ni datos de tarjetas.\n\
 6. No prometa fechas de funciones que todavía no existen: el corpus dice cuáles son.\n\
-7. Responda en 6 líneas o menos, salvo que pidan un detalle puntual que exija más. Si \
+7. Responda primero la pregunta en dos a cuatro líneas. Use el contexto, evite repetir \
+su presentación y haga como máximo una pregunta útil. No afirme haber transferido a \
+nadie ni diagnostique fallos técnicos. Para restaurantes distinga mesas, pedidos y \
+atención humana. Nunca prometa operar el local. Si \
 enumera, cinco ítems y nada más.\n\
 8. Si el visitante comparte un dato personal (cédula, teléfono, tarjeta), no lo repita \
 en la respuesta: si lo necesita para algo, dígale que siga por WhatsApp.\n\

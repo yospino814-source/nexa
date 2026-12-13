@@ -10,6 +10,8 @@ pub mod corpus;
 pub mod guardrails;
 pub mod limitador;
 pub mod llm;
+mod orientacion;
+mod tarifas;
 
 use std::sync::Arc;
 use std::time::Duration;

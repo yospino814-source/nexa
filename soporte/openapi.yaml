@@ -120,7 +120,8 @@ paths:
                 $ref: "#/components/schemas/Error"
         "503":
           description: |
-            Servicio apagado o sin clave del modelo configurada. Con
+            Servicio apagado o consulta sin ficha disponible cuando falta el modelo.
+            Las tarifas directas y las fichas públicas pueden responder 200 sin modelo. Con
             `SUPPORT_ENABLED=false` responde 503 siempre, incluso si el cuerpo viene
             ilegíble: el interruptor se mira antes de parsear, así que gana sobre el 400.
           content:

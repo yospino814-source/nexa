@@ -7,6 +7,8 @@ publico: true
 
 # Primeros pasos
 
+> inicio | Puede probar NEXA durante 14 días sin tarjeta. Si ya tiene sus productos en Excel, puede cargarlos al empezar.
+
 1. Se empieza con 14 días de prueba gratis, sin tarjeta. Se pide por WhatsApp desde
    la página o se crea la cuenta y se elige el plan.
 2. Si el negocio ya tiene los productos en Excel, se cargan al empezar para no

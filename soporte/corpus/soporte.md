@@ -7,6 +7,10 @@ publico: true
 
 # Cómo pedir ayuda
 
+> saludo | ¡Hola! Soy Nexi, el asistente de NEXA. Puedo orientarle sobre planes, precios y primeros pasos. ¿Qué desea consultar?
+> capacidades | Puedo ayudarle a comparar planes, consultar precios y entender cómo gestionar ventas, inventario o pedidos con NEXA. ¿Qué tipo de negocio tiene?
+> asesor | Para revisar su caso necesita ayuda del equipo de soporte. Use el botón de contacto de la página de NEXA en horario de oficina. No comparta contraseñas ni códigos.
+
 Este bot responde dudas generales sobre Nexa: qué es, qué incluye cada plan,
 cuánto cuesta, cómo se factura electrónicamente y cómo se empieza.
 

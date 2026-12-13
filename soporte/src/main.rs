@@ -23,7 +23,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     if config.llm.is_none() {
-        warn!("SUPPORT_LLM_API_KEY vacía: /v1/soporte/chat va a responder 503");
+        warn!("Sin proveedor IA, solo están disponibles tarifas y fichas de orientación");
     }
     if config.turnstile_secret.is_none() {
         warn!("SUPPORT_TURNSTILE_SECRET vacía: verificación anti-bots desactivada");
