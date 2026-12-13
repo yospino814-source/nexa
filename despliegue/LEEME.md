@@ -1,5 +1,19 @@
 # Publicar Nexa POS en el VPS
 
+## VPS con Caddy existente en n8n-instalacion
+
+Desde `despliegue`, compruebe que Caddy y n8n pertenecen a `n8n_evoapi`. Conserve las imágenes anteriores y el proyecto Compose actual. Valide la configuración sin imprimir los valores interpolados.
+
+```sh
+docker network inspect n8n_evoapi --format '{{.Name}}'
+docker compose -f docker-compose.yml -f docker-compose.nexi.yml config -q
+docker compose -f docker-compose.yml -f docker-compose.nexi.yml up -d --build db api web soporte
+```
+
+Al especificar los cuatro servicios se evita arrancar un segundo Caddy. El PostgreSQL del POS permanece en la red privada. Traslade las rutas del Caddyfile al proxy existente conservando el recorte de `/soporte` y sustituya los hosts internos `web`, `api` y `soporte` por `nexa-web`, `nexa-api` y `nexa-soporte` con los mismos puertos. No publique el puerto de soporte en el host. Valide la configuración antes de recargar Caddy.
+
+Compruebe desde n8n `GET http://nexa-soporte:8081/v1/health`. Verifique `enabled`, `corpus.sections`, `turnstile` y `llm` por separado. Un HTTP 200 de salud permite que el modelo esté desactivado. Consulte [el piloto](n8n/PILOTO.md) antes de publicar cambios. Para revertir, restaure las imágenes y el Compose anteriores del mismo proyecto, recree solo los servicios modificados y restaure las rutas previas del proxy. Conserve los volúmenes de datos.
+
 Guía para instalar Nexa en un VPS con 8 GB de RAM y 4 vCPU.
 
 **Estado:** Nexa corre 100% autocontenido en el VPS con **PostgreSQL 17 en Docker** y **autenticación propia en Rust** (Argon2 + JWT HS256 + refresh token rotativo en cookie `HttpOnly` + correos por Resend). No requiere Supabase.

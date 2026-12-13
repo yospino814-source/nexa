@@ -1,5 +1,15 @@
 # Optional overlay for installations sharing the n8n network.
 services:
+  web:
+    networks:
+      default: {}
+      nexi_shared:
+        aliases: [nexa-web]
+  soporte:
+    networks:
+      default: {}
+      nexi_shared:
+        aliases: [nexa-soporte]
   api:
     networks:
       default: {}
