@@ -1,6 +1,8 @@
 # Automatizaciones NEXI en n8n
 
-Instancia: https://n8n.uniguajiranfc.tech. Los flujos siguientes existen como borradores. Antes de publicarlos, configure una identidad de integración autorizada para NEXA, un destinatario por negocio y sede, y las credenciales de Evolution. Ningún secreto se guarda en este repositorio.
+El [piloto de soporte por WhatsApp](PILOTO.md) está separado del flujo activo. Los subflujos de envío y errores ya están activos. Los cuatro flujos programados de la tabla siguen sin publicarse.
+
+Instancia: https://n8n.uniguajiranfc.tech. Antes de publicar las automatizaciones pendientes, configure una identidad de integración autorizada para NEXA, un destinatario por negocio y sede, y las credenciales de Evolution. Ningún secreto se guarda en este repositorio.
 
 | ID | Flujo | Función |
 |---|---|---|
