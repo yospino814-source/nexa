@@ -14,36 +14,7 @@ pub fn consultar(corpus: &Corpus, pregunta: &str) -> Option<ChatResponse> {
         .sections()
         .iter()
         .find(|s| s.id == "planes-y-precios")?;
-    let (intro, tabla) = seccion
-        .body
-        .split_once("| Plan | Precio al mes | Sedes | Usuarios |")?;
-    if !intro.contains("sin IVA") {
-        return None;
-    }
-    let mut planes = Vec::new();
-    for fila in tabla
-        .trim()
-        .lines()
-        .skip(1)
-        .take_while(|l| l.starts_with('|'))
-    {
-        let campos: Vec<_> = fila.trim_matches('|').split('|').map(str::trim).collect();
-        let [nombre, precio, _, _] = campos.as_slice() else {
-            return None;
-        };
-        let monto = precio
-            .strip_prefix('$')?
-            .replace('.', "")
-            .parse::<u64>()
-            .ok()?;
-        if monto == 0 || nombre.is_empty() || planes.iter().any(|(n, _)| n == nombre) {
-            return None;
-        }
-        planes.push((*nombre, *precio));
-    }
-    if planes.len() != 4 {
-        return None;
-    }
+    let planes = tabla(seccion)?;
     let consulta = palabras.join(" ");
     let elegido = planes.iter().find(|(nombre, _)| {
         let nombre = nombre.to_lowercase();
@@ -92,6 +63,40 @@ pub fn consultar(corpus: &Corpus, pregunta: &str) -> Option<ChatResponse> {
         }],
         escalate: false,
     })
+}
+
+pub(crate) fn tabla(seccion: &crate::corpus::Section) -> Option<Vec<(&str, &str)>> {
+    let (intro, tabla) = seccion
+        .body
+        .split_once("| Plan | Precio al mes | Sedes | Usuarios |")?;
+    if !intro.contains("sin IVA") {
+        return None;
+    }
+    let mut planes = Vec::new();
+    for fila in tabla
+        .trim()
+        .lines()
+        .skip(1)
+        .take_while(|l| l.starts_with('|'))
+    {
+        let campos: Vec<_> = fila.trim_matches('|').split('|').map(str::trim).collect();
+        let [nombre, precio, _, _] = campos.as_slice() else {
+            return None;
+        };
+        let monto = precio
+            .strip_prefix('$')?
+            .replace('.', "")
+            .parse::<u64>()
+            .ok()?;
+        if monto == 0 || nombre.is_empty() || planes.iter().any(|(n, _)| n == nombre) {
+            return None;
+        }
+        planes.push((*nombre, *precio));
+    }
+    if planes.len() != 4 {
+        return None;
+    }
+    Some(planes)
 }
 
 #[cfg(test)]

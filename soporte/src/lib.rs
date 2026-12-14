@@ -57,6 +57,7 @@ pub fn app(state: Arc<AppState>) -> Router {
         .route("/v1/health", get(health))
         .route("/v1/soporte/config", get(config_publica))
         .route("/v1/soporte/chat", post(chat::chat))
+        .route("/v1/soporte/conocimiento/{tema}", get(conocimiento))
         .with_state(state);
 
     // Página de prueba con el chat real, para mirar a mano cómo responde el
@@ -82,6 +83,53 @@ async fn config_publica(State(state): State<Arc<AppState>>) -> Json<serde_json::
     Json(json!({
         "turnstile_site_key": state.config.turnstile_site_key,
     }))
+}
+
+/// Lectura de documentos públicos para herramientas de n8n. No recibe conversaciones.
+async fn conocimiento(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Path(tema): axum::extract::Path<String>,
+) -> Result<Json<serde_json::Value>, axum::http::StatusCode> {
+    use axum::http::StatusCode;
+    if !state.config.enabled {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let ids: &[&str] = match tema.as_str() {
+        "planes" => &["planes-y-precios"],
+        "producto" => &[
+            "que-es-nexa",
+            "lo-que-todavia-no-esta",
+            "primeros-pasos",
+            "facturacion-electronica",
+            "soporte",
+        ],
+        _ => return Err(StatusCode::NOT_FOUND),
+    };
+    let mut fuentes = Vec::new();
+    let mut datos = json!({"tema":tema});
+    for id in ids {
+        let s = state
+            .corpus
+            .sections()
+            .iter()
+            .find(|s| s.id == *id)
+            .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+        if *id == "planes-y-precios" {
+            let tabla = tarifas::tabla(s).ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+            datos["planes"] = json!(
+                tabla
+                    .into_iter()
+                    .map(|(nombre, precio)| {
+                        json!({"nombre":nombre,"mensual_cop_sin_iva":precio})
+                    })
+                    .collect::<Vec<_>>()
+            );
+        }
+        fuentes
+            .push(json!({"id":s.id,"titulo":s.title,"actualizado":s.updated,"contenido":s.body}));
+    }
+    datos["fuentes"] = json!(fuentes);
+    Ok(Json(datos))
 }
 
 async fn health(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {

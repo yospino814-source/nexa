@@ -11,6 +11,46 @@ servers:
     description: Mismo dominio, detrás de Caddy (el prefijo /soporte lo quita el proxy).
 
 paths:
+  /v1/soporte/conocimiento/{tema}:
+    get:
+      summary: Consulta pública para agentes de n8n sin invocar un modelo
+      parameters:
+        - in: path
+          name: tema
+          required: true
+          schema: { type: string, enum: [planes, producto] }
+      responses:
+        "200":
+          description: Documentos públicos del tema y tarifas para planes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tema, fuentes]
+                properties:
+                  tema: { type: string }
+                  planes:
+                    type: array
+                    items:
+                      type: object
+                      required: [nombre, mensual_cop_sin_iva]
+                      properties:
+                        nombre: { type: string }
+                        mensual_cop_sin_iva: { type: string, example: "$50.000" }
+                  fuentes:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, titulo, actualizado, contenido]
+                      properties:
+                        id: { type: string }
+                        titulo: { type: string }
+                        actualizado: { type: string }
+                        contenido: { type: string }
+        "404":
+          description: Tema desconocido
+        "503":
+          description: Soporte desactivado o corpus incompleto
   /v1/health:
     get:
       summary: Estado del servicio

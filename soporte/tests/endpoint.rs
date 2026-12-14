@@ -29,6 +29,38 @@ fn ip(texto: &str) -> SocketAddr {
     texto.parse().expect("dirección")
 }
 
+#[tokio::test]
+async fn herramientas_publicas_sin_modelo() {
+    let estado = |enabled| {
+        let mut config = config_de_prueba();
+        config.enabled = enabled;
+        Arc::new(AppState::new(
+            config,
+            Corpus::load("corpus", 48_000).unwrap(),
+            None,
+        ))
+    };
+    let planes = "/v1/soporte/conocimiento/planes";
+    let (status, datos, _) = pedir(estado(true), get(planes)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(datos["planes"].as_array().unwrap().len(), 4);
+    assert_eq!(datos["planes"][0]["mensual_cop_sin_iva"], "$50.000");
+    assert_eq!(datos["fuentes"][0]["id"], "planes-y-precios");
+    let (_, producto, _) = pedir(estado(true), get("/v1/soporte/conocimiento/producto")).await;
+    assert_eq!(producto["fuentes"].as_array().unwrap().len(), 5);
+    for (enabled, ruta, esperado) in [
+        (false, planes, StatusCode::SERVICE_UNAVAILABLE),
+        (
+            true,
+            "/v1/soporte/conocimiento/privado",
+            StatusCode::NOT_FOUND,
+        ),
+    ] {
+        let resp = app(estado(enabled)).oneshot(get(ruta)).await.unwrap();
+        assert_eq!(resp.status(), esperado);
+    }
+}
+
 fn corpus_de_prueba() -> Corpus {
     let dir = std::env::temp_dir().join(format!(
         "corpus-endpoint-{}-{:?}",
