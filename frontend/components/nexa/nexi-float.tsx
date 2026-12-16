@@ -100,7 +100,7 @@ export function NexiFloat() {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, thinking, open]);
 
-  if (!canUseNexi || pathname === "/nexi") {
+  if (!canUseNexi || pathname === "/nexi" || pathname === "/pos") {
     return null;
   }
 

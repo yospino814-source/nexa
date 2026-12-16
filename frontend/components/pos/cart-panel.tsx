@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 
 import { NxIcon } from "@/components/nexa/nx";
-import { api, friendlyError } from "@/lib/api";
+import { productImageUrl } from "@/lib/product-image";
+import { ProductArt } from "./product-art";
+import { api, friendlyError, type CatalogItem } from "@/lib/api";
 import { useBusinessInfo } from "@/lib/api/use-business";
 import { formatCOP, taxLabel } from "@/lib/format";
 import { linePrice, toSaleItems, useCart, type CartLine } from "@/lib/stores/cart";
@@ -22,6 +24,7 @@ const plural = (n: number) => `${n} ${n === 1 ? "unidad" : "unidades"}`;
 
 /** Ticket "Venta directa" del diseño: líneas, entrega, identificación y total. */
 export function CartPanel({
+  catalog = [],
   onCharge,
   customerDialogOpen: controlledDialogOpen,
   onCustomerDialogOpenChange: setControlledDialogOpen,
@@ -32,6 +35,7 @@ export function CartPanel({
   ticketWidth = 80,
   requireNote = false,
 }: {
+  catalog?: CatalogItem[];
   onCharge: () => void;
   customerDialogOpen?: boolean;
   onCustomerDialogOpenChange?: (open: boolean) => void;
@@ -159,6 +163,7 @@ export function CartPanel({
         </button>
       </div>
 
+      <div className="pvbody">
       {requireNote && (
         <div className="pvordernote pvwho">
           {customer ? (
@@ -183,16 +188,55 @@ export function CartPanel({
         </div>
       )}
 
-      <div className="pvbody">
+        <div className="pv-customer">
+            <div className="pvfield">
+              <div className="pvidrow">
+                <div className="pvbox">
+                  {customer ? (
+                    <>
+                      <b>{customer.name}</b>
+                      <small>
+                        {customer.doc_type && customer.doc_number
+                          ? `${customer.doc_type} ${customer.doc_number}${customer.dv ? `-${customer.dv}` : ""}`
+                          : "Sin documento"}
+                      </small>
+                    </>
+                  ) : (
+                    <b>Consumidor final</b>
+                  )}
+                </div>
+                {customer && (
+                  <button
+                    type="button"
+                    className="pvchipbtn"
+                    aria-label="Quitar cliente"
+                    onClick={() => setCustomer(null)}
+                  >
+                    <NxIcon name="close" size={14} />
+                  </button>
+                )}
+                <button type="button" className="pvchipbtn" onClick={() => setDialogOpen(true)} title="F4">
+                  {customer ? "Cambiar" : "Cliente (F4)"}
+                </button>
+                {!empty && !couponCode && !couponOpen && (
+                  <button type="button" className="pvchipbtn" onClick={() => setCouponOpen(true)}>
+                    Cupón
+                  </button>
+                )}
+              </div>
+            </div>
+        </div>
         {empty ? (
           <div className="pvempty" data-cart-target>
             <NxIcon name="bag" size={28} />
-            <b>Agregá productos</b>
-            <span>Escaneá o tocá un producto del catálogo.</span>
+            <b>Agrega productos</b>
+            <span>Escanea o toca un producto del catálogo.</span>
           </div>
         ) : (
           <ul className="pvlines" data-cart-target>
             {lines.map((line, index) => {
+              const product = catalog.find(item => item.product_id === line.productId);
+              const photo = product && productImageUrl(product.product_id, product.image_version);
               const ql = quote?.lines[index];
               const promoAmount = Number(ql?.discount.promotion ?? 0) + Number(ql?.discount.order ?? 0);
               const promoName = ql?.promotion_id ? promoNames.get(ql.promotion_id) : null;
@@ -212,6 +256,12 @@ export function CartPanel({
                   onClick={() => select(line.key)}
                 >
                   <div className="pvlmain">
+                    <span className="pv-thumb" aria-hidden="true">
+                      {photo ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={photo} alt="" loading="lazy" />
+                      ) : <ProductArt name={line.name} category={product?.category ?? null} muted={false} height={40} bare />}
+                    </span>
                     <div className="pvlname">
                       <b>{line.name}</b>
                     </div>
@@ -362,10 +412,10 @@ export function CartPanel({
               </>
             )}
 
-            <label className="pvfield">
-              <span>Observación del pedido (opcional)</span>
+            <label className="pvfield pv-order-comment">
+              <span><NxIcon name="pencil" size={14} /> Observación del pedido</span>
               <textarea
-                rows={2}
+                rows={orderNote ? 2 : 1}
                 maxLength={NOTE_MAX}
                 value={orderNote}
                 onChange={(e) => setOrderNote(e.target.value)}
@@ -373,42 +423,6 @@ export function CartPanel({
               />
             </label>
 
-            <div className="pvfield">
-              <div className="pvidrow">
-                <div className="pvbox">
-                  {customer ? (
-                    <>
-                      <b>{customer.name}</b>
-                      <small>
-                        {customer.doc_type && customer.doc_number
-                          ? `${customer.doc_type} ${customer.doc_number}${customer.dv ? `-${customer.dv}` : ""}`
-                          : "Sin documento"}
-                      </small>
-                    </>
-                  ) : (
-                    <b>Consumidor final</b>
-                  )}
-                </div>
-                {customer && (
-                  <button
-                    type="button"
-                    className="pvchipbtn"
-                    aria-label="Quitar cliente"
-                    onClick={() => setCustomer(null)}
-                  >
-                    <NxIcon name="close" size={14} />
-                  </button>
-                )}
-                <button type="button" className="pvchipbtn" onClick={() => setDialogOpen(true)} title="F4">
-                  {customer ? "Cambiar" : "Cliente (F4)"}
-                </button>
-                {!couponCode && !couponOpen && (
-                  <button type="button" className="pvchipbtn" onClick={() => setCouponOpen(true)}>
-                    Cupón
-                  </button>
-                )}
-              </div>
-            </div>
             {(couponCode || couponOpen) && (
               <div className="pvfield">
                 {couponCode ? (
@@ -455,6 +469,12 @@ export function CartPanel({
 
       <div className="pvtf" style={quoteLoading ? { opacity: 0.6 } : undefined}>
         {quoteError && <p className="pvwarn">{quoteError}</p>}
+        {!empty && quote && (
+          <div className="pvrow">
+            <span>Subtotal</span>
+            <span>{formatCOP(Number(quote.subtotal_gross))}</span>
+          </div>
+        )}
         {discount > 0 && (
           <div className="pvrow">
             <span>Descuentos</span>
@@ -477,12 +497,12 @@ export function CartPanel({
           <span>Total · {plural(units)}</span>
           <b>{formatCOP(total)}</b>
         </div>
-        <div className="pvtaxnote">
+        <div hidden={empty} className="pvtaxnote">
           {tax > 0 ? "Los impuestos se suman al precio de cada producto." : "Esta venta no lleva impuestos."}
         </div>
-        {missingAddress && <div className="pvtaxnote">Escribí la dirección de entrega para cobrar.</div>}
+        {missingAddress && <div className="pvtaxnote">Escribe la dirección de entrega para cobrar.</div>}
         {missingNote && !empty && (
-          <div className="pvtaxnote pvneed">Escribí el nombre de quien pide para cobrar.</div>
+          <div className="pvtaxnote pvneed">Escribe el nombre de quien pide para cobrar.</div>
         )}
         <button
           type="button"
@@ -491,7 +511,7 @@ export function CartPanel({
           disabled={empty || !quote || quoteLoading || missingAddress || missingNote}
           title="F9"
         >
-          Cobrar {formatCOP(total)}
+          <NxIcon name="receipt" size={19} /> Cobrar {formatCOP(total)} <kbd>F9</kbd>
         </button>
         <div className="pvtfacts">
           <HeldSales branchId={branch.id} />

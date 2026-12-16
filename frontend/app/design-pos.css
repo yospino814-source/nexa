@@ -409,3 +409,117 @@ dialog.pvmodal,dialog.fastpay{margin:auto}
 .pvstep{display:inline-flex;align-items:center;border:1px solid #d5d8e0;border-radius:12px;overflow:hidden}
 .pv .pvstep button,.pvmodal .pvstep button{width:44px;height:44px;border:0;background:#fff;font-size:20px;font-weight:600}
 .pvstep b{min-width:44px;text-align:center;font-size:18px;font-variant-numeric:tabular-nums}
+
+/* NEXACOR — el catálogo y el ticket comparten el alto disponible. */
+.pos-workspace {display:flex;flex-direction:column;min-height:100%;background:#f5f7fb;color:#101526}
+.pos-workspace>header {flex:none}
+.pv.pos-stage {--pv:#304df1;--line:#dde3ef;display:flex;flex-direction:column;flex:1;gap:14px;padding:16px;min-height:0;font-size:14px}
+.pos-heading,.pos-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pos-heading {justify-content:space-between}
+.pos-heading h1 {font-size:clamp(22px,2vw,30px);line-height:1.25}
+.pos-actions [role=tablist] {order:-1;background:white;border:1px solid var(--line);height:44px}
+.pv .pos-actions [role=tab] {font-size:14px;font-weight:600;min-height:36px;color:#28314c}
+.pv .pos-actions [aria-selected=true] {background:var(--pv);color:white}
+.pos-actions label:focus-within {outline:2px solid var(--pv)}
+.pos-stage .pvsplit {gap:16px;align-items:stretch}
+.pos-stage :is(.pvcat,.pvticket) {border-radius:18px;box-shadow:0 3px 10px #18285708;border-color:var(--line)}
+.pos-stage .pvcat {gap:14px;min-height:0}
+.pos-stage .pvgrid {align-content:start;grid-auto-rows:max-content;grid-template-columns:repeat(auto-fill,minmax(min(152px,100%),1fr));gap:12px;padding:2px}
+.pv .pvchips button.on {background:var(--pv);border-color:var(--pv)}
+.pos-stage .pvscan {font-size:12px}
+.pos-stage .pvimg {flex:none;width:100%;height:clamp(94px,12vh,150px);overflow:hidden}
+.pos-stage .pvimg img {object-fit:cover;mix-blend-mode:normal;padding:0}
+.pos-stage .pvname {display:flex;align-items:start;justify-content:space-between;gap:4px;width:100%;font-weight:650;overflow-wrap:anywhere}
+.pos-stage .pv-add {flex:none;display:grid;place-items:center;width:26px;height:26px;background:#eaf0ff;color:#2549ef;border-radius:8px;font:600 20px/1 system-ui}
+.pos-stage .pvfoot {width:100%;margin-top:auto}
+.pos-stage .pvfoot b,.pos-stage .pvltot {overflow-wrap:anywhere;white-space:normal}
+.pos-stage .pvempty {justify-content:center;min-height:155px;gap:8px;overflow-wrap:anywhere}
+.pos-stage .pvgrid:has(>.pvempty) {display:flex;justify-content:center;align-items:center;min-height:230px}
+.pvemptyacts a {background:#edf1ff;padding:11px 14px;border-radius:10px;color:#2443cf;font-weight:600}
+.pvemptyacts a:first-child {background:var(--pv);color:white}
+.pos-stage .pvth {align-items:center;padding:14px 16px}
+.pos-stage .pvth h2 {font-size:20px;letter-spacing:-.4px}
+.pos-stage .pvth .pvlink {color:#515a70}
+.pv-customer {padding:12px 16px 4px}
+.pv-customer .pvidrow {flex-wrap:wrap}
+.pv-customer .pvbox {flex:1 1 119px}
+.pos-stage .pvbody {display:flex;flex-direction:column}
+.pos-stage .pvbody>* {flex:none}
+.pos-stage .pvbody>.pvempty {flex:1}
+.pos-stage .pvbody>.pvlines {padding:0 14px}
+.pos-stage .pvline {gap:8px}
+.pos-stage .pvlmain {overflow-wrap:anywhere}
+.pv-thumb {float:left;display:grid;place-items:center;margin:1px 9px 4px 0;width:42px;height:42px;border-radius:10px;background:#f2f4fb;overflow:hidden}
+.pv-thumb img,.pv-thumb svg {width:100%;height:100%;object-fit:cover}
+.pos-stage .pvlact {flex-wrap:wrap;gap:2px}
+.pos-stage .pvlnote,.pv-order-comment>span {display:flex;align-items:center;color:#6235c6;gap:5px}
+.pos-stage .pv-order-comment {border-radius:12px;background:#f5f2ff;padding:9px 12px;border:1px solid #e0d9fe}
+.pos-stage .pv-order-comment textarea {padding:4px;background:transparent;border:none;font-size:14px;resize:vertical}
+.pos-stage .pvtf {padding:12px 16px 16px;gap:8px}
+.pos-stage .pvtot b {font-size:clamp(24px,2.2vw,34px);letter-spacing:-.8px}
+.pos-stage .pvpay {position:relative;width:100%;background:linear-gradient(110deg,#184bf3,#6633ee);box-shadow:0 4px 12px #3547fe20}
+.pos-stage .pvpay kbd {position:absolute;right:12px;background:#ffffff26;border-radius:6px;padding:4px 7px;font:600 12px system-ui}
+.pos-stage .pvtfacts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pos-stage .pvtfacts>.pvlink {display:flex;justify-content:center;border:1px solid #ccd4e5;color:#202943;border-radius:11px;padding:4px;min-height:44px}
+.pos-stage .pvpay:disabled,.pos-stage .pvtfacts button:disabled {opacity:.65}
+@media screen and (min-width:901px){
+  .pos-stage[data-mode=directa] .pvsplit {grid-template-columns:minmax(0,1fr) clamp(360px,39%,550px);flex:1;min-height:485px}
+  .pos-workspace:has([data-mode=directa]) {height:100dvh}
+  .pos-stage[data-mode=directa] .pvcat {overflow:hidden}
+  .pos-stage[data-mode=directa] .pvgrid {flex:1;min-height:0;overflow:auto;scrollbar-width:thin}
+  .pos-stage[data-mode=directa] .pvsplit {grid-template-rows:minmax(0,1fr)}
+  .pos-stage[data-mode=directa] .pvticket {position:static;max-height:none;min-height:0;container-type:inline-size}
+  .pos-stage[data-mode=directa] .pvbody {min-height:110px}
+  .pos-stage[data-mode=directa] .pvticket {overflow:auto}
+  .pos-stage .pvchips,.pos-stage .pvsearch {flex:none}
+}
+@container (max-width:420px){.pv-thumb{display:none}}
+@media(max-width:1100px){
+  .pos-stage .pvsplit {gap:10px}
+  .pv.pos-stage {padding:10px}
+  .pos-stage .pvcat {padding:10px}
+  .pos-stage .pvgrid {grid-template-columns:repeat(auto-fill,minmax(min(128px,100%),1fr));gap:8px}
+  .pos-stage .pvscan {display:none}
+  .pos-stage .pvsearch input {padding-right:10px;font-size:14px}
+}
+@media(max-width:900px){
+  .pv.pos-stage {padding-bottom:92px}
+  .pos-stage .pvsplit {grid-template-columns:minmax(0,1fr)}
+  .pos-stage .pvbar {font-size:12px}
+  .pos-stage .pvbody {overflow:visible}
+  .pos-stage .pvticket {scroll-margin-top:62px}
+}
+@media(max-width:460px){
+  .pv-thumb,.pos-stage .pvpay kbd {display:none}
+  .pos-stage .pvline {grid-template-areas:"main main" "step tot" "act act";grid-template-columns:1fr auto}
+  .pos-stage .pvtfacts>.pvlink {font-size:12px}
+  .pos-stage .pvgrid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pos-stage .pos-actions {gap:6px}
+}
+
+.pos-stage .pvcard .pvname {line-height:1.3;font-size:14px}
+.pos-stage .pvcard .pvfoot {padding-top:4px}
+.pos-stage .pvbody .pvwho {margin:8px 16px}
+.pos-stage .pvbody .pvwho label {display:block}
+.pos-stage .pvbody .pvwho label>span {display:block;margin-bottom:4px}
+.pos-stage .pvbody .pvwho input {font-size:14px}
+.pos-stage .pvth h2 {line-height:1.2}
+.pos-stage .pvth p {margin-top:3px}
+.pos-stage .pvchips {scrollbar-width:thin}
+.pos-stage .pvbody .pvident {padding-bottom:12px}
+@media(max-height:800px) and (min-width:901px){
+  .pos-stage .pvth {padding:12px 16px}
+  .pos-stage .pvth p {display:none}
+  .pos-stage .pvtf {gap:6px;padding:10px 14px}
+  .pos-stage .pvbody .pvwho label>span {position:absolute;clip-path:inset(50%)}
+  .pos-stage .pvbody .pvwho input {min-height:38px}
+  .pos-stage .pv-customer {padding-top:6px}
+  .pos-stage .pvpay {min-height:48px}
+}
+
+.pos-stage .pvimg>span[aria-hidden] {transform:translateY(11px)}
+.pos-stage .pv-thumb>span {transform:translateY(4px)}
+.pos-stage .pv-thumb svg {width:auto}
+.pos-stage .pvstep button:last-child {color:var(--pv)}
+.pos-stage .pvtf .pvrow {font-variant-numeric:tabular-nums}
+@media(max-height:800px){.pos-stage .pvtaxnote:not(.pvneed):not(:last-of-type){font-size:12px}}

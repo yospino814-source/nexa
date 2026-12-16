@@ -94,7 +94,7 @@ export function ExecTopbar({
 
   return (
     <>
-      <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-4 border-b border-slate-200/80 bg-white/95 px-5 backdrop-blur">
+      <header className="nexacor-topbar sticky top-0 z-20 flex h-14 items-center justify-between gap-4 border-b border-slate-200/80 bg-white/95 px-5 backdrop-blur">
         <button
           type="button"
           onClick={() => setSearchOpen(true)}
@@ -103,7 +103,7 @@ export function ExecTopbar({
           <span className="flex items-center gap-2.5 truncate">
             <Search className="size-4 shrink-0 text-slate-400" />
             <span className="truncate">
-              Buscar en NEXA (ventas, clientes, productos, órdenes...)
+              Buscar en NEXACOR (ventas, clientes, productos, órdenes...)
             </span>
           </span>
           <kbd className="hidden rounded-md border border-slate-200 bg-white px-2 py-0.5 font-sans text-[11px] font-medium text-slate-500 sm:inline-block">
@@ -169,7 +169,7 @@ export function ExecTopbar({
               </span>
               <span className="hidden leading-tight md:block">
                 <span className="block max-w-[110px] truncate text-xs font-semibold text-slate-800">
-                  {name || "NEXA"}
+                  {name || "NEXACOR"}
                 </span>
                 <span className="block text-[10px] text-slate-500">{roleLabel}</span>
               </span>
@@ -206,7 +206,7 @@ export function ExecTopbar({
       <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
         <DialogContent className="max-w-lg overflow-hidden p-0">
           <DialogHeader className="sr-only">
-            <DialogTitle>Buscar en NEXA</DialogTitle>
+            <DialogTitle>Buscar en NEXACOR</DialogTitle>
             <DialogDescription>Ir rápido a cualquier pantalla del sistema</DialogDescription>
           </DialogHeader>
           <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
@@ -215,7 +215,7 @@ export function ExecTopbar({
               autoFocus
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Escribí qué buscás (ventas, mesas, domicilios, inventario...)"
+              placeholder="Escribe qué buscas (ventas, mesas, domicilios, inventario...)"
               className="w-full bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400"
             />
           </div>
@@ -248,7 +248,7 @@ export function ExecTopbar({
       <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Atajos rápidos de NEXA</DialogTitle>
+            <DialogTitle>Atajos rápidos de NEXACOR</DialogTitle>
             <DialogDescription>Tips para moverte más rápido en operación diaria.</DialogDescription>
           </DialogHeader>
           <ul className="space-y-2 text-sm text-slate-700">

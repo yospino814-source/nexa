@@ -307,3 +307,47 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+/* Navegación compartida */
+#side {background:#101526;padding:16px 12px 10px;color:#eef1fb}
+#side .brandline {border-bottom:1px solid #ffffff20;gap:9px;padding:0 4px 14px}
+#side .brandline b {font-size:18px;letter-spacing:.25px}
+#side .brandline small {font-size:12px}
+#side .side-resize {display:none}
+#side .side-resize,#drawerClose {margin-left:auto;padding:6px;border-radius:8px;cursor:pointer}
+#side .side-resize:hover {background:#ffffff15}
+#nav {padding:4px 0 10px}
+#side .navgroup {color:#aabbda;font-size:11px;font-weight:600;letter-spacing:1.25px;padding:16px 10px 7px}
+#side .navparent,#side .profilelink {display:flex;align-items:center;gap:10px;color:#e3e8f5;font-size:14px;line-height:1.3;min-height:41px;padding:9px 10px;border-radius:10px}
+#side .navico {width:18px;height:18px;flex:none}
+#side .navparent.selected {font-weight:650;background:transparent;color:white}
+#side .navparent:hover,#side .navchild:hover,#side .profilelink:hover {background:#ffffff12}
+#side .arrow {margin-left:auto;flex:none;transition:transform .18s}
+#side [aria-expanded=true] .arrow {transform:rotate(180deg)}
+#side .navchild {position:relative;margin:2px 0 2px 27px;width:calc(100% - 27px);padding:9px 12px;font-size:13px;border-radius:9px;min-height:38px}
+#side .navchild:before {content:"";position:absolute;left:-9px;width:1px;top:-1px;bottom:-1px;background:#485472}
+#side .navchild.active:before {background:#769aff;width:2px}
+#side .navparent.active,#side .navchild.active {background:linear-gradient(115deg,#2444ed,#4059fa);color:white;font-weight:600}
+#side .sidebarfoot {border-top:1px solid #ffffff20;padding-top:7px;flex:none}
+#side .branchbox {margin-top:8px}
+@media(min-width:640px){
+  #appShell:has(.nexacor-topbar) .branchbox {display:none}
+}
+@media screen and (min-width:901px){
+  #appShell {grid-template-columns:248px minmax(0,1fr)}
+  #side .side-resize {display:grid;place-items:center}
+  #appShell[data-compact=true] {grid-template-columns:72px minmax(0,1fr)}
+  #appShell[data-compact=true] #side {padding-inline:9px}
+  #appShell[data-compact=true] .brandline {flex-direction:column}
+  #appShell[data-compact=true] .side-resize {margin:auto;width:100%}
+  #appShell[data-compact=true] :is(.brandline>div,.navparent span,.navchild,.navgroup,.arrow,.profilelink span,.sidebarfoot small,.bizselect) {display:none}
+  #appShell[data-compact=true] #side :is(.navparent,.profilelink) {justify-content:center}
+  #appShell[data-compact=true] #side .selected {background:#304be9}
+  #appShell[data-compact=true] .branchbox {overflow:hidden;padding:3px;font-size:10px}
+}
+@media(max-height:560px){#side .sidebarfoot .navparent,#side .profilelink {min-height:32px;padding-block:4px}}
+
+.nexacor-topbar>button:first-child {min-width:0;flex:1}
+.nexacor-topbar>button:first-child>span {min-width:0}
+.nexacor-topbar kbd {flex:none;white-space:nowrap}
+@media(max-width:640px){.nexacor-topbar {padding-inline:10px;gap:8px}}

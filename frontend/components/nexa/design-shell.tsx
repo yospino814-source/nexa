@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Check } from "lucide-react";
+import { Nexi } from "./nexi";
+import { Check, ChevronDown, PanelLeftClose, PanelLeftOpen, Menu, UserRound, ShoppingCart } from "lucide-react";
 
 import { BrandMark } from "@/components/nexa/brand";
 import { NexiFloat } from "@/components/nexa/nexi-float";
@@ -150,8 +151,8 @@ function AccountLink() {
   const role = (branches.find((b) => b.id === branchId) ?? branches[0])?.role;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="profilelink">
-        ◉ &nbsp; Mi cuenta · {role ? (ROLE_LABELS[role] ?? role) : ""}
+      <DropdownMenuTrigger className="profilelink" aria-label="Mi cuenta" title="Mi cuenta">
+        <UserRound size={18} /><span>Mi cuenta · {role ? (ROLE_LABELS[role] ?? role) : ""}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="top" className="min-w-56">
         <DropdownMenuGroup>
@@ -240,6 +241,17 @@ export function DesignShell({ children }: { children: React.ReactNode }) {
   const role = (branches.find((b) => b.id === branchId) ?? branches[0])?.role ?? null;
   const { nav, active } = useDesignNav();
   const [open, setOpen] = useState(false);
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setCompact(localStorage.getItem("nexacor.sidebar") === "compact");
+    } catch { /* Almacenamiento bloqueado. */ }
+  }, []);
+  function resizeMenu(value: boolean) {
+    setCompact(value);
+    try { localStorage.setItem("nexacor.sidebar", value ? "compact" : "full"); } catch { /* Solo esta sesión. */ }
+  }
   // Grupos abiertos a mano; el del menú activo siempre se muestra abierto.
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const activeGroup = nav.flatMap((s) => s.items).find((i) => i.children?.some((c) => c.href === active))?.id;
@@ -262,16 +274,20 @@ export function DesignShell({ children }: { children: React.ReactNode }) {
     });
 
   return (
-    <div id="appShell">
+    <div id="appShell" data-compact={compact}>
       <aside id="side" className={open ? "open" : undefined}>
         <div className="brandline">
           <Link href={homeFor(role)} aria-label="Inicio">
-            <BrandMark size={43} />
+            <BrandMark size={38} />
           </Link>
           <div>
-            <b>NEXA</b>
+            <b>NEXACOR</b>
             <small>{label}</small>
           </div>
+          <button type="button" className="side-resize" onClick={() => resizeMenu(!compact)}
+            aria-label={compact ? "Expandir menú" : "Contraer menú"} aria-expanded={!compact}>
+            {compact ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          </button>
           <button id="drawerClose" type="button" aria-label="Cerrar menú" onClick={() => setOpen(false)}>
             ×
           </button>
@@ -282,13 +298,14 @@ export function DesignShell({ children }: { children: React.ReactNode }) {
           {nav.map((s) => (
             <div key={s.section}>
               <div className="navgroup">{s.section}</div>
-              {s.items.map((item) => {
+              {s.items.filter((item) => !["nexi", "settings"].includes(item.id)).map((item) => {
                 if (!item.children) {
                   const on = item.href === active;
                   return (
                     <Link
                       key={item.id}
                       href={item.href!}
+                      title={item.label} aria-label={item.label}
                       className={`navparent${on ? " active" : ""}`}
                       aria-current={on ? "page" : undefined}
                     >
@@ -302,13 +319,19 @@ export function DesignShell({ children }: { children: React.ReactNode }) {
                   <div key={item.id}>
                     <button
                       type="button"
+                      title={item.label} aria-label={item.label}
                       className={`navparent${item.id === activeGroup ? " selected" : ""}`}
                       aria-expanded={expandedNow}
-                      onClick={() => toggle(item.id)}
+                      onClick={() => {
+                        if (compact && window.matchMedia("(min-width: 901px)").matches) {
+                          resizeMenu(false);
+                          if (!expandedNow) toggle(item.id);
+                        } else toggle(item.id);
+                      }}
                     >
                       <NavIcon name={item.icon} />
                       <span>{item.label}</span>
-                      <span className="arrow">{expandedNow ? "⌄" : "›"}</span>
+                      <ChevronDown size={15} className="arrow" aria-hidden />
                     </button>
                     {expandedNow &&
                       item.children.map((c) => {
@@ -322,7 +345,7 @@ export function DesignShell({ children }: { children: React.ReactNode }) {
                             className={`navchild${on ? " active" : ""}`}
                             aria-current={on ? "page" : undefined}
                           >
-                            {c.label}
+                            {c.href === "/pos" && <ShoppingCart size={16} aria-hidden />}{c.label}
                           </Link>
                         );
                       })}
@@ -333,6 +356,15 @@ export function DesignShell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
         <div className="sidebarfoot">
+          {nav.flatMap((section) => section.items).filter(i => i.id === "nexi" || i.id === "settings").map(i => {
+            const href = i.href ?? i.children?.[0]?.href;
+            if (!href) return null;
+            return <Link key={i.id} href={href} title={i.label} aria-label={i.label}
+              className={`navparent${active === href ? " active" : ""}`} aria-current={active === href ? "page" : undefined}>
+              {i.id === "nexi" ? <Nexi size={26} simple /> : <NavIcon name={i.icon} />}
+              <span>{i.label}</span>
+            </Link>;
+          })}
           <AccountLink />
           {USE_MOCKS && <small>Modo demo · Datos ficticios</small>}
         </div>
@@ -341,7 +373,7 @@ export function DesignShell({ children }: { children: React.ReactNode }) {
       <div id="workspace">
         <div id="mobilebar">
           <button type="button" aria-label="Abrir menú" onClick={() => setOpen(true)}>
-            ☰
+            <Menu size={20} />
           </button>
           <BrandMark size={29} />
           <b>{label}</b>

@@ -92,6 +92,15 @@ export function PosScreen() {
   const clear = useCart((state) => state.clear);
   const quote = useCart((state) => state.quote);
   const units = countUnits(lines);
+  const [ticketVisible, setTicketVisible] = useState(false);
+  useEffect(() => {
+    const ticket = document.getElementById("pvTicket");
+    if (!ticket) return;
+    const observer = new IntersectionObserver(([entry]) => setTicketVisible(entry.isIntersecting),
+      { rootMargin: "0px 0px -85px 0px" });
+    observer.observe(ticket);
+    return () => observer.disconnect();
+  }, [mode, accountId, account?.id]);
   /** Producto por kilo esperando el peso: va al carrito o a la cuenta de la mesa. */
   const [weighItem, setWeighItem] = useState<{ item: CatalogItem; toTable: boolean } | null>(null);
   const canSeeCash = can("cash:open");
@@ -318,11 +327,11 @@ export function PosScreen() {
     const { lines: current, delivery, customer, customerAlias } = useCart.getState();
     if (current.length === 0) return;
     if (usesTables && !customer && !customerAlias?.trim()) {
-      setNotice("Escribí el nombre de quien pide antes de cobrar.");
+      setNotice("Escribe el nombre de quien pide antes de cobrar.");
       return;
     }
     if (delivery.mode === "DOMICILIO" && !delivery.address.trim()) {
-      setNotice("Escribí la dirección de entrega antes de cobrar.");
+      setNotice("Escribe la dirección de entrega antes de cobrar.");
       return;
     }
     setCheckoutOpen(true);
@@ -365,7 +374,7 @@ export function PosScreen() {
         setAccount(null);
         reloadSalon();
       }
-      setNotice(on ? "Atención en mesas activada. Elegí una mesa para empezar." : "Atención en mesas desactivada.");
+      setNotice(null);
     } catch (err) {
       setNotice(friendlyError(err));
     } finally {
@@ -437,11 +446,11 @@ export function PosScreen() {
   const tableUnits = (account?.lines ?? []).reduce((s, l) => s + Number(l.qty), 0);
 
   const actions = (
-    <div className="flex flex-wrap items-center gap-2.5">
+    <div className="pos-actions">
       {canSeeCash && cashOpenedAt !== undefined && (
         <Link
           href="/caja"
-          title={cashOpenedAt ? "Ver la caja del turno" : "Abrí la caja para vender"}
+          title={cashOpenedAt ? "Ver la caja del turno" : "Abre la caja para vender"}
           className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold shadow-2xs transition ${
             cashOpenedAt
               ? "border-slate-200 bg-white text-emerald-700 hover:bg-slate-50"
@@ -481,7 +490,7 @@ export function PosScreen() {
               }`}
             />
           </span>
-          <span>Mesas</span>
+          <span>{usesTables ? "Mesas activas" : "Activar mesas"}</span>
         </label>
       )}
       {usesTables && (
@@ -490,6 +499,20 @@ export function PosScreen() {
           role="tablist"
           aria-label="Tipo de atención"
         >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "directa"}
+            onClick={() => pickMode("directa")}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
+              mode === "directa"
+                ? "bg-white text-indigo-700 shadow-2xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <ShoppingBag className="size-3.5" />
+            Mostrador
+          </button>
           <button
             type="button"
             role="tab"
@@ -509,34 +532,20 @@ export function PosScreen() {
               </span>
             )}
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "directa"}
-            onClick={() => pickMode("directa")}
-            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
-              mode === "directa"
-                ? "bg-white text-indigo-700 shadow-2xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <ShoppingBag className="size-3.5" />
-            Venta directa
-          </button>
         </div>
       )}
     </div>
   );
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F5F7FB] text-slate-900">
+    <div className="pos-workspace">
       <ExecTopbar />
-      <div className="flex w-full flex-1 flex-col gap-4 px-5 py-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="pv pos-stage" data-mode={mode}>
+        <div className="pos-heading">
           <div>
-            <p className="text-xs font-medium text-slate-500">Operación / Punto de venta</p>
+
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">Punto de venta</h1>
-            <p className="text-xs text-slate-500">{subtitle}</p>
+            <p className={mode === "mesas" ? "text-xs text-slate-500" : "sr-only"}>{subtitle}</p>
           </div>
           {actions}
         </div>
@@ -591,6 +600,7 @@ export function PosScreen() {
             onCustomItem={can("pos:custom_item") ? () => setCustomItemOpen(true) : undefined}
           />
           <CartPanel
+            catalog={catalog}
             onCharge={openCheckout}
             customerDialogOpen={customerDialogOpen}
             onCustomerDialogOpenChange={setCustomerDialogOpen}
@@ -605,7 +615,7 @@ export function PosScreen() {
       )}
 
       {/* Celular y tablet vertical: barra fija que lleva al ticket. */}
-      {mode === "mesas" && account && (
+      {!ticketVisible && mode === "mesas" && account && (
         <div className="pvbar">
           <span>
             {account.table_code ? `Mesa ${tableNumber(account.table_code)}` : "Cuenta"} ·{" "}
@@ -619,7 +629,7 @@ export function PosScreen() {
           </button>
         </div>
       )}
-      {mode === "directa" && units > 0 && (
+      {!ticketVisible && mode === "directa" && units > 0 && (
         <div className="pvbar">
           <span>Venta · {units === 1 ? "1 unidad" : `${units} unidades`}</span>
           <button
