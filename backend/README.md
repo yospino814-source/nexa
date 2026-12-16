@@ -242,6 +242,7 @@ Todos, salvo `health`, exigen `Authorization: Bearer <JWT de Supabase>`. Los err
 | POST | `/v1/cash-sessions/{id}/movements` | Ingreso o retiro de efectivo `{kind: "INGRESO" \| "RETIRO", amount, reason}`; un retiro no puede superar lo esperado en gaveta |
 | GET | `/v1/cash-sessions/{id}/activity` | Bitácora del turno: apertura, ventas, ingresos, retiros y cierre |
 | GET | `/v1/cash-sessions?branch_id=&limit=` | Historial de turnos con arqueo (un cajero ve solo los suyos) |
+| GET | `/v1/cash-sessions/reconciliation?branch_id=` | Conciliación financiera de solo lectura entre caja, pagos CxP, gastos y turnos cerrados |
 | POST | `/v1/orders` | Orden de mesa, domicilio o mayorista |
 | GET | `/v1/orders/{id}` | Leer orden |
 | POST | `/v1/orders/{id}/lines` | Agregar línea `{product_id, qty}` |

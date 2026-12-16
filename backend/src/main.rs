@@ -4,6 +4,7 @@ mod audit;
 pub mod auth;
 pub mod authn;
 mod cash;
+pub mod cash_reconciliation;
 mod catalog;
 pub mod coupons;
 pub mod credit;
@@ -46,6 +47,8 @@ pub mod tiers;
 pub mod users;
 pub mod whatsapp;
 
+#[cfg(test)]
+mod cash_payables_db_tests;
 #[cfg(test)]
 mod db_tests;
 #[cfg(test)]

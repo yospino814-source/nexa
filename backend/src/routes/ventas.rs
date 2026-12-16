@@ -20,6 +20,10 @@ pub(super) fn router() -> Router<AppState> {
             get(cash_history).post(open_cash_session),
         )
         .route("/v1/cash-sessions/current", get(current_cash_session))
+        .route(
+            "/v1/cash-sessions/reconciliation",
+            get(reconcile_cash_sessions),
+        )
         .route("/v1/cash-sessions/{id}/close", post(close_cash_session))
         .route("/v1/cash-sessions/{id}/movements", post(add_cash_movement))
         .route("/v1/cash-sessions/{id}/activity", get(cash_activity))
@@ -121,6 +125,16 @@ async fn current_cash_session(
 ) -> ApiResult<Json<Option<cash::CashSummary>>> {
     Ok(Json(
         cash::current(&state.pool, &user.claims, q.branch_id).await?,
+    ))
+}
+
+async fn reconcile_cash_sessions(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Query(q): Query<crate::cash_reconciliation::ReconciliationQuery>,
+) -> ApiResult<Json<crate::cash_reconciliation::ReconciliationReport>> {
+    Ok(Json(
+        crate::cash_reconciliation::reconcile(&state.pool, &user.claims, q.branch_id).await?,
     ))
 }
 
