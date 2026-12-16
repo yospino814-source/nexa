@@ -71,7 +71,7 @@ function ProductSearch({
           type="search"
           autoFocus
           aria-label="Buscar producto"
-          placeholder="Buscá por nombre, código o barras…"
+          placeholder="Busca por nombre, código o barras…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
@@ -81,7 +81,7 @@ function ProductSearch({
           </button>
         )}
       </div>
-      {failed && <p className="mxerror">No se pudo buscar. Probá de nuevo.</p>}
+      {failed && <p className="mxerror">No se pudo buscar. Prueba de nuevo.</p>}
       {!short && rows && rows.length === 0 && <p className="fcmuted">No hay productos con «{q.trim()}».</p>}
       {!short && rows && rows.length > 0 && (
         <ul className="fcresults">
@@ -324,7 +324,7 @@ export const LineCard = forwardRef<HTMLElement, Props>(function LineCard(
           {alert.avg_cost && (
             <small>
               Antes {formatCOP(Number(alert.avg_cost))} c/u, ahora {formatCOP(Number(alert.new_unit_cost))}
-              {alert.sale_price ? ` · lo vendés a ${formatCOP(Number(alert.sale_price))} sin IVA` : ""}
+              {alert.sale_price ? ` · lo vendes a ${formatCOP(Number(alert.sale_price))} sin IVA` : ""}
             </small>
           )}
         </p>

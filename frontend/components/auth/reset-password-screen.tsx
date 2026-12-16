@@ -40,7 +40,7 @@ export function ResetPasswordScreen() {
       if (err instanceof ApiError && err.message) {
         setError(err.message);
       } else {
-        setError("No se pudo guardar la contraseña. Pedí un enlace nuevo.");
+        setError("No se pudo guardar la contraseña. Pide un enlace nuevo.");
       }
     } finally {
       setSaving(false);
@@ -49,7 +49,7 @@ export function ResetPasswordScreen() {
 
   if (!AUTH_ENABLED || !token) {
     return (
-      <AuthShell title="Enlace vencido o inválido" subtitle="Pedí uno nuevo desde la pantalla de inicio de sesión">
+      <AuthShell title="Enlace vencido o inválido" subtitle="Pide uno nuevo desde la pantalla de inicio de sesión">
         <Link href="/login" className={primaryButtonClass}>
           Volver a iniciar sesión
         </Link>
@@ -62,7 +62,7 @@ export function ResetPasswordScreen() {
       <AuthShell title="Contraseña actualizada">
         <div className="space-y-5 text-center">
           <CheckCircle2 className="mx-auto size-12 rounded-2xl bg-emerald-50 p-2.5 text-emerald-600" />
-          <p className="text-slate-600">Ya podés iniciar sesión con tu contraseña nueva.</p>
+          <p className="text-slate-600">Ya puedes iniciar sesión con tu contraseña nueva.</p>
           <Link href="/login" className={primaryButtonClass}>
             Ir a iniciar sesión
           </Link>
@@ -72,7 +72,7 @@ export function ResetPasswordScreen() {
   }
 
   return (
-    <AuthShell title="Creá una contraseña nueva">
+    <AuthShell title="Crea una contraseña nueva">
       <form onSubmit={save} className="space-y-5" noValidate>
         {error && (
           <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">

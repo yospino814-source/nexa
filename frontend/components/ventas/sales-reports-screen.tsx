@@ -540,7 +540,7 @@ export function SalesReportsScreen() {
                       })}
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                      <span>Pasá el cursor por cada celda para ver el total en COP de esa franja horaria.</span>
+                      <span>Pasa el cursor por cada celda para ver el total en COP de esa franja horaria.</span>
                       <div className="flex items-center gap-1.5">
                         <span>Menor</span>
                         <span className="size-3 rounded-xs bg-slate-100" />

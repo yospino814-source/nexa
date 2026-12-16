@@ -53,7 +53,7 @@ function OpenForm({
         </div>
       </div>
       {table.seats != null && <p className="pvmuted">La mesa tiene {table.seats} puestos.</p>}
-      {over && <p className="pvwarn">Son más personas que puestos. Podés abrirla igual y juntar sillas.</p>}
+      {over && <p className="pvwarn">Son más personas que puestos. Puedes abrirla igual y juntar sillas.</p>}
       <div className="pvmfoot">
         <button type="button" onClick={onClose}>Cancelar</button>
         <button type="button" className="primary" disabled={busy} onClick={() => onConfirm(guests)}>

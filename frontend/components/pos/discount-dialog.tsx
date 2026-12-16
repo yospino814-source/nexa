@@ -64,7 +64,7 @@ function DiscountForm({ line, maxPct, onClose }: { line: CartLine; maxPct: numbe
         </p>
         {!canDiscount && (
           <p className="mt-2 text-xs text-slate-600">
-            Pedile al dueño que digite su PIN para aplicar este descuento.
+            Pídele al dueño que digite su PIN para aplicar este descuento.
           </p>
         )}
       </div>

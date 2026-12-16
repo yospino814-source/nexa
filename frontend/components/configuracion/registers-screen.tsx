@@ -145,7 +145,7 @@ export function RegistersScreen() {
           </div>
           <h1 className="mt-1 text-3xl font-bold tracking-tight">Cajas registradoras</h1>
           <p className="mt-1 text-slate-500">
-            Administrá los puntos de venta y gavetas de efectivo asignadas a cada sucursal.
+            Administra los puntos de venta y gavetas de efectivo asignadas a cada sucursal.
           </p>
         </div>
 
@@ -194,7 +194,7 @@ export function RegistersScreen() {
           <div className="p-12 text-center">
             <Calculator className="mx-auto size-10 text-slate-300" />
             <h3 className="mt-3 text-base font-bold text-slate-900">No hay cajas registradoras</h3>
-            <p className="mt-1 text-sm text-slate-500">Creá la primera caja para permitir la apertura de turnos.</p>
+            <p className="mt-1 text-sm text-slate-500">Crea la primera caja para permitir la apertura de turnos.</p>
             {canWrite && (
               <button
                 onClick={openCreate}

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
-use crate::money::{money, money_floor};
+use crate::money::{money, money_floor, money_half_even};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -338,7 +338,7 @@ pub fn price_cart(
 
         let raw_amount = match p.kind {
             PromoKind::Porcentaje => money(n1 * p.value / Decimal::from(100)),
-            PromoKind::Fijo => p.value.min(n1),
+            PromoKind::Fijo => money(p.value.min(n1)),
         };
 
         let spent = promo_spent.get(&p.id).copied().unwrap_or(Decimal::ZERO);
@@ -428,7 +428,7 @@ pub fn price_cart(
 
         let raw_amount = match c.kind {
             PromoKind::Porcentaje => money(b * c.value / Decimal::from(100)),
-            PromoKind::Fijo => c.value.min(b),
+            PromoKind::Fijo => money(c.value.min(b)),
         };
         let final_amount = if let Some(max) = c.max_discount {
             raw_amount.min(max)
@@ -459,7 +459,7 @@ pub fn price_cart(
         let coup = coupon_discounts[i];
         let line_disc = manual + promo + order + coup;
         let line_total = gross - line_disc;
-        let tax = money(line_total * lines[i].tax_rate);
+        let tax = money_half_even(line_total * lines[i].tax_rate);
 
         priced_lines.push(PricedLine {
             index: lines[i].index,

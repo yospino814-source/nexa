@@ -44,6 +44,7 @@ export type DeliveryZone = {
 };
 
 export type DeliveryCourier = {
+  document_last4: string | null;
   id: string;
   user_id: string | null;
   display_name: string;
@@ -196,6 +197,7 @@ export const deliveryApi = {
       active?: boolean;
       fee?: string;
       min_order?: string;
+      clear_free_from?: boolean;
       free_from?: string | null;
       eta_min?: number;
       eta_max?: number;
@@ -214,6 +216,7 @@ export const deliveryApi = {
     branch_id: string;
     display_name: string;
     phone?: string;
+    document_last4?: string;
     vehicle_type?: string;
     vehicle_plate?: string;
     commission_pct?: string;
@@ -231,6 +234,7 @@ export const deliveryApi = {
       branch_id: string;
       display_name?: string;
       phone?: string;
+      document_last4?: string;
       vehicle_type?: string;
       vehicle_plate?: string;
       commission_pct?: string;
@@ -262,6 +266,12 @@ export const deliveryApi = {
     request<DeliveryJobDetail>(
       `/v1/delivery/jobs/${id}?branch_id=${encodeURIComponent(branchId)}`,
     ),
+
+  registerSale: (id: string, branchId: string, orderTax: string, feeTax?: string) =>
+    request<DeliveryJob>(`/v1/delivery/jobs/${id}/sale`, {
+      method: "POST",
+      body: JSON.stringify({ branch_id: branchId, order_tax: orderTax, fee_tax: feeTax }),
+    }),
 
   createJob: (payload: {
     branch_id: string;

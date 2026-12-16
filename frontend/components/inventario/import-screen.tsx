@@ -325,7 +325,7 @@ export function ImportScreen() {
             <div className="mt-5 space-y-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
-                  ¿Cómo querés manejar el IVA en los productos que no lo traen?
+                  ¿Cómo quieres manejar el IVA en los productos que no lo traen?
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
                   Ahorre trabajo manual: elija una regla automática y NEXA completa el
@@ -545,7 +545,7 @@ export function ImportScreen() {
                 El archivo tiene {analysis.summary.errors}{" "}
                 {analysis.summary.errors === 1 ? "error" : "errores"} que impiden la importación.
                 <small>
-                  Podés volver a ajustar las columnas o corregir el archivo y subirlo de nuevo.
+                  Puedes volver a ajustar las columnas o corregir el archivo y subirlo de nuevo.
                 </small>
               </span>
             </p>

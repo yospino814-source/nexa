@@ -43,7 +43,7 @@ export function useOrderFiscal(orderId: string | null) {
       if (!alive) return;
       setDoc(d);
       setLoaded(true);
-      if (d && WAITING.includes(d.status) && Date.now() - started < 120_000) {
+      if (d && d.provider !== null && WAITING.includes(d.status) && Date.now() - started < 120_000) {
         timer = setTimeout(tick, 4000);
       }
     };
@@ -125,7 +125,7 @@ export function FiscalStatusPanel({
               className="flex h-9 items-center gap-1.5 rounded-full bg-slate-900 px-3 text-xs font-semibold text-white disabled:opacity-50"
             >
               {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <RotateCw className="size-3.5" aria-hidden />}
-              Corregí los datos, reintentar
+              Corrige los datos, reintentar
             </button>
           )}
           {doc.pdf_url && doc.status === "ACEPTADO" && (

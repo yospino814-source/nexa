@@ -18,9 +18,9 @@ export function RouteGuard({ children }: { children: React.ReactNode }) {
 
   if (!canOpen(pathname, can)) {
     return (
-      <AuthShell title="No tenés permiso para ver esta pantalla">
+      <AuthShell title="No tienes permiso para ver esta pantalla">
         <div className="space-y-5 text-center">
-          <p className="text-slate-600">Pedile al dueño que te dé acceso.</p>
+          <p className="text-slate-600">Pídele al dueño que te dé acceso.</p>
           <Link href={homeFor(role)} className={primaryButtonClass}>
             Ir a mi inicio
           </Link>

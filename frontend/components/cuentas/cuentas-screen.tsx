@@ -389,8 +389,8 @@ export function CuentasScreen() {
           ) : (
             <div className="flex h-full flex-col items-center justify-center text-center text-slate-400">
               <Receipt className="size-12 stroke-1 mb-2" />
-              <p className="text-sm font-medium">Seleccioná una cuenta</p>
-              <p className="text-xs mt-1">Elegí una cuenta de la lista para ver su detalle y cobrarla.</p>
+              <p className="text-sm font-medium">Selecciona una cuenta</p>
+              <p className="text-xs mt-1">Elige una cuenta de la lista para ver su detalle y cobrarla.</p>
             </div>
           )}
         </div>

@@ -34,7 +34,7 @@ export function holdCurrentSale(branchId: string): string | null {
   const state = useCart.getState();
   if (state.lines.length === 0) return null;
   const held = readHeld(branchId);
-  if (held.length >= MAX_HELD) return "Tenés 10 ventas en espera. Retomá o descartá una.";
+  if (held.length >= MAX_HELD) return "Tienes 10 ventas en espera. Retoma o descarta una.";
   const now = new Date();
   const label =
     state.customer?.name ??

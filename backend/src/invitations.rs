@@ -45,12 +45,22 @@ pub async fn accept_invitation(
     claims: &Claims,
     invitation_id: Uuid,
 ) -> Result<AcceptInvitationResponse, ApiError> {
-    let mut tx = crate::db::begin_scope_tx(pool, claims, None, None).await?;
+    accept(pool, claims, invitation_id, false).await
+}
 
-    let row: (Uuid, Option<Uuid>, String) = sqlx::query_as(
-        "select out_tenant_id, out_branch_id, out_role_code from public.accept_invitation($1)",
-    )
-    .bind(invitation_id)
+pub async fn redeem_code(pool: &PgPool, claims: &Claims, code: Uuid) -> Result<AcceptInvitationResponse, ApiError> {
+    accept(pool, claims, code, true).await
+}
+
+async fn accept(pool: &PgPool, claims: &Claims, key: Uuid, by_code: bool) -> Result<AcceptInvitationResponse, ApiError> {
+    let mut tx = crate::db::begin_scope_tx(pool, claims, None, None).await?;
+    let query = if by_code {
+        "select * from public.redeem_invitation($1)"
+    } else {
+        "select $1::uuid, out_tenant_id, out_branch_id, out_role_code from public.accept_invitation($1)"
+    };
+    let row: (Uuid, Uuid, Option<Uuid>, String) = sqlx::query_as(query)
+    .bind(key)
     .fetch_one(&mut *tx)
     .await
     .map_err(|err| match err {
@@ -79,7 +89,7 @@ pub async fn accept_invitation(
         other => ApiError::from(other),
     })?;
 
-    let (tenant, branch, role) = row;
+    let (invitation_id, tenant, branch, role) = row;
 
     crate::db::set_scope(&mut tx, tenant, branch).await?;
 

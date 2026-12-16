@@ -163,7 +163,7 @@ export function MesaSplitPreview({ account, catalog }: { account: AccountDetail;
                 <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
                   <p className="text-sm font-semibold text-slate-900">Una sola cuenta para la mesa</p>
                   <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900">{formatCOP(totalCents / 100)}</p>
-                  <p className="mt-2 text-xs text-slate-500">Volvé a «Por personas» para ver y ajustar cada parte.</p>
+                  <p className="mt-2 text-xs text-slate-500">Vuelve a «Por personas» para ver y ajustar cada parte.</p>
                 </div>
               ) : (
                 <>

@@ -1,4 +1,5 @@
 "use client";
+import { CashSummary, difference } from "./cash";
 
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -87,7 +88,7 @@ export function CourierPortalScreen() {
       if (toStatus === "WAITING_FOR_ASSIGNMENT" || toStatus === "DELIVERY_FAILED") {
         const msg =
           toStatus === "WAITING_FOR_ASSIGNMENT"
-            ? "¿Por qué rechazás esta entrega?"
+            ? "¿Por qué rechazas esta entrega?"
             : "Motivo por el que no se pudo entregar:";
         const input = window.prompt(msg);
         if (!input?.trim()) return;
@@ -132,7 +133,7 @@ export function CourierPortalScreen() {
         <div>
           <h1 className="text-xl font-semibold text-slate-900">Vista del repartidor</h1>
           <p className="text-sm text-slate-500">
-            Controlá tu turno y confirmá recogidas, entregas y recaudos desde el celular.
+            Controla tu turno y confirma recogidas, entregas y recaudos desde el celular.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
@@ -148,7 +149,7 @@ export function CourierPortalScreen() {
 
       {!loading && !courier ? (
         <Card className="p-6 text-center text-sm text-slate-600">
-          Tu usuario aún no está vinculado a un perfil de domiciliario. Pedile a un administrador
+          Tu usuario aún no está vinculado a un perfil de domiciliario. Pídele a un administrador
           que te registre en <strong>Domiciliarios y recaudos</strong>.
         </Card>
       ) : courier ? (
@@ -202,7 +203,7 @@ export function CourierPortalScreen() {
 
           {jobs.length === 0 ? (
             <Card className="p-8 text-center text-sm text-slate-500">
-              No tenés entregas asignadas en este momento.
+              No tienes entregas asignadas en este momento.
             </Card>
           ) : (
             <div className="space-y-4">
@@ -276,7 +277,7 @@ export function CourierPortalScreen() {
                     {job.status === "PICKED_UP" && (
                       <Button className="flex-1" onClick={() => void advance(job, "IN_TRANSIT")}>
                         <Navigation className="mr-1.5 size-4" />
-                        Salí en camino
+                        Iniciar recorrido
                       </Button>
                     )}
                     {["PICKED_UP", "IN_TRANSIT", "ARRIVED"].includes(job.status) && (
@@ -315,6 +316,7 @@ export function CourierPortalScreen() {
                       <p className="text-xs font-semibold text-emerald-900">
                         Confirmar cierre de entrega
                       </p>
+                      <CashSummary expected={job.cod_expected} cash={closeForm} />
                       <Input
                         placeholder="Nota / nombre de quien recibe"
                         value={closeForm.proof_note}
@@ -364,6 +366,7 @@ export function CourierPortalScreen() {
                         <Button
                           size="sm"
                           className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                          disabled={difference(job.cod_expected, closeForm) !== 0}
                           onClick={() => void confirmDelivery(job)}
                         >
                           Guardar entrega

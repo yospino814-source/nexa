@@ -200,14 +200,14 @@ export function UsersScreen() {
     }
     const emailTrimmed = inviteEmail.trim();
     if (!emailTrimmed || !emailTrimmed.includes("@")) {
-      setInviteError("Ingresá un correo electrónico válido");
+      setInviteError("Ingresa un correo electrónico válido");
       return;
     }
     setSubmittingInvite(true);
     setInviteError(null);
     try {
       const branchId = inviteBranch === "ALL" ? null : inviteBranch;
-      await api.users.invite({
+      const invitation = await api.users.invite({
         email: emailTrimmed,
         full_name: nameTrimmed,
         role: inviteRole,
@@ -216,7 +216,7 @@ export function UsersScreen() {
 
       const origin = typeof window !== "undefined" ? window.location.origin : "";
       const roleLabel = ROLE_LABELS[inviteRole] ?? inviteRole;
-      const message = `Hola ${nameTrimmed}, te invité a ${businessName} en Nexa POS como ${roleLabel}. Para entrar, creá tu cuenta con este correo: ${emailTrimmed}, en ${origin}/registro?correo=${encodeURIComponent(emailTrimmed)}. Si ya tenés cuenta, solo iniciá sesión.`;
+      const message = `Hola ${nameTrimmed}, te invité a ${businessName} en Nexa POS como ${roleLabel}. Para entrar, crea tu cuenta con este correo: ${emailTrimmed}, en ${origin}/registro?correo=${encodeURIComponent(emailTrimmed)}. Si ya tienes cuenta, solo inicia sesión.${invitation.access_code ? ` Al entrar, usa este código de invitación (válido por 7 días): ${invitation.access_code}` : ""}`;
       setCreatedInvite({
         fullName: nameTrimmed,
         email: emailTrimmed,
@@ -233,7 +233,7 @@ export function UsersScreen() {
 
   async function handleToggleStatus(user: TenantUser) {
     if (user.email === currentEmail && user.role === "DUENO") {
-      notify("No podés desactivar tu propia cuenta de dueño");
+      notify("No puedes desactivar tu propia cuenta de dueño");
       return;
     }
     try {
@@ -247,7 +247,7 @@ export function UsersScreen() {
 
   async function handleChangeRole(user: TenantUser, newRole: Role) {
     if (user.email === currentEmail && user.role === "DUENO" && newRole !== "DUENO") {
-      notify("No podés quitarte tu propio rol de dueño");
+      notify("No puedes quitarte tu propio rol de dueño");
       return;
     }
     try {
@@ -325,7 +325,7 @@ export function UsersScreen() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Usuarios y roles</h1>
           <p className="mt-1 text-slate-500">
-            Administrá el equipo, las sucursales asignadas y los permisos de acceso al sistema.
+            Administra el equipo, las sucursales asignadas y los permisos de acceso al sistema.
           </p>
         </div>
 
@@ -496,7 +496,7 @@ export function UsersScreen() {
                         </div>
                         <div>
                           <div className="font-semibold text-slate-900">{inv.email}</div>
-                          <div className="text-xs text-amber-600">Invitación enviada</div>
+                          <div className="text-xs text-amber-600">Invitación pendiente</div>
                         </div>
                       </div>
                     </td>
@@ -521,7 +521,7 @@ export function UsersScreen() {
                           onClick={() => {
                             const origin = typeof window !== "undefined" ? window.location.origin : "";
                             const roleLabel = ROLE_LABELS[inv.role] ?? inv.role;
-                            const msg = `Hola${inv.full_name ? " " + inv.full_name : ""}, te invité a ${businessName} en Nexa POS como ${roleLabel}. Para entrar, creá tu cuenta con este correo: ${inv.email}, en ${origin}/registro?correo=${encodeURIComponent(inv.email)}. Si ya tenés cuenta, solo iniciá sesión.`;
+                            const msg = `Hola${inv.full_name ? " " + inv.full_name : ""}, te invité a ${businessName} en Nexa POS como ${roleLabel}. Para entrar, crea tu cuenta con este correo: ${inv.email}, en ${origin}/registro?correo=${encodeURIComponent(inv.email)}. Si ya tienes cuenta, solo inicia sesión.${inv.access_code ? ` Al entrar, usa este código de invitación (válido por 7 días): ${inv.access_code}` : ""}`;
                             navigator.clipboard.writeText(msg);
                             notify("Mensaje copiado");
                           }}
@@ -623,7 +623,7 @@ export function UsersScreen() {
                 <p className="mt-1 text-sm text-slate-500">
                   {selectedRoleForPerms === "DUENO"
                     ? "El rol Dueño tiene acceso irrestricto y permanente a todas las operaciones del sistema."
-                    : "Activá o desactivá capacidades específicas para este rol en tu negocio."}
+                    : "Activa o desactiva capacidades específicas para este rol en tu negocio."}
                 </p>
               </div>
 
@@ -697,7 +697,7 @@ export function UsersScreen() {
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
                   {createdInvite
-                    ? "Compartile este mensaje al invitado para que configure su acceso:"
+                    ? "Compártele este mensaje al invitado para que configure su acceso:"
                     : "Enviaremos un enlace para que cree su contraseña y comience a trabajar."}
                 </p>
               </div>
@@ -715,7 +715,7 @@ export function UsersScreen() {
             {createdInvite ? (
               <div className="mt-5 space-y-4">
                 <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-800">
-                  ¡Invitación creada con éxito! Podés enviarle el siguiente mensaje por WhatsApp o copiarlo al portapapeles:
+                  ¡Invitación creada con éxito! Puedes enviarle el siguiente mensaje por WhatsApp o copiarlo al portapapeles:
                 </div>
                 <textarea
                   readOnly

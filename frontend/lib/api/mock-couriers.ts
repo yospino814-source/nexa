@@ -11,7 +11,7 @@ export const mockCouriersData: Courier[] = [
 export type CourierInput = Omit<Courier, "id">;
 
 function check(input: CourierInput) {
-  if (!input.name.trim()) throw new ApiError(422, "Escribí el nombre del domiciliario.", "VALIDATION");
+  if (!input.name.trim()) throw new ApiError(422, "Escribe el nombre del domiciliario.", "VALIDATION");
   if (!/^\d{7,12}$/.test(input.phone.trim())) throw new ApiError(422, "El celular debe tener entre 7 y 12 números.", "VALIDATION");
 }
 

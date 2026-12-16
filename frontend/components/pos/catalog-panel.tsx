@@ -2,6 +2,9 @@
 
 import { useMemo, useRef, useState, type RefObject } from "react";
 
+import Link from "next/link";
+import { useSession } from "@/lib/stores/session";
+import { Nexi } from "@/components/nexa/nexi";
 import { NxIcon } from "@/components/nexa/nx";
 import type { CatalogItem } from "@/lib/api";
 import { formatCOP, formatQty, toNumber } from "@/lib/format";
@@ -45,6 +48,7 @@ export function CatalogPanel({
   /** F1.9: abre el diálogo de ítem libre. Si no se pasa, el botón no aparece. */
   onCustomItem?: () => void;
 }) {
+  const canManage = useSession((s) => s.can("inventory:adjust"));
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string | null>(null);
   const [scanMessage, setScanMessage] = useState<string | null>(null);
@@ -139,7 +143,7 @@ export function CatalogPanel({
           autoComplete="off"
         />
         <span className="pvscan">
-          <ScanIcon /> Escáner
+          <ScanIcon /> Escáner · F2
         </span>
       </div>
 
@@ -178,11 +182,24 @@ export function CatalogPanel({
           ))}
         {!loading && visible.length === 0 && (
           <div className="pvempty">
-            <NxIcon name="search" size={28} />
-            <b>Sin resultados</b>
-            <span>
-              {query ? `No hay productos que coincidan con “${query}”.` : "No hay productos en esta categoría."}
-            </span>
+            {items.length === 0 ? (
+              <>
+                <Nexi size={72} expr="happy" />
+                <b>Tu catálogo está vacío</b>
+                <span>{canManage ? "Creá tu primer producto o importá tu catálogo." : "Pedile al administrador que agregue productos a esta sede."}</span>
+                {canManage && <div className="pvemptyacts">
+                  <Link href="/inventario/producto/nuevo">Crear producto</Link>
+                  <Link href="/inventario/importar">Importar catálogo</Link>
+                </div>}
+              </>
+            ) : (
+              <>
+                <NxIcon name="search" size={28} />
+                <b>Sin resultados</b>
+                <span>{query ? `No hay coincidencias para “${query}”.` : "No hay productos en esta categoría."}</span>
+                <button className="pvlink" type="button" onClick={() => { setQuery(""); setCategory(null); }}>Ver todos</button>
+              </>
+            )}
           </div>
         )}
         {!loading && visible.map((item) => <ProductCard key={item.product_id} item={item} onAdd={onAdd} />)}
@@ -226,7 +243,7 @@ function ProductCard({ item, onAdd }: { item: CatalogItem; onAdd: (item: Catalog
         )}
         {inCart > 0 && <span className="pvbadge">{inCart}</span>}
       </span>
-      <span className="pvname">{item.name}</span>
+      <span className="pvname">{item.name}{!soldOut && <span aria-hidden="true" className="pv-add">+</span>}</span>
       <span className="pvfoot">
         <b>
           {formatCOP(price)}

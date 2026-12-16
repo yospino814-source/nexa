@@ -27,6 +27,7 @@ export function ZonesSettingsScreen() {
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const [zoneOpen, setZoneOpen] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
   const [zoneForm, setZoneForm] = useState({
     name: "",
     fee: "4000",
@@ -98,19 +99,22 @@ export function ZonesSettingsScreen() {
     setSaving(true);
     setError(null);
     try {
-      await deliveryApi.createZone({
+      const payload = {
         branch_id: branchId,
         name: zoneForm.name,
         fee: zoneForm.fee || "0",
         min_order: zoneForm.min_order || "0",
+        clear_free_from: !zoneForm.free_from.trim(),
         free_from: zoneForm.free_from.trim() ? zoneForm.free_from : null,
-        eta_min: Number(zoneForm.eta_min) || 20,
-        eta_max: Number(zoneForm.eta_max) || 45,
+        eta_min: Number(zoneForm.eta_min || 20),
+        eta_max: Number(zoneForm.eta_max || 45),
         neighborhoods: zoneForm.neighborhoods
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean),
-      });
+      };
+      if (editing) await deliveryApi.updateZone(editing, payload);
+      else await deliveryApi.createZone(payload);
       setZoneOpen(false);
       setZoneForm({
         name: "",
@@ -145,10 +149,18 @@ export function ZonesSettingsScreen() {
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Zonas, tarifas y reglas</h1>
           <p className="text-sm text-slate-500">
-            Definí horarios, prueba de entrega obligatoria y zonas de cobertura con tarifa automática.
+            Define horarios, prueba de entrega obligatoria y zonas de cobertura con tarifa automática.
           </p>
         </div>
-        <Button size="sm" onClick={() => setZoneOpen(true)}>
+        <Button size="sm" onClick={() => { setEditing(null); setZoneForm({
+    name: "",
+    fee: "4000",
+    min_order: "0",
+    free_from: "",
+    eta_min: "20",
+    eta_max: "40",
+    neighborhoods: "",
+  }); setZoneOpen(true); }}>
           <Plus className="mr-2 size-4" />
           Nueva zona
         </Button>
@@ -299,7 +311,7 @@ export function ZonesSettingsScreen() {
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {zones.length === 0 ? (
           <Card className="col-span-full p-8 text-center text-sm text-slate-500">
-            No tenés zonas creadas aún. Creá zonas por barrio o sector para cobrar tarifas exactas.
+            No tienes zonas creadas aún. Crea zonas por barrio o sector para cobrar tarifas exactas.
           </Card>
         ) : (
           zones.map((z) => (
@@ -336,6 +348,12 @@ export function ZonesSettingsScreen() {
                 <p className="text-xs text-slate-500">Barrios: {z.neighborhoods.join(", ")}</p>
               )}
               <div className="flex justify-end border-t border-slate-100 pt-2">
+                <Button size="sm" variant="outline" onClick={() => {
+                  setEditing(z.id);
+                  setZoneForm({ name: z.name, fee: z.fee, min_order: z.min_order, free_from: z.free_from ?? "",
+                    eta_min: String(z.eta_min), eta_max: String(z.eta_max), neighborhoods: z.neighborhoods.join(", ") });
+                  setZoneOpen(true);
+                }}>Editar</Button>
                 <Button size="sm" variant="outline" onClick={() => void toggleZone(z)}>
                   {z.active ? "Desactivar" : "Activar"}
                 </Button>
@@ -347,14 +365,15 @@ export function ZonesSettingsScreen() {
 
       {/* Modal nueva zona */}
       <Dialog open={zoneOpen} onOpenChange={setZoneOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Nueva zona de domicilio</DialogTitle>
+            <DialogTitle>{editing ? "Editar zona" : "Nueva zona de domicilio"}</DialogTitle>
             <DialogDescription>
-              Definí tarifa, pedido mínimo y los barrios que cubre esta zona.
+              Define tarifa, pedido mínimo y los barrios que cubre esta zona.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreateZone} className="space-y-3">
+            {error && <p role="alert" className="text-rose-700">{error}</p>}
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">Nombre *</label>
               <Input
@@ -435,7 +454,7 @@ export function ZonesSettingsScreen() {
                 Cancelar
               </Button>
               <Button type="submit" disabled={saving}>
-                {saving ? "Guardando..." : "Crear zona"}
+                {saving ? "Guardando..." : editing ? "Guardar cambios" : "Crear zona"}
               </Button>
             </div>
           </form>

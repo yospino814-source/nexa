@@ -102,7 +102,7 @@ function NoteForm({
           maxLength={NOTE_MAX}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Escribí o tocá una opción"
+          placeholder="Escribe o toca una opción"
         />
       </label>
       <div className="pvmfoot">

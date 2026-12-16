@@ -27,7 +27,7 @@ const STORES: Store[] = [
   {
     id: "mercado", label: "Mercado", name: "Mercado del Barrio", kind: "TU MERCADO EN LÍNEA",
     subtitle: "De todo para tu casa, cerca de vos", headline: "Tu mercado de confianza, ahora también en línea",
-    description: "Productos frescos y lo que necesitás cada día, sin salir de casa.", action: "Explorar productos", hero: "/storefront-preview/mercado.png",
+    description: "Productos frescos y lo que necesitas cada día, sin salir de casa.", action: "Explorar productos", hero: "/storefront-preview/mercado.png",
     categories: ["Todo", "Abarrotes", "Frutas y verduras", "Bebidas", "Lácteos"],
     products: [
       { id: "huevos", name: "Huevos AA x30", detail: "Cubeta", category: "Abarrotes", price: 13990, icon: "🥚", tint: "#fff4de" },
@@ -180,10 +180,10 @@ export function StorefrontPreview() {
             </section>
             <div className={styles.assurances} id="entregas"><span><Truck size={17} /> Domicilio en tu zona</span><span><ShieldCheck size={17} /> Compra de forma segura</span><span><Clock3 size={17} /> Atención cercana</span></div>
             <section className={styles.catalog} id="productos">
-              <div className={styles.searchRow}><label className={styles.search}><Search size={18} /><span className="sr-only">Buscar productos</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscá productos..." /></label>{query && <button type="button" onClick={() => setQuery("")}>Limpiar</button>}</div>
+              <div className={styles.searchRow}><label className={styles.search}><Search size={18} /><span className="sr-only">Buscar productos</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Busca productos..." /></label>{query && <button type="button" onClick={() => setQuery("")}>Limpiar</button>}</div>
               <div className={styles.categories} aria-label="Categorías">{store.categories.map((item) => <button type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)}>{item}</button>)}</div>
               <div className={styles.sectionTitle}><div><small>Elegidos para vos</small><h2>{query ? "Resultados de búsqueda" : "Lo más pedido"}</h2></div><span>{products.length} productos</span></div>
-              {products.length === 0 ? <div className={styles.empty}>No encontramos productos con esa búsqueda. Probá otra palabra o categoría.</div> : <div className={styles.products}>{products.map((product) => <article key={product.id} className={styles.product}><button type="button" className={`${styles.productArt} ${(cart[product.id] ?? 0) > 0 ? styles.productArtAdded : ""}`} style={{ background: product.tint }} onClick={(event) => addProduct(product, event.currentTarget)} aria-label={`Agregar ${product.name} al pedido`}><span key={cart[product.id] ?? 0} aria-hidden="true">{product.icon}</span></button><div className={styles.productBody}><h3>{product.name}</h3><p>{product.detail}</p><div><strong>{formatCOP(product.price)}</strong><button type="button" onClick={(event) => addProduct(product, event.currentTarget)} aria-label={`Agregar ${product.name}`}><Plus size={17} /></button></div></div></article>)}</div>}
+              {products.length === 0 ? <div className={styles.empty}>No encontramos productos con esa búsqueda. Prueba otra palabra o categoría.</div> : <div className={styles.products}>{products.map((product) => <article key={product.id} className={styles.product}><button type="button" className={`${styles.productArt} ${(cart[product.id] ?? 0) > 0 ? styles.productArtAdded : ""}`} style={{ background: product.tint }} onClick={(event) => addProduct(product, event.currentTarget)} aria-label={`Agregar ${product.name} al pedido`}><span key={cart[product.id] ?? 0} aria-hidden="true">{product.icon}</span></button><div className={styles.productBody}><h3>{product.name}</h3><p>{product.detail}</p><div><strong>{formatCOP(product.price)}</strong><button type="button" onClick={(event) => addProduct(product, event.currentTarget)} aria-label={`Agregar ${product.name}`}><Plus size={17} /></button></div></div></article>)}</div>}
             </section>
           </main>
           <aside ref={cartPanelRef} id="storefront-cart" className={`${styles.cart} ${cartOpen ? styles.cartOpen : ""}`} aria-label="Mi pedido">
@@ -192,7 +192,7 @@ export function StorefrontPreview() {
               <button type="button" className={styles.closeCart} onClick={() => setCartOpen(false)} aria-label="Cerrar pedido"><X size={19} /></button>
             </div>
             {cartItems.length === 0 ? (
-              <div className={styles.cartEmpty}><ShoppingBag size={28} /><p>Tu pedido está vacío</p><span>Agregá productos para verlos acá.</span></div>
+              <div className={styles.cartEmpty}><ShoppingBag size={28} /><p>Tu pedido está vacío</p><span>Agrega productos para verlos aquí.</span></div>
             ) : (
               <div className={styles.cartItems}>{cartItems.map((product) => (
                 <div className={styles.cartItem} key={product.id}>
@@ -218,7 +218,7 @@ export function StorefrontPreview() {
         </div>
         <footer className={styles.footer}><MapPin size={14} /> Tu tienda de confianza <span>Tecnología de NEXA POS</span></footer>
       </div>
-      {storeId === "licorera" && !ageConfirmed && <div className={styles.ageOverlay}><div className={styles.ageDialog} role="dialog" aria-modal="true" aria-labelledby="age-title"><strong id="age-title">¿Sos mayor de edad?</strong><p>Para ver esta licorera, confirmá que tenés 18 años o más.</p><button type="button" onClick={() => setAgeConfirmed(true)}>Sí, soy mayor de edad</button><button type="button" onClick={() => chooseStore("mercado")}>No, salir</button></div></div>}
+      {storeId === "licorera" && !ageConfirmed && <div className={styles.ageOverlay}><div className={styles.ageDialog} role="dialog" aria-modal="true" aria-labelledby="age-title"><strong id="age-title">¿Sos mayor de edad?</strong><p>Para ver esta licorera, confirma que tienes 18 años o más.</p><button type="button" onClick={() => setAgeConfirmed(true)}>Sí, soy mayor de edad</button><button type="button" onClick={() => chooseStore("mercado")}>No, salir</button></div></div>}
       <button ref={mobileCartRef} type="button" className={styles.mobileCart} onClick={() => setCartOpen(true)} aria-expanded={cartOpen} aria-controls="storefront-cart"><ShoppingCart size={18} /> Ver pedido ({count})</button>
     </div>
   );

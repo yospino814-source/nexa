@@ -59,7 +59,7 @@ export function ReportarNoPagoDialog({
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-slate-700">Motivo</label>
             <Input
-              placeholder="Escribí qué pasó (mínimo 3 letras)"
+              placeholder="Escribe qué pasó (mínimo 3 letras)"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               minLength={3}

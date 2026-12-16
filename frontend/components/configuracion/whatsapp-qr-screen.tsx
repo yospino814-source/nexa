@@ -83,7 +83,7 @@ export function WhatsappQrScreen() {
               <MessageCircle className="size-10 text-slate-400" aria-hidden />
               <p className="font-semibold text-slate-800">{friendlyError(error)}</p>
               <p className="text-sm text-slate-500">
-                Configurá el número de WhatsApp del bot de esta sede y volvé acá.
+                Configura el número de WhatsApp del bot de esta sede y vuelve aquí.
               </p>
             </div>
           ) : qr ? (
@@ -181,7 +181,7 @@ function Poster({ name, phone, svg, branch, print = false }: { name: string; pho
       style={print ? { width: "170mm", padding: "12mm 0" } : undefined}
     >
       <p className={print ? "text-[18pt] font-bold uppercase tracking-[0.12em] text-indigo-700" : "text-xs font-bold uppercase tracking-[0.14em] text-indigo-700"}>
-        Pedí por WhatsApp
+        Pide por WhatsApp
       </p>
       <h2 className={print ? "text-[34pt] font-extrabold leading-tight" : "text-3xl font-extrabold leading-tight"}>{name}</h2>
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -193,7 +193,7 @@ function Poster({ name, phone, svg, branch, print = false }: { name: string; pho
         style={print ? { width: "110mm", height: "110mm" } : undefined}
       />
       <p className={print ? "text-[16pt] text-slate-700" : "text-base text-slate-700"}>
-        Escaneá con la cámara del celular y escribinos tu pedido.
+        Escanea con la cámara del celular y escribinos tu pedido.
         <br />
         Te lo llevamos a la casa.
       </p>

@@ -1379,8 +1379,9 @@ async fn checkout_with_session_and_pin_tx(
             "insert into order_items
                (tenant_id, branch_id, order_id, product_id, custom_name, tier_id, units_per_package,
                 qty, unit_price, list_price, discount_manual, discount_promotion, discount_order,
-                discount_coupon, promotion_id, price_override_reason, tax_rate, notes)
-             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+                discount_coupon, promotion_id, price_override_reason, tax_code, tax_rate, notes)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+                     coalesce((select p.tax_code from products p where p.id = $4), '01'), $17, $18)
              returning id",
         )
         .bind(scope.tenant)
@@ -1661,17 +1662,23 @@ async fn checkout_with_session_and_pin_tx(
         .await?;
     }
 
-    // 7. Consecutivo sin huecos + documento fiscal en la outbox.
+    // 7. Consecutivo sin huecos + documento fiscal con snapshot inmutable en la misma transacción (T-02).
+    //    DEE POS (20) en contado; FEV (01) si hay crédito (regla DEAN02: el POS solo admite contado).
     let (prefix, number) = crate::sequences::next_tx(tx, scope, branch, "POS").await?;
+    let dian_code = if credit_info.is_some() { "01" } else { "20" };
+    let snapshot = crate::fiscal::snapshot_order_tx(tx, req.id, &prefix, number, dian_code).await?;
     sqlx::query(
-        "insert into fiscal_documents (tenant_id, branch_id, order_id, doc_type, prefix, number, status_id)
-         values ($1, $2, $3, 'POS', $4, $5, public.tipo_id('DOCF', 'PENDIENTE'))",
+        "insert into fiscal_documents
+           (tenant_id, branch_id, order_id, doc_type, dian_doc_code, prefix, number, status_id, snapshot_json, snapshot_version)
+         values ($1, $2, $3, 'POS', $7, $4, $5, public.tipo_id('DOCF', 'PENDIENTE'), $6, 1)",
     )
     .bind(scope.tenant)
     .bind(branch)
     .bind(req.id)
     .bind(&prefix)
     .bind(number)
+    .bind(&snapshot)
+    .bind(dian_code)
     .execute(&mut **tx)
     .await?;
 

@@ -13,7 +13,7 @@ export async function mockCreateBusiness(
   if (bnLen < 2 || bnLen > 80) {
     throw new ApiError(
       422,
-      "Revisá los datos del negocio.",
+      "Revisa los datos del negocio.",
       "ONBOARDING_INVALID",
       { field: "business_name" },
     );
@@ -23,7 +23,7 @@ export async function mockCreateBusiness(
   if (brLen < 2 || brLen > 60) {
     throw new ApiError(
       422,
-      "Revisá los datos del negocio.",
+      "Revisa los datos del negocio.",
       "ONBOARDING_INVALID",
       { field: "branch_name" },
     );
@@ -33,7 +33,7 @@ export async function mockCreateBusiness(
   if (fnLen < 2 || fnLen > 80) {
     throw new ApiError(
       422,
-      "Revisá los datos del negocio.",
+      "Revisa los datos del negocio.",
       "ONBOARDING_INVALID",
       { field: "full_name" },
     );
@@ -45,7 +45,7 @@ export async function mockCreateBusiness(
     if (!validTypes.includes(bt)) {
       throw new ApiError(
         422,
-        "Revisá los datos del negocio.",
+        "Revisa los datos del negocio.",
         "ONBOARDING_INVALID",
         { field: "business_type" },
       );

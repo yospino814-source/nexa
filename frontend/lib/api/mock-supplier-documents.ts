@@ -244,7 +244,7 @@ function fillRead(stored: Stored) {
     date_ok: true,
     duplicate_purchase_id: null,
   };
-  d.warnings = fromXml ? [] : ["Revisá la cantidad de Coca-Cola: se leyó con dudas."];
+  d.warnings = fromXml ? [] : ["Revisa la cantidad de Coca-Cola: se leyó con dudas."];
 }
 
 /** Aplica el paso del tiempo (lectura de 3 s y el límite de 3 min). */
@@ -255,7 +255,7 @@ function advance(stored: Stored) {
   if (stored.failOnce) {
     stored.failOnce = false;
     d.status = "FALLIDO";
-    d.error = "No se pudo leer la foto: salió borrosa. Tomala de nuevo con buena luz o probá otra vez.";
+    d.error = "No se pudo leer la foto: salió borrosa. Tomala de nuevo con buena luz o prueba otra vez.";
     return;
   }
   fillRead(stored);
@@ -308,7 +308,7 @@ export async function mockSupplierDocumentCreate(
   if (existing) return summary(existing);
 
   if (body.files.length < 1 || body.files.length > 6) {
-    throw new ApiError(422, "Subí de 1 a 6 archivos.", "archivo_muy_grande");
+    throw new ApiError(422, "Sube de 1 a 6 archivos.", "archivo_muy_grande");
   }
   let totalBytes = 0;
   for (const f of body.files) {

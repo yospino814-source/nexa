@@ -51,7 +51,22 @@ export function SettingsScreen() {
   const boot = useSession((s) => s.boot);
   const isOwner = branches.some((b) => b.role === "DUENO");
 
-  const [activeTab, setActiveTab] = useState<SettingsTab>("pos");
+  // T-21 (UX-02): Permitir deep-link ?tab=negocio desde Configuración > Facturación
+  const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
+    if (typeof window === "undefined") return "pos";
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (
+      tab === "negocio" ||
+      tab === "sucursales" ||
+      tab === "pos" ||
+      tab === "caja" ||
+      tab === "inventario" ||
+      tab === "impresion"
+    ) {
+      return tab;
+    }
+    return "pos";
+  });
   const [selectedBranchId, setSelectedBranchId] = useState<string>(currentBranch.id);
   const [toast, setToast] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -518,7 +533,7 @@ export function SettingsScreen() {
             <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
               <h3 className="text-base font-bold text-slate-900 mb-1">Mi PIN</h3>
               <p className="text-xs text-slate-500 mb-4">
-                Creá o cambiá tu PIN numérico (4 a 6 dígitos) para autorizar descuentos manuales en caja.
+                Crea o cambia tu PIN numérico (4 a 6 dígitos) para autorizar descuentos manuales en caja.
               </p>
               <form
                 onSubmit={async (e) => {
@@ -598,7 +613,7 @@ export function SettingsScreen() {
             <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
               <h3 className="text-base font-bold text-slate-900 mb-1">Mesas</h3>
               <p className="text-xs text-slate-500 mb-4">
-                Administrá las mesas de la sucursal para la toma de pedidos y cuentas abiertas.
+                Administra las mesas de la sucursal para la toma de pedidos y cuentas abiertas.
               </p>
 
               {/* Formulario para agregar mesa */}

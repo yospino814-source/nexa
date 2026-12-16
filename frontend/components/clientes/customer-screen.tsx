@@ -488,7 +488,7 @@ export function CustomerScreen({ customerId }: { customerId: string }) {
                 rows={2}
                 value={noteValue}
                 onChange={(e) => setNoteValue(e.target.value)}
-                placeholder="Escribí instrucciones o recordatorios sobre este cliente..."
+                placeholder="Escribe instrucciones o recordatorios sobre este cliente..."
                 className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-teal-600 focus:outline-hidden"
               />
               <div className="flex items-center justify-end gap-2">

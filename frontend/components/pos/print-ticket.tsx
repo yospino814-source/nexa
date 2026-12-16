@@ -378,7 +378,7 @@ export function PrintTicket({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img className="t-qr" src={svgDataUri(model.fiscal.qrSvg)} alt="QR de verificación DIAN" />
               )}
-              <p className="t-center t-small">Validado por la DIAN. Escaneá el QR para verificarlo.</p>
+              <p className="t-center t-small">Validado por la DIAN. Escanea el QR para verificarlo.</p>
             </>
           )}
         </>

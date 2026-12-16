@@ -2,7 +2,7 @@
 //
 // Los grupos, nombres e íconos salen del prototipo «NEXA · POS multinegocio».
 // Solo se listan las opciones que ya tienen pantalla real: las que el diseño
-// trae y todavía no existen se agregan acá cuando se construyan.
+// trae y todavía no existen se agregan aquí cuando se construyan.
 
 import type { BusinessType } from "@/lib/api";
 
@@ -60,7 +60,7 @@ export function designNav({ businessType, usesTables, showStorefrontPreview = fa
           label: "Punto de venta",
           icon: "pos",
           children: [
-            { href: "/pos", label: food ? "Punto de venta" : "Vender" },
+            { href: "/pos", label: "Venta directa" },
             { href: "/ordenes", label: "Cobros y facturación", match: ["/ordenes"] },
           ],
         },

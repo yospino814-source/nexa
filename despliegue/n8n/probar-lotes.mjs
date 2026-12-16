@@ -29,13 +29,22 @@ try {
     "EXECUTE p2("+a+",'dos','consulta','repetida',false,'[]',200);",
     "EXECUTE p3("+a+",'dos',true);",
     "EXECUTE p0("+a+",'tres','nuevo');",
-    "EXECUTE p1("+a+",'tres',5);"
+    "EXECUTE p1("+a+",'tres',5);",
+    // A crashed before generating a response. B may have sent without confirmation.
+    "EXECUTE p2("+b+",'uno','otra sesion','sin confirmar',false,'[]',200);",
+    "EXECUTE p0("+a+",'cuatro','posterior');",
+    "EXECUTE p1("+a+",'tres',5);",
+    read('revisar-lotes.sql')
   ].join('\n');
   const rows = execFileSync('docker',['exec','-i',id,'psql','-XqAt','-U','postgres','-v','ON_ERROR_STOP=1'],{input:sql,encoding:'utf8'}).trim().split('\n');
   assert.deepEqual(rows.slice(0,9),[a.slice(1,-1)+'|uno|1',a.slice(1,-1)+'|dos|2',b.slice(1,-1)+'|uno|3','hola','precios|','otra sesion|','respuesta','200|f|[]',a.slice(1,-1)+'|tres|5']);
-  assert.equal(rows.length,10);
+  assert.equal(rows.length,15);
   assert.equal(rows[9].split('|')[0],'nuevo');
   assert.deepEqual(JSON.parse(rows[9].split('|')[1]),[{seq:2,pregunta:'consulta',respuesta:'respuesta'}]);
+  assert.deepEqual(rows.slice(10),[
+    'sin confirmar',a.slice(1,-1)+'|cuatro|6',
+    '3|conciliar_entrega|1','5|reservado_sin_respuesta|1','6|pendiente|1',
+  ]);
   console.log('OK: lote ordenado, aislamiento, duplicados, reserva e historial');
 } finally {
   docker('stop','-t','2',id);

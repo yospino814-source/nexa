@@ -134,7 +134,7 @@ function WeightForm({
             <b>{formatCOP(total)}</b>
           </>
         ) : (
-          <span>{mode === "PESO" ? "Digitá el peso para ver el valor." : "Digitá el valor para calcular el peso."}</span>
+          <span>{mode === "PESO" ? "Digita el peso para ver el valor." : "Digita el valor para calcular el peso."}</span>
         )}
       </div>
       {overStock && <p className="pvwarn">Solo quedan {formatKg(target.available ?? 0)} en inventario.</p>}

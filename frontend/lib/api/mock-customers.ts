@@ -317,7 +317,7 @@ export function mockCreateCustomer(input: CreateCustomerInput): CustomerDetail {
   const blockDays = input.credit_block_days ?? 30;
   if (creditLimitNum !== 0 || blockDays !== 30) {
     if (!hasCreditOverride()) {
-      throw new ApiError(403, "No tenés permiso para asignar cupo de crédito", "FORBIDDEN");
+      throw new ApiError(403, "No tienes permiso para asignar cupo de crédito", "FORBIDDEN");
     }
   }
 
@@ -424,7 +424,7 @@ export function mockUpdateCustomer(id: string, input: CreateCustomerInput): Cust
     (input.credit_block_days !== undefined && input.credit_block_days !== existing.credit_block_days)
   ) {
     if (!hasCreditOverride()) {
-      throw new ApiError(403, "No tenés permiso para modificar el cupo de crédito", "FORBIDDEN");
+      throw new ApiError(403, "No tienes permiso para modificar el cupo de crédito", "FORBIDDEN");
     }
   }
 

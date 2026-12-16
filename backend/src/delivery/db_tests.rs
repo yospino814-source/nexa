@@ -72,7 +72,7 @@ async fn req_json(
 #[tokio::test]
 async fn delivery_p0_end_to_end() {
     let (Some(admin), Some(app_pool)) = (admin_pool().await, app_pool().await) else {
-        eprintln!("sin DATABASE_URL: se salta delivery_p0_end_to_end");
+        eprintln!("sin NEXA_TEST_DATABASE_URL: se salta delivery_p0_end_to_end");
         return;
     };
 
@@ -87,6 +87,10 @@ async fn delivery_p0_end_to_end() {
     let owner_token = jwt.issue(owner).unwrap();
     let driver_token = jwt.issue(driver_user).unwrap();
 
+    let register: Uuid = sqlx::query_scalar("select id from cash_registers where branch_id = $1 and code = 'CAJA-1'")
+        .bind(branch).fetch_one(&admin).await.unwrap();
+    crate::cash::open(&app_pool, &claims(owner, Some(tenant), Some(branch)), branch, register, rust_decimal::Decimal::ZERO)
+        .await.unwrap();
     let state = AppState {
         pool: app_pool,
         jwt,
@@ -248,6 +252,12 @@ async fn delivery_p0_end_to_end() {
         assert_eq!(st, StatusCode::OK, "transición {next}: {res}");
     }
 
+    let (st, _) = req_json(
+        &app, Method::POST, &format!("/v1/delivery/jobs/{job_id}/transition"), &driver_token,
+        Some(json!({"branch_id": branch, "to_status": "DELIVERED", "proof_note": "Entrega", "cash_collected": "30000", "change_given": "1", "tip_collected": "2000"})),
+    ).await;
+    assert!(st.is_client_error(), "Se aceptó un faltante: {st}");
+
     let (st, delivered) = req_json(
         &app,
         Method::POST,
@@ -278,6 +288,26 @@ async fn delivery_p0_end_to_end() {
     assert_eq!(st, StatusCode::CONFLICT);
 
     // 8. Previsualización y cierre de liquidación COD
+    let sale_path = format!("/v1/delivery/jobs/{job_id}/sale");
+    let sale_body = json!({"branch_id": branch, "order_tax": "EXENTO", "fee_tax": "EXENTO"});
+    for expected in [StatusCode::OK, StatusCode::CONFLICT] {
+        let (st, result) = req_json(&app, Method::POST, &sale_path, &owner_token, Some(sale_body.clone())).await;
+        assert_eq!(st, expected, "Venta de domicilio: {result}");
+    }
+    let count: i64 = sqlx::query_scalar("select count(*) from orders o join delivery_jobs j on j.source_order_id=o.id where j.id=$1 and o.paid_amount=30000")
+        .bind(Uuid::parse_str(job_id).unwrap()).fetch_one(&admin).await.unwrap();
+    assert_eq!(count, 1);
+
+    for (fixed, expected) in [("0", "5000.00"), ("2500", "2500.00")] {
+        let (st, _) = req_json(&app, Method::PUT, &format!("/v1/delivery/couriers/{courier_id}"),
+            &owner_token, Some(json!({"branch_id": branch, "commission_fixed": fixed, "document_last4": "0123"}))).await;
+        assert_eq!(st, StatusCode::OK);
+        let (st, totals) = req_json(&app, Method::GET,
+            &format!("/v1/delivery/couriers/{courier_id}/settlement-preview?branch_id={branch}"),
+            &owner_token, None).await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(totals["commission_total"], expected);
+    }
     let (st, preview) = req_json(
         &app,
         Method::GET,
@@ -315,11 +345,4 @@ async fn delivery_p0_end_to_end() {
             .unwrap(),
         rust_decimal::Decimal::ZERO
     );
-
-    // Limpieza
-    sqlx::query("delete from tenants where id = $1")
-        .bind(tenant)
-        .execute(&admin)
-        .await
-        .unwrap();
 }

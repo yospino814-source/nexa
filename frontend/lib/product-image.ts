@@ -18,7 +18,7 @@ const MAX_BYTES = 500 * 1024;
  * sabe). Baja la calidad hasta que pese menos de 500 KB.
  */
 export async function preparePhoto(file: File): Promise<string> {
-  if (!file.type.startsWith("image/")) throw new Error("Elegí una imagen (JPG, PNG o WebP).");
+  if (!file.type.startsWith("image/")) throw new Error("Elige una imagen (JPG, PNG o WebP).");
   const bitmap = await createImageBitmap(file);
   const { sx, sy, sw, sh } = trimBox(bitmap);
   const scale = Math.min(1, MAX_SIDE / Math.max(sw, sh));
@@ -38,7 +38,7 @@ export async function preparePhoto(file: File): Promise<string> {
     if (!url.startsWith("data:image/webp")) url = canvas.toDataURL("image/jpeg", quality);
     if (url.length * 0.75 < MAX_BYTES) return url;
   }
-  throw new Error("La foto es muy pesada. Probá con una más chica.");
+  throw new Error("La foto es muy pesada. Prueba con una más chica.");
 }
 
 /**

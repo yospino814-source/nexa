@@ -292,7 +292,7 @@ export function ExpensesScreen() {
     e.preventDefault();
     if (!branchId) return;
     if (!formCategoryId) {
-      setCreateError("Elegí una categoría.");
+      setCreateError("Elige una categoría.");
       return;
     }
     if (formDescription.trim().length < 3) {
@@ -354,7 +354,7 @@ export function ExpensesScreen() {
     e.preventDefault();
     if (!rejectModalExpense) return;
     if (rejectReason.trim().length < 3) {
-      setRejectError("Escribí un motivo de al menos 3 caracteres.");
+      setRejectError("Escribe un motivo de al menos 3 caracteres.");
       return;
     }
 
@@ -707,7 +707,7 @@ export function ExpensesScreen() {
             </h3>
             <p className="mt-1 text-sm text-slate-500">
               {search || selectedStatus !== "ALL" || selectedCategoryId !== "ALL"
-                ? "Probá ajustando los filtros de búsqueda."
+                ? "Prueba ajustando los filtros de búsqueda."
                 : "Aún no hay gastos registrados para esta sucursal."}
             </p>
             {canCreate && (
@@ -1137,7 +1137,7 @@ export function ExpensesScreen() {
                 onChange={(e) => setRejectReason(e.target.value)}
                 required
                 rows={3}
-                placeholder="Escribí por qué se rechaza este gasto..."
+                placeholder="Escribe por qué se rechaza este gasto..."
                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-rose-500 focus:outline-none"
               />
             </div>

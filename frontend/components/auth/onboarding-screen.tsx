@@ -62,6 +62,7 @@ export function OnboardingScreen() {
   const [generalError, setGeneralError] = useState<string | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
+  const [review, setReview] = useState(false);
   const [success, setSuccess] = useState(false);
 
   useEffect(() => {
@@ -85,19 +86,28 @@ export function OnboardingScreen() {
     setBranchNameError(null);
     setFullNameError(null);
     setGeneralError(null);
+    if (submitting) return;
+    if (!review) {
+      if (!businessName.trim()) setBusinessNameError("Escribe el nombre del negocio.");
+      if (!branchName.trim()) setBranchNameError("Escribe el nombre de la sede.");
+      if (!fullName.trim()) setFullNameError("Escribe tu nombre.");
+      if (businessName.trim() && branchName.trim() && fullName.trim()) setReview(true);
+      return;
+    }
     setSubmitting(true);
 
     try {
       await api.onboarding.create({
-        business_name: businessName,
-        branch_name: branchName,
-        full_name: fullName,
+        business_name: businessName.trim(),
+        branch_name: branchName.trim(),
+        full_name: fullName.trim(),
         business_type: businessType,
       });
 
       await boot();
       setSuccess(true);
     } catch (err: unknown) {
+      setReview(false);
       if (err instanceof ApiError) {
         if (err.code === "ONBOARDING_ALREADY_MEMBER") {
           router.replace("/panel");
@@ -122,7 +132,7 @@ export function OnboardingScreen() {
         }
       }
 
-      setGeneralError("No pudimos crear el negocio. Intentá de nuevo en unos minutos.");
+      setGeneralError("No pudimos crear el negocio. Intenta de nuevo en unos minutos.");
     } finally {
       setSubmitting(false);
     }
@@ -153,47 +163,67 @@ export function OnboardingScreen() {
     );
   }
 
+  if (review && !success) {
+    const details = [
+      ["Negocio", businessName.trim()],
+      ["Tipo", BUSINESS_OPTIONS.find((option) => option.value === businessType)?.title],
+      ["Sede", branchName.trim()],
+      ["Tu nombre", fullName.trim()],
+    ];
+    return (
+      <AuthShell title="Revisa tus datos" subtitle="Paso 2 de 2 · Todavía puedes cambiar los datos antes de crear tu negocio.">
+        <form key="review" onSubmit={handleSubmit} className="space-y-5">
+          <dl className="divide-y divide-white/10 rounded-2xl border border-white/15 bg-white/5 px-4">
+            {details.map(([label, value]) => (
+              <div key={label} className="flex justify-between gap-4 py-3 text-sm">
+                <dt className="shrink-0 text-[#C4C1D4]">{label}</dt>
+                <dd className="min-w-0 text-right font-semibold wrap-anywhere text-white">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-sm text-[#C4C1D4]">Después vas a poder agregar productos o importar tu catálogo.</p>
+          <button type="submit" disabled={submitting} className={primaryButtonClass}>
+            {submitting ? <Loader2 className="size-4 animate-spin" /> : <Building className="size-4" />}
+            {submitting ? "Creando negocio…" : "Crear negocio"}
+          </button>
+          <button type="button" disabled={submitting} onClick={() => setReview(false)}
+            className="w-full py-2 text-sm font-semibold text-white hover:underline">
+            Editar datos
+          </button>
+        </form>
+      </AuthShell>
+    );
+  }
+
   if (success) {
     const steps = [
-      {
-        title: "Completá los datos del negocio",
-        href: "/configuracion/negocio",
-        icon: FileText,
-      },
-      {
-        title: "Cargá tus productos",
-        href: "/inventario/importar",
-        icon: Package,
-      },
-      {
-        title: "Invitá a tus cajeros",
-        href: "/configuracion/usuarios",
-        icon: Users,
-      },
-      {
-        title: "Abrí la caja y vendé",
-        href: "/pos",
-        icon: CreditCard,
-      },
+      { title: "Importar catálogo desde CSV", href: "/inventario/importar", icon: Package },
+      { title: "Completar datos del negocio", href: "/configuracion/negocio", icon: FileText },
+      { title: "Invitar al equipo", href: "/configuracion/usuarios", icon: Users },
+      { title: "Abrir caja", href: "/caja", icon: CreditCard },
     ];
 
     return (
       <AuthShell
         title="Tu negocio está listo"
-        subtitle="Ya podés empezar a usar Nexa POS"
+        subtitle="Elige cómo empezar. Puedes completar el resto más adelante."
       >
         <div className="space-y-6">
           <div className="flex items-center justify-center gap-2 rounded-2xl bg-teal-50 p-3 text-sm font-semibold text-teal-800">
             <CheckCircle2 className="size-5 text-teal-600" />
-            Configuración inicial completa
+            <span className="wrap-anywhere">{businessName.trim()} · Sede {branchName.trim()}</span>
           </div>
 
+          <Link href="/inventario/producto/nuevo" className={primaryButtonClass}>
+            <Package className="size-4" />
+            {businessType === "RESTAURANTE" ? "Agregar mi primer plato" : "Agregar mi primer producto"}
+          </Link>
           <div className="space-y-2.5">
             <p className="text-xs font-semibold tracking-wider text-[#B9B6C8] uppercase">
-              Primeros pasos recomendados
+              Otras opciones
             </p>
             <div className="divide-y divide-white/10 rounded-2xl border border-white/15 bg-white/[0.04]">
-              {steps.map((s, idx) => {
+              {steps.map((s) => {
                 const Icon = s.icon;
                 return (
                   <Link
@@ -202,9 +232,6 @@ export function OnboardingScreen() {
                     className="flex items-center justify-between p-3.5 transition hover:bg-white/[0.08]"
                   >
                     <div className="flex items-center gap-3">
-                      <div className="flex size-7 items-center justify-center rounded-full bg-white/10 text-xs font-bold text-white">
-                        {idx + 1}
-                      </div>
                       <Icon className="size-4 text-[#C9B8FF]" />
                       <span className="text-sm font-medium text-white">
                         {s.title}
@@ -219,7 +246,7 @@ export function OnboardingScreen() {
 
           <button
             onClick={() => router.push("/panel")}
-            className={primaryButtonClass}
+            className="w-full py-2 text-sm font-semibold text-white hover:underline"
           >
             Ir al panel
           </button>
@@ -230,8 +257,8 @@ export function OnboardingScreen() {
 
   return (
     <AuthShell
-      title="Configurá tu negocio"
-      subtitle="El nombre aparecerá en tus tirillas y documentos"
+      title="Configura tu negocio"
+      subtitle="Paso 1 de 2 · Contanos sobre tu negocio. Después vas a revisar los datos."
     >
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {invitations.length > 0 && (
@@ -239,7 +266,7 @@ export function OnboardingScreen() {
             <AlertTriangle className="size-5 shrink-0 text-amber-600" />
             <div className="flex-1 space-y-2">
               <p>
-                Tenés {invitations.length} {invitations.length === 1 ? "invitación pendiente" : "invitaciones pendientes"}. Si vas a trabajar en un negocio que ya existe, aceptala en vez de crear uno nuevo.
+                Tienes {invitations.length} {invitations.length === 1 ? "invitación pendiente" : "invitaciones pendientes"}. Si vas a trabajar en un negocio que ya existe, acéptala en vez de crear uno nuevo.
               </p>
               <button
                 type="button"
@@ -311,11 +338,11 @@ export function OnboardingScreen() {
           </div>
           {businessType === "RESTAURANTE" && (
             <p className="text-xs text-[#B9B6C8]">
-              Las mesas y la cocina llegan más adelante. Por ahora vendés en mostrador.
+              Las mesas y la cocina llegan más adelante. Por ahora vendes en mostrador.
             </p>
           )}
           <p className="text-xs text-[#B9B6C8]">
-            Podés cambiar esto cuando quieras en Ajustes.
+            Puedes cambiar esto cuando quieras en Ajustes.
           </p>
           {businessTypeError && (
             <p className="text-xs font-medium text-red-600">{businessTypeError}</p>
@@ -359,15 +386,7 @@ export function OnboardingScreen() {
           disabled={submitting}
           className={`${primaryButtonClass} mt-2`}
         >
-          {submitting ? (
-            <>
-              <Loader2 className="size-5 animate-spin" /> Creando negocio...
-            </>
-          ) : (
-            <>
-              <Building className="size-4" /> Crear negocio
-            </>
-          )}
+          Revisar datos <ChevronRight className="size-4" />
         </button>
       </form>
     </AuthShell>

@@ -58,7 +58,7 @@ const BADGE = {
 };
 
 /**
- * Bandeja de pedidos por WhatsApp: Nexi los toma en el chat y acá se
+ * Bandeja de pedidos por WhatsApp: Nexi los toma en el chat y aquí se
  * preparan, despachan y entregan. Cada cambio le avisa al cliente.
  */
 export function WhatsappOrdersScreen() {
@@ -98,7 +98,7 @@ export function WhatsappOrdersScreen() {
                 {today.length} {today.length === 1 ? "pedido" : "pedidos"} · {formatCOP(totalToday)}
               </h1>
               <p className="mt-1 text-sm text-slate-300">
-                Nexi toma el pedido en el chat; vos lo preparás, lo despachás y se cobra en la caja.
+                Nexi toma el pedido en el chat; vos lo preparas, lo despachas y se cobra en la caja.
               </p>
             </div>
           </div>
@@ -275,7 +275,7 @@ function OrderDetail({ orderId, onChanged, onClose }: { orderId: string; onChang
           )}
           <span>
             {o.pickup ? "Recoge en la tienda" : [o.address, o.zone_name].filter(Boolean).join(" · ") || "Domicilio"}
-            {o.age_confirmed && <span className="block text-xs text-slate-500">Confirmó que es mayor de 18. Pedile la cédula al entregar.</span>}
+            {o.age_confirmed && <span className="block text-xs text-slate-500">Confirmó que es mayor de 18. Pídele la cédula al entregar.</span>}
           </span>
         </div>
 
@@ -343,7 +343,7 @@ function OrderDetail({ orderId, onChanged, onClose }: { orderId: string; onChang
             }}
           >
             <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-[13px] font-medium text-amber-900">
-              ¿Ya pagó? Escribí la referencia del pago
+              ¿Ya pagó? Escribe la referencia del pago
               <input
                 value={reference}
                 onChange={(e) => setReference(e.target.value)}
@@ -365,7 +365,7 @@ function OrderDetail({ orderId, onChanged, onClose }: { orderId: string; onChang
           <label className="flex flex-col gap-1.5 text-[13px] font-medium text-slate-700">
             ¿Quién lo lleva?
             <input
-              value={courier}
+              list="fleet-options" value={courier}
               onChange={(e) => setCourier(e.target.value)}
               placeholder="Nombre del domiciliario"
               className="h-11 rounded-[10px] border border-slate-300 bg-white px-3 text-sm outline-none focus:border-indigo-600 focus:ring-4 focus:ring-indigo-600/18"

@@ -1,6 +1,6 @@
 //! Captura de facturas contra la BD real: subir XML, cruce, duplicados,
 //! confirmar de punta a punta, costos ocultos, RLS y el worker con un
-//! servidor falso de Claude. Se salta sin `DATABASE_URL`.
+//! servidor falso de Claude. Se salta sin `NEXA_TEST_DATABASE_URL`.
 
 #![allow(clippy::type_complexity)]
 
@@ -102,7 +102,7 @@ async fn supplier(admin: &PgPool, tenant: Uuid, name: &str, nit: &str) -> Uuid {
 /// el ron por código (caja × 24) y el arroz por descripción.
 async fn setup() -> Option<Ctx> {
     let (Some(admin), Some(app)) = (admin_pool().await, app_pool().await) else {
-        eprintln!("sin DATABASE_URL: se salta la prueba de captura de facturas");
+        eprintln!("sin NEXA_TEST_DATABASE_URL: se salta la prueba de captura de facturas");
         return None;
     };
     let tenant = seed_tenant(&admin).await;
@@ -238,8 +238,6 @@ async fn xml_queda_por_revisar_con_cruce_por_barras_y_codigo() {
     .unwrap();
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].line_count, 2);
-
-    cleanup(&t.admin, t.tenant, &[t.owner, t.cashier]).await;
 }
 
 #[tokio::test]
@@ -267,7 +265,6 @@ async fn memoria_por_descripcion_y_sugerencias_por_parecido() {
     assert_eq!(huevo.product_id, None);
     assert!(huevo.suggestions.is_empty());
     assert_eq!(huevo.match_method, None);
-    cleanup(&t.admin, t.tenant, &[t.owner, t.cashier]).await;
 }
 
 #[tokio::test]
@@ -335,7 +332,6 @@ async fn duplicados_por_huella_y_por_cufe() {
     .unwrap();
     assert_ne!(fresh.id, first.summary.id);
     assert_eq!(fresh.status, "POR_REVISAR");
-    cleanup(&t.admin, t.tenant, &[t.owner, t.cashier]).await;
 }
 
 fn line(line_id: Uuid, product: Uuid, qty: &str, pack: &str) -> ConfirmLine {
@@ -416,8 +412,6 @@ async fn confirmar_sube_stock_costo_y_memoria() {
         .err()
         .unwrap();
     assert_eq!(code_of(again), "documento_ya_confirmado");
-
-    cleanup(&t.admin, t.tenant, &[t.owner, t.cashier]).await;
 }
 
 #[tokio::test]
@@ -505,7 +499,6 @@ async fn cajero_no_ve_costos_y_confirma_con_el_costo_leido() {
     .err()
     .unwrap();
     assert_eq!(code_of(err), "linea_sin_producto");
-    cleanup(&t.admin, t.tenant, &[t.owner, t.cashier]).await;
 }
 
 #[tokio::test]
@@ -565,7 +558,6 @@ async fn factura_ya_confirmada_del_mismo_proveedor_da_409() {
     .err()
     .unwrap();
     assert_eq!(code_of(err), "factura_duplicada");
-    cleanup(&t.admin, t.tenant, &[t.owner, t.cashier]).await;
 }
 
 #[tokio::test]
@@ -627,9 +619,6 @@ async fn rls_entre_negocios() {
     .err()
     .unwrap();
     assert_eq!(code_of(err), "forbidden");
-
-    cleanup(&t.admin, tenant_b, &[owner_b]).await;
-    cleanup(&t.admin, t.tenant, &[t.owner, t.cashier, waiter]).await;
 }
 
 #[tokio::test]
@@ -637,7 +626,6 @@ async fn foto_sin_llave_responde_ia_no_configurada() {
     let Some(t) = setup().await else { return };
     if AiConfig::is_configured() {
         eprintln!("hay ANTHROPIC_API_KEY: se salta la prueba sin llave");
-        cleanup(&t.admin, t.tenant, &[t.owner, t.cashier]).await;
         return;
     }
     let c = claims(t.owner, Some(t.tenant), None);
@@ -650,7 +638,6 @@ async fn foto_sin_llave_responde_ia_no_configurada() {
     .err()
     .unwrap();
     assert_eq!(code_of(err), "ia_no_configurada");
-    cleanup(&t.admin, t.tenant, &[t.owner, t.cashier]).await;
 }
 
 // ------------------------------------------------- worker + Claude falso
@@ -769,5 +756,4 @@ async fn worker_lee_la_foto_con_claude_falso() {
             .await
             .unwrap();
     assert_eq!(model.as_deref(), Some("claude-opus-5-5"));
-    cleanup(&t.admin, t.tenant, &[t.owner, t.cashier]).await;
 }

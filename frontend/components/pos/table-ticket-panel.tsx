@@ -89,7 +89,7 @@ export function TableTicketPanel({
           <div className="pvempty">
             <NxIcon name="items" size={28} />
             <b>Comanda vacía</b>
-            <span>Tocá los productos del menú para agregarlos.</span>
+            <span>Toca los productos del menú para agregarlos.</span>
             <span className="pvemptyacts">
               <button type="button" className="pvchipbtn" onClick={onBack}>
                 ¿Mesa equivocada? Elegir otra

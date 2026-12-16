@@ -30,7 +30,7 @@ export function PorDecidirDialog({
 
   async function handleResolve(accountId: string, chosenDecision: "REABRIR" | "CORTESIA" | "PERDIDA") {
     if (note.trim().length < 3) {
-      setError("Escribí el motivo de tu decisión (mínimo 3 letras).");
+      setError("Escribe el motivo de tu decisión (mínimo 3 letras).");
       return;
     }
 
@@ -101,7 +101,7 @@ export function PorDecidirDialog({
                       <div className="space-y-1">
                         <label className="text-xs font-semibold text-slate-700">Nota de la decisión</label>
                         <Input
-                          placeholder="Escribí el motivo de tu decisión (mínimo 3 letras)"
+                          placeholder="Escribe el motivo de tu decisión (mínimo 3 letras)"
                           value={note}
                           onChange={(e) => setNote(e.target.value)}
                           autoFocus

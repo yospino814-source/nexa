@@ -148,7 +148,7 @@ export function CouponsScreen() {
     }
 
     if (!name.trim()) {
-      setFormError("Ingresá un nombre descriptivo para el cupón.");
+      setFormError("Ingresa un nombre descriptivo para el cupón.");
       return;
     }
 
@@ -168,7 +168,7 @@ export function CouponsScreen() {
     }
 
     if (scope === "PRODUCTO" && selectedProductIds.length === 0) {
-      setFormError("Seleccioná al menos un producto.");
+      setFormError("Selecciona al menos un producto.");
       return;
     }
 
@@ -243,7 +243,7 @@ export function CouponsScreen() {
             </Link>
           </div>
           <p className="text-sm text-slate-500 mt-1">
-            Administrá códigos promocionales aplicables en el carrito del POS
+            Administra códigos promocionales aplicables en el carrito del POS
           </p>
         </div>
 
@@ -287,7 +287,7 @@ export function CouponsScreen() {
           <div className="p-12 text-center text-slate-400">
             <Tag className="size-10 mx-auto text-slate-300 mb-3" />
             <p className="font-semibold text-slate-700">No hay cupones en este estado</p>
-            <p className="text-xs text-slate-400 mt-1">Creá un cupón o cambiá el filtro para ver más</p>
+            <p className="text-xs text-slate-400 mt-1">Crea un cupón o cambia el filtro para ver más</p>
           </div>
         ) : (
           <div className="overflow-x-auto">

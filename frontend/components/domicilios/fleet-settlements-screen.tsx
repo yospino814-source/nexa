@@ -32,8 +32,9 @@ export function FleetSettlementsScreen() {
   // Modal nuevo domiciliario
   const [createOpen, setCreateOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState({
-    display_name: "",
+    display_name: "", document_last4: "",
     phone: "",
     vehicle_type: "MOTORCYCLE",
     vehicle_plate: "",
@@ -80,18 +81,21 @@ export function FleetSettlementsScreen() {
     setSaving(true);
     setError(null);
     try {
-      await deliveryApi.createCourier({
+      const payload = {
         branch_id: branchId,
         display_name: form.display_name,
-        phone: form.phone || undefined,
+        document_last4: form.document_last4,
+        phone: form.phone || "",
         vehicle_type: form.vehicle_type,
-        vehicle_plate: form.vehicle_plate || undefined,
+        vehicle_plate: form.vehicle_plate || "",
         commission_fixed: form.commission_fixed || "0",
         commission_pct: form.commission_pct || "0",
-      });
+      };
+      if (editing) await deliveryApi.updateCourier(editing, payload);
+      else await deliveryApi.createCourier(payload);
       setCreateOpen(false);
       setForm({
-        display_name: "",
+        display_name: "", document_last4: "",
         phone: "",
         vehicle_type: "MOTORCYCLE",
         vehicle_plate: "",
@@ -141,7 +145,7 @@ export function FleetSettlementsScreen() {
         branch_id: branchId,
         courier_id: preview.courier_id,
         counted_cash: countedCash || "0",
-        note: settleNote || undefined,
+        note: settleNote || "",
         close_shift: closeShift,
       });
       setPreview(null);
@@ -161,7 +165,7 @@ export function FleetSettlementsScreen() {
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Domiciliarios y recaudos</h1>
           <p className="text-sm text-slate-500">
-            Administrá tu flota, controlá turnos activos y cuadrá el dinero contraentrega (COD).
+            Administra tu flota, controla turnos activos y cuadra el dinero contraentrega (COD).
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -169,7 +173,14 @@ export function FleetSettlementsScreen() {
             <RefreshCw className={`mr-2 size-4 ${loading ? "animate-spin" : ""}`} />
             Actualizar
           </Button>
-          <Button size="sm" onClick={() => setCreateOpen(true)}>
+          <Button size="sm" onClick={() => { setEditing(null); setForm({
+    display_name: "", document_last4: "",
+    phone: "",
+    vehicle_type: "MOTORCYCLE",
+    vehicle_plate: "",
+    commission_fixed: "0",
+    commission_pct: "0",
+  }); setCreateOpen(true); }}>
             <Plus className="mr-2 size-4" />
             Nuevo domiciliario
           </Button>
@@ -186,7 +197,7 @@ export function FleetSettlementsScreen() {
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {couriers.length === 0 ? (
           <Card className="col-span-full p-8 text-center text-sm text-slate-500">
-            Aún no tenés domiciliarios registrados en esta sede.
+            Aún no tienes domiciliarios registrados en esta sede.
           </Card>
         ) : (
           couriers.map((c) => (
@@ -223,13 +234,27 @@ export function FleetSettlementsScreen() {
                   Activas: <strong>{c.active_jobs}</strong>
                 </span>
                 <span>
-                  Comisión: <strong>{formatCop(c.commission_fixed)}</strong>
+                  Comisión: <strong>{Number(c.commission_fixed) || Number(c.commission_pct) ? formatCop(c.commission_fixed) : "Tarifa de envío"}</strong>
                   {Number(c.commission_pct) > 0 ? ` + ${c.commission_pct}%` : ""}
                 </span>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2">
-                {!c.shift_status && (
+                <Button size="sm" variant="outline" onClick={() => {
+                  setEditing(c.id);
+                  setForm({display_name: c.display_name, document_last4: c.document_last4 ?? "", phone: c.phone ?? "",
+                    vehicle_type: c.vehicle_type, vehicle_plate: c.vehicle_plate ?? "",
+                    commission_fixed: c.commission_fixed, commission_pct: c.commission_pct});
+                  setCreateOpen(true);
+                }}>Editar</Button>
+                <Button size="sm" variant="outline" disabled={!!c.shift_status || c.active_jobs > 0} onClick={async () => {
+                  if (!branchId) return;
+                  try {
+                    await deliveryApi.updateCourier(c.id, {branch_id: branchId, active: !c.active});
+                    loadAll();
+                  } catch { setError("No se pudo actualizar el domiciliario."); }
+                }}>{c.active ? "Desactivar" : "Reactivar"}</Button>
+                {c.active && !c.shift_status && (
                   <Button size="sm" variant="outline" onClick={() => void handleShift(c.id, "START")}>
                     <PlayCircle className="mr-1 size-3.5" />
                     Abrir turno
@@ -327,19 +352,25 @@ export function FleetSettlementsScreen() {
 
       {/* Modal crear domiciliario */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Nuevo domiciliario</DialogTitle>
+            <DialogTitle>{editing ? "Editar domiciliario" : "Nuevo domiciliario"}</DialogTitle>
             <DialogDescription>
-              Registrá un repartidor propio o externo autorizado para esta sede.
+              Registra un repartidor propio o externo autorizado para esta sede.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreateCourier} className="space-y-3">
+            <label className="block text-sm">Cédula (últimos 4 dígitos)
+              <Input required pattern="[0-9]{4}" maxLength={4} inputMode="numeric" value={form.document_last4}
+                onChange={e => setForm({...form, document_last4: e.target.value})} />
+            </label>
+            <p className="text-xs">Si ambas comisiones son cero, se paga la tarifa de envío cobrada.</p>
+            {error && <p role="alert" className="text-rose-700">{error}</p>}
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">Nombre *</label>
               <Input
                 required
-                value={form.display_name}
+                maxLength={80} value={form.display_name}
                 onChange={(e) => setForm({ ...form, display_name: e.target.value })}
                 placeholder="Ej: Carlos Moto"
               />
@@ -348,7 +379,7 @@ export function FleetSettlementsScreen() {
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">Teléfono</label>
                 <Input
-                  value={form.phone}
+                  minLength={5} maxLength={30} value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
                   placeholder="3001234567"
                 />
@@ -396,7 +427,7 @@ export function FleetSettlementsScreen() {
                   type="number"
                   min="0"
                   max="100"
-                  value={form.commission_pct}
+                  step="0.01" value={form.commission_pct}
                   onChange={(e) => setForm({ ...form, commission_pct: e.target.value })}
                 />
               </div>
@@ -415,11 +446,11 @@ export function FleetSettlementsScreen() {
 
       {/* Modal cierre de recaudo */}
       <Dialog open={Boolean(preview)} onOpenChange={(o) => !o && setPreview(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Cuadrar recaudo · {preview?.courier_name}</DialogTitle>
             <DialogDescription>
-              Verificá el efectivo que entrega el domiciliario frente a lo cobrado en sus entregas.
+              Verifica el efectivo que entrega el domiciliario frente a lo cobrado en sus entregas.
             </DialogDescription>
           </DialogHeader>
           {preview && (

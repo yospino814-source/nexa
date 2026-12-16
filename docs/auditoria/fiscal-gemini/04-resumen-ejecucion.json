@@ -1,0 +1,163 @@
+{
+  "seed": 20261215,
+  "total_cases": 10000,
+  "total_differences": 10356,
+  "categories": {
+    "ADVERSARIAL_TAX_ACCUMULATION": {
+      "count": 380,
+      "max_abs_delta": "0.50",
+      "minimal_case": {
+        "case_id": "D-0006",
+        "field": "TaxSubtotal.TaxAmount",
+        "nexa_value": "0.06",
+        "reference_value": "0.07",
+        "delta": "-0.01",
+        "input_summary": "n_lines=2, unit_cents=18, rate=19%"
+      }
+    },
+    "ALLOCATE_FIXED_PROMO_SUBCENT_DRIFT": {
+      "count": 367,
+      "max_abs_delta": "0.0050",
+      "minimal_case": {
+        "case_id": "B-0230",
+        "field": "order_discount_vs_promo_amount",
+        "nexa_value": "allocated=20.41, reported=20.412",
+        "reference_value": "20.41",
+        "delta": "-0.0020",
+        "input_summary": "lines=1, promo_fijo=20.412, sum_net1=1490.84"
+      }
+    },
+    "FISCAL_MOD_OMITS_TIP_VS_PAYMENTS": {
+      "count": 646,
+      "max_abs_delta": "9348605.56",
+      "minimal_case": {
+        "case_id": "B-0020",
+        "field": "total_vs_payments",
+        "nexa_value": "fiscal=86468.29, caja=94703.37",
+        "reference_value": "94703.37",
+        "delta": "-8235.08",
+        "input_summary": "base=82350.75, tax=4117.54, tip=8235.08"
+      }
+    },
+    "GROSS_LINE_HALF_UP_VS_HALF_EVEN": {
+      "count": 485,
+      "max_abs_delta": "0.04",
+      "minimal_case": {
+        "case_id": "B-1537",
+        "field": "subtotal_gross",
+        "nexa_value": "217109.81",
+        "reference_value": "217109.80",
+        "delta": "0.01",
+        "input_summary": "lines=1, sample=[(qty=1.727, price=125715)]"
+      }
+    },
+    "LINE_SUM_VS_GROUP_TAX_ACCUMULATION": {
+      "count": 2813,
+      "max_abs_delta": "0.14",
+      "minimal_case": {
+        "case_id": "A-0175",
+        "field": "TaxSubtotal.TaxAmount",
+        "nexa_value": "2.53",
+        "reference_value": "2.52",
+        "delta": "0.01",
+        "input_summary": "lines=1, base=50.50, sample=[(10, 505, 5)]"
+      }
+    },
+    "POSTGRES_NUMERIC_14_2_OVERFLOW_VS_XML": {
+      "count": 294,
+      "max_abs_delta": "999999999",
+      "minimal_case": {
+        "case_id": "D-0586",
+        "field": "order_items.line_total",
+        "nexa_value": "xml_ok=1001249120482.95",
+        "reference_value": "pg_max=999999999999.99",
+        "delta": "OVERFLOW",
+        "input_summary": "qty=109, unit_cents=918577174755, net_cop=1001249120482.95"
+      }
+    },
+    "REFUND_HALF_UP_VS_DIAN_HALF_EVEN": {
+      "count": 134,
+      "max_abs_delta": "0.01",
+      "minimal_case": {
+        "case_id": "C-0633-P1",
+        "field": "refund_items.tax_amount",
+        "nexa_value": "0.43",
+        "reference_value": "0.42",
+        "delta": "0.01",
+        "input_summary": "sold_qty=2, line_total=17.00, rate=0.05, rq=1, r_total=8.50"
+      }
+    },
+    "REFUND_TAX_PROPORTION_VS_RECOMPUTED_LINE_TAX": {
+      "count": 733,
+      "max_abs_delta": "0.01",
+      "minimal_case": {
+        "case_id": "C-0020-P1",
+        "field": "refund_items.tax_amount",
+        "nexa_value": "14.40",
+        "reference_value": "14.39",
+        "delta": "0.01",
+        "input_summary": "sold_qty=2, line_total=359.86, line_tax=28.79, rate=0.08, step=1/2, rq=1, r_total=179.93"
+      }
+    },
+    "ROUNDING_STRATEGY_HALF_UP_VS_DIAN_HALF_EVEN": {
+      "count": 2715,
+      "max_abs_delta": "0.14",
+      "minimal_case": {
+        "case_id": "A-0175",
+        "field": "tax_total",
+        "nexa_value": "2.53",
+        "reference_value": "2.52",
+        "delta": "0.01",
+        "input_summary": "lines=1, sample=[(10, 505, 5)]"
+      }
+    },
+    "SALES_TAX_LINE_VS_DIAN_GROUP": {
+      "count": 1273,
+      "max_abs_delta": "0.07",
+      "minimal_case": {
+        "case_id": "B-0225",
+        "field": "tax_total",
+        "nexa_value": "283.37",
+        "reference_value": "283.36",
+        "delta": "0.01",
+        "input_summary": "lines=1, base=5667.30"
+      }
+    },
+    "TS_FLOAT64_MATH_ROUND_CENT_ERROR": {
+      "count": 2,
+      "max_abs_delta": "0.01",
+      "minimal_case": {
+        "case_id": "E-0594",
+        "field": "lib/api/index.ts:cents()",
+        "nexa_value": "17.61",
+        "reference_value": "17.62",
+        "delta": "-0.01",
+        "input_summary": "n=17.615"
+      }
+    },
+    "TS_FLOAT64_SUBTRACTION_NOISE": {
+      "count": 214,
+      "max_abs_delta": "1.000E-13",
+      "minimal_case": {
+        "case_id": "E-0305",
+        "field": "checkout_dialog.quote.total",
+        "nexa_value": "8.920000000000002",
+        "reference_value": "8.92",
+        "delta": "0.0000000000000020",
+        "input_summary": "total=13.98, tip=5.06"
+      }
+    },
+    "TS_PREVIEW_UNIT_CENTS_PARSE_BUG": {
+      "count": 300,
+      "max_abs_delta": "8.98",
+      "minimal_case": {
+        "case_id": "E-0824",
+        "field": "fiscal-screen.tsx:unit_cents",
+        "nexa_value": "208.42",
+        "reference_value": "200.84",
+        "delta": "7.58",
+        "input_summary": "price_str='200.842'"
+      }
+    }
+  }
+}

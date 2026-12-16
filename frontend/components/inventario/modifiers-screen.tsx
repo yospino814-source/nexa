@@ -228,7 +228,7 @@ export function ModifiersScreen() {
               "Cargando grupos de modificadores…"
             ) : (
               <>
-                Todavía no hay grupos. Creá el primero (por ejemplo Adiciones, Término de la carne o
+                Todavía no hay grupos. Crea el primero (por ejemplo Adiciones, Término de la carne o
                 Salsas) para asignarlo a tus productos.
                 <div className="mxactions" style={{ justifyContent: "center", marginTop: 12 }}>
                   <button type="button" className="primary" onClick={openCreateModal}>
@@ -341,7 +341,7 @@ export function ModifiersScreen() {
         </div>
 
         {optionsList.length === 0 ? (
-          <p>No hay opciones. Agregá al menos una opción al grupo.</p>
+          <p>No hay opciones. Agrega al menos una opción al grupo.</p>
         ) : (
           <div className="mxoptlist mxwide">
             {optionsList.map((opt, idx) => (

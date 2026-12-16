@@ -242,7 +242,7 @@ export function ProductScreen({ productId }: { productId: string }) {
     }
 
     if (Object.keys(attrsMap).length === 0) {
-      setErrorMsg("Escribí al menos un atributo (ej. Talla: M).");
+      setErrorMsg("Escribe al menos un atributo (ej. Talla: M).");
       return;
     }
 
@@ -310,7 +310,7 @@ export function ProductScreen({ productId }: { productId: string }) {
       title={isNew ? "Nuevo producto" : name || "Ficha de producto"}
       subtitle={
         isNew
-          ? "Completá la información básica y los precios del catálogo."
+          ? "Completa la información básica y los precios del catálogo."
           : `Código: ${sku || barcode || "sin código"} · Sucursal: ${branch.name}`
       }
       actions={
@@ -531,7 +531,7 @@ export function ProductScreen({ productId }: { productId: string }) {
               <span>
                 <b>Personalizar el precio en esta sucursal</b>
                 <small>
-                  Si lo dejás apagado, se usa el precio base del catálogo ({formatCOP(Number(detail.price ?? 0))}, sin
+                  Si lo dejas apagado, se usa el precio base del catálogo ({formatCOP(Number(detail.price ?? 0))}, sin
                   IVA).
                 </small>
               </span>
@@ -692,7 +692,7 @@ export function ProductScreen({ productId }: { productId: string }) {
               )
             }
           >
-            <p className="mxpanelsub">Elegí los grupos de opciones que se le ofrecen al cajero al vender este producto.</p>
+            <p className="mxpanelsub">Elige los grupos de opciones que se le ofrecen al cajero al vender este producto.</p>
             <NxTable
               cols={4}
               head={
@@ -904,7 +904,7 @@ export function ProductScreen({ productId }: { productId: string }) {
               <span>
                 Se registra una baja de inventario por <b>{formatCOP(Number(archivePlan.total_value))}</b> en{" "}
                 <b>{archivePlan.plan.length}</b> {archivePlan.plan.length === 1 ? "ubicación" : "ubicaciones"} para
-                archivar el producto. No se puede deshacer: las existencias no vuelven al desarchivar. ¿Seguís?
+                archivar el producto. No se puede deshacer: las existencias no vuelven al desarchivar. ¿Sigues?
               </span>
             </p>
             <div className="mxtable mxwide">

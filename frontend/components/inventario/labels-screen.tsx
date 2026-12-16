@@ -197,7 +197,7 @@ export function LabelsScreen() {
 
       <NxPage
         title="Etiquetas con código de barras"
-        subtitle="Armá e imprimí etiquetas de góndola con precio y código de barras."
+        subtitle="Arma e imprime etiquetas de góndola con precio y código de barras."
         actions={
           <button
             type="button"
@@ -236,7 +236,7 @@ export function LabelsScreen() {
           <div className="mxsearch">
             <input
               type="search"
-              placeholder="Buscá por nombre o SKU…"
+              placeholder="Busca por nombre o SKU…"
               aria-label="Buscar productos para agregar"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -288,7 +288,7 @@ export function LabelsScreen() {
             }
             cols={5}
             isEmpty={items.length === 0}
-            empty="Todavía no elegiste productos. Usá el buscador para agregarlos a la lista de etiquetas."
+            empty="Todavía no elegiste productos. Usa el buscador para agregarlos a la lista de etiquetas."
           >
             {items.map(({ product, quantity }) => (
               <tr key={product.id}>

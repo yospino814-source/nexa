@@ -173,17 +173,17 @@ pub struct NormalizedCustomer {
     pub credit_block_days: i32,
 }
 
-/// Calcula la lista de campos faltantes para facturación electrónica en orden estricto:
+/// Calcula la lista de campos faltantes para facturación electrónica conforme a
+/// Resolución DIAN 000202 de 2025 (Art. 3, modifica Art. 69 Res. 000165/2023):
+/// solo se exige identificación y correo electrónico del adquirente (no municipio ni dirección).
 /// 1. doc_type y doc_number -> "documento"
 /// 2. email -> "correo"
-/// 3. city_code -> "municipio"
-/// 4. billing_address -> "dirección de facturación"
 pub fn compute_missing_fiscal(
     doc_type: Option<&str>,
     doc_number: Option<&str>,
     email: Option<&str>,
-    city_code: Option<&str>,
-    billing_address: Option<&str>,
+    _city_code: Option<&str>,
+    _billing_address: Option<&str>,
 ) -> Vec<String> {
     let mut missing = Vec::new();
     let has_doc_type = doc_type.map(str::trim).filter(|s| !s.is_empty()).is_some();
@@ -196,16 +196,6 @@ pub fn compute_missing_fiscal(
     }
     if email.map(str::trim).filter(|s| !s.is_empty()).is_none() {
         missing.push("correo".to_string());
-    }
-    if city_code.map(str::trim).filter(|s| !s.is_empty()).is_none() {
-        missing.push("municipio".to_string());
-    }
-    if billing_address
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .is_none()
-    {
-        missing.push("dirección de facturación".to_string());
     }
     missing
 }
@@ -1467,20 +1457,22 @@ mod tests {
         let missing = compute_missing_fiscal(None, None, None, None, None);
         assert_eq!(
             missing,
-            vec![
-                "documento".to_string(),
-                "correo".to_string(),
-                "municipio".to_string(),
-                "dirección de facturación".to_string(),
-            ]
+            vec!["documento".to_string(), "correo".to_string()]
         );
 
         let partial =
             compute_missing_fiscal(Some("CC"), Some("12345678"), None, Some("05001"), None);
-        assert_eq!(
-            partial,
-            vec!["correo".to_string(), "dirección de facturación".to_string()]
+        assert_eq!(partial, vec!["correo".to_string()]);
+
+        // Res. 000202/2025: cliente con documento y correo está completo sin municipio ni dirección.
+        let complete = compute_missing_fiscal(
+            Some("CC"),
+            Some("12345678"),
+            Some("cliente@ejemplo.com"),
+            None,
+            None,
         );
+        assert!(complete.is_empty());
     }
 
     #[test]

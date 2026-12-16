@@ -313,11 +313,11 @@ export function PurchaseForm({
 
   async function handleSave(mode: "borrador" | "aprobar" | "recibir_todo") {
     if (!selectedSupplierId) {
-      setError("Tenés que seleccionar un proveedor para la compra.");
+      setError("Tienes que seleccionar un proveedor para la compra.");
       return;
     }
     if (lines.length === 0) {
-      setError("Agregá al menos un producto a la compra.");
+      setError("Agrega al menos un producto a la compra.");
       return;
     }
     for (const l of lines) {
@@ -392,7 +392,7 @@ export function PurchaseForm({
               Registrar orden de compra
             </DialogTitle>
             <DialogDescription className="text-sm text-slate-500">
-              Ingresá la compra a proveedor con costos de adquisición, prorrateo y bodega destino para {branchName}.
+              Ingresa la compra a proveedor con costos de adquisición, prorrateo y bodega destino para {branchName}.
             </DialogDescription>
           </div>
         </div>
@@ -470,7 +470,7 @@ export function PurchaseForm({
                     onChange={(e) => handleSupplierChange(e.target.value)}
                     className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
                   >
-                    <option value="">Elegí un proveedor...</option>
+                    <option value="">Elige un proveedor...</option>
                     {suppliers.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name} {s.tax_id ? `(${s.tax_id})` : ""}
@@ -632,7 +632,7 @@ export function PurchaseForm({
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
                 <input
                   type="text"
-                  placeholder="Escribí el nombre, código o SKU..."
+                  placeholder="Escribe el nombre, código o SKU..."
                   value={productSearch}
                   onFocus={() => setShowProductDropdown(true)}
                   onChange={(e) => {
@@ -675,7 +675,7 @@ export function PurchaseForm({
 
               {lines.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 py-8 text-center text-sm text-slate-400">
-                  Buscá y seleccioná productos arriba para agregarlos a la compra.
+                  Busca y selecciona productos arriba para agregarlos a la compra.
                 </div>
               ) : (
                 <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">

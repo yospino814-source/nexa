@@ -1,0 +1,405 @@
+{
+  "flows": {
+    "F01": {
+      "num": 1,
+      "name": "Registro de cuenta",
+      "status": "PASS",
+      "detail": "URL tras registro: http://127.0.0.1:13205/registro"
+    },
+    "F02": {
+      "num": 2,
+      "name": "Inicio de sesión",
+      "status": "PASS",
+      "detail": "URL tras login: http://127.0.0.1:13205/panel"
+    },
+    "F03": {
+      "num": 3,
+      "name": "Creación del negocio",
+      "status": "PASS",
+      "detail": "URL tras onboarding: http://127.0.0.1:13205/onboarding"
+    },
+    "F04": {
+      "num": 4,
+      "name": "Selección del tipo de negocio",
+      "status": "PASS",
+      "detail": "Tipo Licorera seleccionado en radiogroup y creado"
+    },
+    "F05": {
+      "num": 5,
+      "name": "Configuración tributaria",
+      "status": "PASS",
+      "detail": "Razón social e IVA responsable=Sí guardados en /configuracion/negocio"
+    },
+    "F06": {
+      "num": 6,
+      "name": "Registro del NIT",
+      "status": "PASS",
+      "detail": "NIT sintético 900123456 guardado"
+    },
+    "F07": {
+      "num": 7,
+      "name": "Verificación del dígito de verificación",
+      "status": "PASS",
+      "detail": "DV auto-calculado en UI='8' (esperado '8'), rechazo API con DV inválido='0' -> HTTP 422"
+    },
+    "F08": {
+      "num": 8,
+      "name": "Selección de sede",
+      "status": "PASS",
+      "detail": "Opciones de sede visibles: 2 (POST /v1/branches=201)"
+    },
+    "F09": {
+      "num": 9,
+      "name": "Configuración de resolución",
+      "status": "FAIL",
+      "detail": "Mensaje: ''"
+    },
+    "F10": {
+      "num": 10,
+      "name": "Configuración de prefijo",
+      "status": "FAIL",
+      "detail": "Prefijos POSQ y NCQ guardados"
+    },
+    "F11": {
+      "num": 11,
+      "name": "Configuración de consecutivos",
+      "status": "FAIL",
+      "detail": "Empieza en 1, Rango hasta 5000; tras guardar se bloquea el consecutivo"
+    },
+    "F16": {
+      "num": 16,
+      "name": "Agregar múltiples líneas",
+      "status": "PASS",
+      "detail": "Líneas tras agregar: 3"
+    },
+    "F17": {
+      "num": 17,
+      "name": "Eliminar líneas",
+      "status": "PASS",
+      "detail": "Líneas tras quitar: 2"
+    },
+    "F18": {
+      "num": 18,
+      "name": "Cambiar cantidades",
+      "status": "PASS",
+      "detail": "Cantidades 2 y 1 establecidas"
+    },
+    "F19": {
+      "num": 19,
+      "name": "Cambiar tarifas",
+      "status": "PASS",
+      "detail": "Tarifas 19% y 5% seleccionadas"
+    },
+    "F15": {
+      "num": 15,
+      "name": "Generación de borrador fiscal",
+      "status": "FAIL",
+      "detail": "status='Base $ 21010.00 · IVA $ 3850.50 · Total COP $ 24860.50Ver XML sin firma<Invoice xmlns=\"urn:oasis:names:specification:ubl' alert=''"
+    },
+    "F20": {
+      "num": 20,
+      "name": "Visualizar XML",
+      "status": "PASS",
+      "detail": "XML UBL con CUFE visible en <pre>"
+    },
+    "F21": {
+      "num": 21,
+      "name": "Intentar guardar información incorrecta",
+      "status": "WARN",
+      "detail": "Rango hasta = '0' se convierte silenciosamente en null (fiscal-screen.tsx:212) y guarda sin error: ''"
+    },
+    "F22": {
+      "num": 22,
+      "name": "Cambiar de sede",
+      "status": "PASS",
+      "detail": "previewCleared=true, prefixSede2=''"
+    },
+    "F23": {
+      "num": 23,
+      "name": "Recargar la página",
+      "status": "PASS",
+      "detail": "Prefijo tras recarga: 'POSQ'"
+    },
+    "F12": {
+      "num": 12,
+      "name": "Registro de clientes",
+      "status": "PASS",
+      "detail": "HTTP 201; missing_fiscal=[\"municipio\",\"dirección de facturación\"]"
+    },
+    "F13": {
+      "num": 13,
+      "name": "Registro de productos",
+      "status": "WARN",
+      "detail": "HTTP 422"
+    },
+    "F14": {
+      "num": 14,
+      "name": "Configuración de impuestos",
+      "status": "WARN",
+      "detail": "Producto creado con tax_code=IVA19"
+    },
+    "F24": {
+      "num": 24,
+      "name": "Cerrar y volver a iniciar sesión",
+      "status": "PASS",
+      "detail": "logout HTTP=204, acceso tras re-login=true"
+    },
+    "F25": {
+      "num": 25,
+      "name": "Revisar permisos según el rol",
+      "status": "FAIL",
+      "detail": "UI URL=http://127.0.0.1:13205/configuracion/facturacion; API CAJERO preview=null, put=null, test=null"
+    }
+  },
+  "viewports": [
+    {
+      "viewport": "1920x1080",
+      "scrollWidth": 1920,
+      "innerWidth": 1920,
+      "overflowX": false,
+      "clippedButtons": [],
+      "smallTargets": [
+        {
+          "text": "◉   Mi cuenta · Dueño",
+          "w": 186,
+          "h": 31
+        },
+        {
+          "text": "+ Agregar producto",
+          "w": 132,
+          "h": 20
+        },
+        {
+          "text": "Quitar último",
+          "w": 87,
+          "h": 20
+        }
+      ]
+    },
+    {
+      "viewport": "1366x768",
+      "scrollWidth": 1366,
+      "innerWidth": 1366,
+      "overflowX": false,
+      "clippedButtons": [],
+      "smallTargets": [
+        {
+          "text": "◉   Mi cuenta · Dueño",
+          "w": 186,
+          "h": 31
+        },
+        {
+          "text": "+ Agregar producto",
+          "w": 132,
+          "h": 20
+        },
+        {
+          "text": "Quitar último",
+          "w": 87,
+          "h": 20
+        }
+      ]
+    },
+    {
+      "viewport": "1280x720",
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "overflowX": false,
+      "clippedButtons": [],
+      "smallTargets": [
+        {
+          "text": "◉   Mi cuenta · Dueño",
+          "w": 186,
+          "h": 31
+        },
+        {
+          "text": "+ Agregar producto",
+          "w": 132,
+          "h": 20
+        },
+        {
+          "text": "Quitar último",
+          "w": 87,
+          "h": 20
+        }
+      ]
+    },
+    {
+      "viewport": "1024x768",
+      "scrollWidth": 1024,
+      "innerWidth": 1024,
+      "overflowX": false,
+      "clippedButtons": [],
+      "smallTargets": [
+        {
+          "text": "◉   Mi cuenta · Dueño",
+          "w": 186,
+          "h": 31
+        },
+        {
+          "text": "+ Agregar producto",
+          "w": 132,
+          "h": 20
+        },
+        {
+          "text": "Quitar último",
+          "w": 87,
+          "h": 20
+        }
+      ]
+    },
+    {
+      "viewport": "768x1024",
+      "scrollWidth": 768,
+      "innerWidth": 768,
+      "overflowX": false,
+      "clippedButtons": [],
+      "smallTargets": [
+        {
+          "text": "×",
+          "w": 31,
+          "h": 39
+        },
+        {
+          "text": "◉   Mi cuenta · Dueño",
+          "w": 206,
+          "h": 31
+        },
+        {
+          "text": "+ Agregar producto",
+          "w": 132,
+          "h": 20
+        },
+        {
+          "text": "Quitar último",
+          "w": 87,
+          "h": 20
+        }
+      ]
+    },
+    {
+      "viewport": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "overflowX": false,
+      "clippedButtons": [],
+      "smallTargets": [
+        {
+          "text": "×",
+          "w": 31,
+          "h": 39
+        },
+        {
+          "text": "◉   Mi cuenta · Dueño",
+          "w": 206,
+          "h": 31
+        },
+        {
+          "text": "+ Agregar producto",
+          "w": 132,
+          "h": 20
+        },
+        {
+          "text": "Quitar último",
+          "w": 87,
+          "h": 20
+        }
+      ]
+    }
+  ],
+  "consoleErrors": [
+    {
+      "url": "http://127.0.0.1:13205/login",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "url": "http://127.0.0.1:13205/panel",
+      "text": "Error: Route \"/panel\": Could not validate that a segment in your UI has instant navigation.\n\nThis segment was dropped from rendering. Issues that would prevent instant navigation will go undetected.\n\nDropped segment:\n  app/(admin)/panel/page.tsx\n\nWays to fix this:\n  - [render] Render the dropped segment\n  - [ignore] Set `export const instant = false` to opt the dropped segment out of instant-navigation validation\n\nLearn more: https://nextjs.org/docs/messages/instant-unrendered-segment\n    at resolveErrorDev (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2029:105)\n    at getOutlinedModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1568:28)\n    at parseModelString (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1688:50)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2634:66)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2637:61)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2716:112)\n    at parseModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2629:16)\n    at initializeModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1141:25)\n    at resolveModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1039:43)\n    at processFullStringRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2585:371)\n    at processFullBinaryRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2507:9)\n    at processBinaryChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2614:221)\n    at progress (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2801:13)"
+    },
+    {
+      "url": "http://127.0.0.1:13205/onboarding",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "url": "http://127.0.0.1:13205/configuracion/negocio",
+      "text": "Error: Route \"/configuracion/negocio\": Could not validate that a segment in your UI has instant navigation.\n\nThis segment was dropped from rendering. Issues that would prevent instant navigation will go undetected.\n\nDropped segment:\n  app/(admin)/configuracion/negocio/page.tsx\n\nWays to fix this:\n  - [render] Render the dropped segment\n  - [ignore] Set `export const instant = false` to opt the dropped segment out of instant-navigation validation\n\nLearn more: https://nextjs.org/docs/messages/instant-unrendered-segment\n    at resolveErrorDev (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2029:105)\n    at getOutlinedModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1568:28)\n    at parseModelString (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1688:50)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2634:66)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2637:61)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2716:112)\n    at parseModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2629:16)\n    at initializeModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1141:25)\n    at resolveModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1039:43)\n    at processFullStringRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2585:371)\n    at processFullBinaryRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2507:9)\n    at processBinaryChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2614:221)\n    at progress (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2801:13)"
+    },
+    {
+      "url": "http://127.0.0.1:13205/configuracion/negocio",
+      "text": "Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
+    },
+    {
+      "url": "http://127.0.0.1:13205/configuracion/facturacion",
+      "text": "Error: Route \"/configuracion/facturacion\": Could not validate that a segment in your UI has instant navigation.\n\nThis segment was dropped from rendering. Issues that would prevent instant navigation will go undetected.\n\nDropped segment:\n  app/(admin)/configuracion/facturacion/page.tsx\n\nWays to fix this:\n  - [render] Render the dropped segment\n  - [ignore] Set `export const instant = false` to opt the dropped segment out of instant-navigation validation\n\nLearn more: https://nextjs.org/docs/messages/instant-unrendered-segment\n    at resolveErrorDev (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2029:105)\n    at getOutlinedModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1568:28)\n    at parseModelString (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1688:50)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2634:66)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2637:61)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2716:112)\n    at parseModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2629:16)\n    at initializeModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1141:25)\n    at resolveModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1039:43)\n    at processFullStringRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2585:371)\n    at processFullBinaryRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2507:9)\n    at processBinaryChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2614:221)\n    at progress (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2801:13)"
+    },
+    {
+      "url": "http://127.0.0.1:13205/configuracion/facturacion",
+      "text": "Error: Route \"/configuracion/facturacion\": Could not validate that a segment in your UI has instant navigation.\n\nThis segment was dropped from rendering. Issues that would prevent instant navigation will go undetected.\n\nDropped segment:\n  app/(admin)/configuracion/facturacion/page.tsx\n\nWays to fix this:\n  - [render] Render the dropped segment\n  - [ignore] Set `export const instant = false` to opt the dropped segment out of instant-navigation validation\n\nLearn more: https://nextjs.org/docs/messages/instant-unrendered-segment\n    at resolveErrorDev (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2029:105)\n    at getOutlinedModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1568:28)\n    at parseModelString (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1688:50)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2634:66)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2637:61)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2716:112)\n    at parseModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2629:16)\n    at initializeModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1141:25)\n    at resolveModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1039:43)\n    at processFullStringRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2585:371)\n    at processFullBinaryRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2507:9)\n    at processBinaryChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2614:221)\n    at progress (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2801:13)"
+    },
+    {
+      "url": "http://127.0.0.1:13205/clientes",
+      "text": "Error: Route \"/clientes\": Could not validate that a segment in your UI has instant navigation.\n\nThis segment was dropped from rendering. Issues that would prevent instant navigation will go undetected.\n\nDropped segment:\n  app/(admin)/clientes/page.tsx\n\nWays to fix this:\n  - [render] Render the dropped segment\n  - [ignore] Set `export const instant = false` to opt the dropped segment out of instant-navigation validation\n\nLearn more: https://nextjs.org/docs/messages/instant-unrendered-segment\n    at resolveErrorDev (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2029:105)\n    at getOutlinedModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1568:28)\n    at parseModelString (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1688:50)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2634:66)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2637:61)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2716:112)\n    at parseModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2629:16)\n    at initializeModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1141:25)\n    at resolveModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1039:43)\n    at processFullStringRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2585:371)\n    at processFullBinaryRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2507:9)\n    at processBinaryChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2614:221)\n    at progress (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2801:13)"
+    },
+    {
+      "url": "http://127.0.0.1:13205/clientes",
+      "text": "Error: Route \"/clientes\": Could not validate that a segment in your UI has instant navigation.\n\nThis segment was dropped from rendering. Issues that would prevent instant navigation will go undetected.\n\nDropped segment:\n  app/(admin)/clientes/page.tsx\n\nWays to fix this:\n  - [render] Render the dropped segment\n  - [ignore] Set `export const instant = false` to opt the dropped segment out of instant-navigation validation\n\nLearn more: https://nextjs.org/docs/messages/instant-unrendered-segment\n    at resolveErrorDev (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2029:105)\n    at getOutlinedModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1568:28)\n    at parseModelString (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1688:50)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2634:66)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2637:61)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2716:112)\n    at parseModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2629:16)\n    at initializeModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1141:25)\n    at resolveModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1039:43)\n    at processFullStringRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2585:371)\n    at processFullBinaryRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2507:9)\n    at processBinaryChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2614:221)\n    at progress (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2801:13)"
+    },
+    {
+      "url": "http://127.0.0.1:13205/inventario/producto/nuevo",
+      "text": "Error: Route \"/inventario/producto/nuevo\": Could not validate that a segment in your UI has instant navigation.\n\nThis segment was dropped from rendering. Issues that would prevent instant navigation will go undetected.\n\nDropped segment:\n  app/(admin)/inventario/producto/nuevo/page.tsx\n\nWays to fix this:\n  - [render] Render the dropped segment\n  - [ignore] Set `export const instant = false` to opt the dropped segment out of instant-navigation validation\n\nLearn more: https://nextjs.org/docs/messages/instant-unrendered-segment\n    at resolveErrorDev (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2029:105)\n    at getOutlinedModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1568:28)\n    at parseModelString (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1688:50)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2634:66)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2637:61)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2716:112)\n    at parseModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2629:16)\n    at initializeModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1141:25)\n    at resolveModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1039:43)\n    at processFullStringRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2585:371)\n    at processFullBinaryRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2507:9)\n    at processBinaryChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2614:221)\n    at progress (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2801:13)"
+    },
+    {
+      "url": "http://127.0.0.1:13205/inventario/producto/nuevo",
+      "text": "Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
+    },
+    {
+      "url": "http://127.0.0.1:13205/configuracion/facturacion",
+      "text": "Error: Route \"/configuracion/facturacion\": Could not validate that a segment in your UI has instant navigation.\n\nThis segment was dropped from rendering. Issues that would prevent instant navigation will go undetected.\n\nDropped segment:\n  app/(admin)/configuracion/facturacion/page.tsx\n\nWays to fix this:\n  - [render] Render the dropped segment\n  - [ignore] Set `export const instant = false` to opt the dropped segment out of instant-navigation validation\n\nLearn more: https://nextjs.org/docs/messages/instant-unrendered-segment\n    at resolveErrorDev (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2029:105)\n    at getOutlinedModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1568:28)\n    at parseModelString (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1688:50)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2634:66)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2637:61)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2716:112)\n    at parseModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2629:16)\n    at initializeModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1141:25)\n    at resolveModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1039:43)\n    at processFullStringRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2585:371)\n    at processFullBinaryRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2507:9)\n    at processBinaryChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2614:221)\n    at progress (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2801:13)"
+    },
+    {
+      "url": "http://127.0.0.1:13205/panel",
+      "text": "Error: Route \"/panel\": Could not validate that a segment in your UI has instant navigation.\n\nThis segment was dropped from rendering. Issues that would prevent instant navigation will go undetected.\n\nDropped segment:\n  app/(admin)/panel/page.tsx\n\nWays to fix this:\n  - [render] Render the dropped segment\n  - [ignore] Set `export const instant = false` to opt the dropped segment out of instant-navigation validation\n\nLearn more: https://nextjs.org/docs/messages/instant-unrendered-segment\n    at resolveErrorDev (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2029:105)\n    at getOutlinedModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1568:28)\n    at parseModelString (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1688:50)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2634:66)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2637:61)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2716:112)\n    at parseModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2629:16)\n    at initializeModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1141:25)\n    at resolveModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1039:43)\n    at processFullStringRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2585:371)\n    at processFullBinaryRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2507:9)\n    at processBinaryChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2614:221)\n    at progress (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2801:13)"
+    },
+    {
+      "url": "http://127.0.0.1:13205/configuracion/facturacion",
+      "text": "Error: Route \"/configuracion/facturacion\": Could not validate that a segment in your UI has instant navigation.\n\nThis segment was dropped from rendering. Issues that would prevent instant navigation will go undetected.\n\nDropped segment:\n  app/(admin)/configuracion/facturacion/page.tsx\n\nWays to fix this:\n  - [render] Render the dropped segment\n  - [ignore] Set `export const instant = false` to opt the dropped segment out of instant-navigation validation\n\nLearn more: https://nextjs.org/docs/messages/instant-unrendered-segment\n    at resolveErrorDev (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2029:105)\n    at getOutlinedModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1568:28)\n    at parseModelString (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1688:50)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2634:66)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2637:61)\n    at reviveModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2716:112)\n    at parseModel (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2629:16)\n    at initializeModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1141:25)\n    at resolveModelChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:1039:43)\n    at processFullStringRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2585:371)\n    at processFullBinaryRow (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2507:9)\n    at processBinaryChunk (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2614:221)\n    at progress (http://127.0.0.1:13205/_next/static/chunks/node_modules_next_dist_compiled_react-server-dom-turbopack_164kp-67asdr9._.js:2801:13)"
+    }
+  ],
+  "pageErrors": [],
+  "failedRequests": [
+    {
+      "url": "http://127.0.0.1:13205/api/v1/branches",
+      "method": "GET",
+      "status": 403
+    },
+    {
+      "url": "http://127.0.0.1:13205/api/v1/branches",
+      "method": "GET",
+      "status": 403
+    },
+    {
+      "url": "http://127.0.0.1:13205/api/v1/business",
+      "method": "PUT",
+      "status": 422
+    },
+    {
+      "url": "http://127.0.0.1:13205/api/v1/products",
+      "method": "POST",
+      "status": 422
+    }
+  ],
+  "screenshots": [
+    "01-negocio-tributario.png",
+    "02-facturacion-inicial-1366.png",
+    "03-borrador-xml-generado.png",
+    "04-validacion-rango-cero.png",
+    "05-clientes-registrado.png",
+    "vp-1920x1080-facturacion.png",
+    "vp-1366x768-facturacion.png",
+    "vp-1280x720-facturacion.png",
+    "vp-1024x768-facturacion.png",
+    "vp-768x1024-facturacion.png",
+    "vp-390x844-facturacion.png",
+    "06-cajero-acceso-facturacion.png"
+  ]
+}

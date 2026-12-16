@@ -21,6 +21,18 @@ use std::time::Duration;
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
+// Leave time for the API to serialize a 504 before the global 15 s limit.
+const CHAT_WINDOW: Duration = Duration::from_secs(13);
+const RESPONSE_MARGIN: Duration = Duration::from_secs(1);
+
+fn model_budget(remaining: Duration) -> Result<u64, ApiError> {
+    let ms = remaining.saturating_sub(RESPONSE_MARGIN).as_millis() as u64;
+    if ms == 0 {
+        return Err(timeout());
+    }
+    Ok(ms)
+}
+
 #[derive(Clone)]
 pub(super) struct Remote {
     base: String,
@@ -84,6 +96,17 @@ impl Remote {
         path: &str,
         data: &Value,
     ) -> Result<(StatusCode, Json<Value>), ApiError> {
+        self.request_until(scope, method, path, data, None).await
+    }
+
+    async fn request_until(
+        &self,
+        scope: &Scope,
+        method: Method,
+        path: &str,
+        data: &Value,
+        deadline: Option<tokio::time::Instant>,
+    ) -> Result<(StatusCode, Json<Value>), ApiError> {
         let mut permissions: Vec<_> = registry::all_tools()
             .iter()
             .map(|t| t.required_permission)
@@ -104,6 +127,12 @@ impl Remote {
         }
         if method == Method::POST {
             req = req.json(data);
+        }
+        if let Some(end) = deadline {
+            let remaining = end.saturating_duration_since(tokio::time::Instant::now());
+            req = req
+                .timeout(remaining)
+                .header("x-nexi-budget-ms", model_budget(remaining)?.to_string());
         }
         let res = req
             .send()
@@ -171,6 +200,28 @@ async fn forward(
     Query(q): Query<Params>,
     req: Request,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
+    let path = req.uri().path();
+    let chat = req.method() == Method::POST
+        && (path == "/v1/assistant/chat" || path.ends_with("/messages"));
+    let deadline = tokio::time::Instant::now() + CHAT_WINDOW;
+    let work = forward_inner(state, user, remote, q, req, chat.then_some(deadline));
+    if chat {
+        tokio::time::timeout_at(deadline, work)
+            .await
+            .map_err(|_| timeout())?
+    } else {
+        work.await
+    }
+}
+
+async fn forward_inner(
+    state: AppState,
+    user: AuthUser,
+    remote: Remote,
+    q: Params,
+    req: Request,
+    deadline: Option<tokio::time::Instant>,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
     let method = req.method().clone();
     let path = req
         .uri()
@@ -203,7 +254,7 @@ async fn forward(
         path.starts_with("/conversations") && (method == Method::GET || path.ends_with("/archive"));
     let permission = if history { "nexi:history" } else { "nexi:use" };
     let scope = authorize(&state, &user.claims, branch, permission).await?;
-    let chat = method == Method::POST && (path == "/chat" || path.ends_with("/messages"));
+    let chat = deadline.is_some();
     if chat {
         check_chat_rate(scope.tenant, scope.user)?;
     }
@@ -233,7 +284,7 @@ async fn forward(
         }
     }
     let response = remote
-        .request(&scope, method.clone(), &target, &data)
+        .request_until(&scope, method.clone(), &target, &data, deadline)
         .await?;
     // The legacy history and archive calls omit branch_id. Probe only branches
     // for which membership and history permission are revalidated.
@@ -350,6 +401,18 @@ async fn execute(state: &AppState, call: Call) -> Result<Json<Value>, ApiError> 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn graph_and_model_share_the_chat_window() {
+        let window = super::CHAT_WINDOW;
+        assert!(window < crate::REQUEST_TIMEOUT);
+        assert_eq!(super::model_budget(window).unwrap(), 12_000);
+        assert_eq!(
+            super::model_budget(window - std::time::Duration::from_secs(4)).unwrap(),
+            8_000
+        );
+        assert!(super::model_budget(super::RESPONSE_MARGIN).is_err());
+    }
+
     use super::*;
     use crate::{auth::JwtValidator, authn::AuthnConfig, test_support::*};
     use tower::ServiceExt;
@@ -442,6 +505,5 @@ mod tests {
             StatusCode::CREATED
         );
         server.abort();
-        cleanup(&admin, tenant, &[user]).await;
     }
 }

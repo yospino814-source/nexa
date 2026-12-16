@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AlertTriangle, Building2, Loader2, LogOut } from "lucide-react";
 
+import { InvitationCode } from "./invitation-code";
 import { useSession } from "@/lib/stores/session";
 
 import { AuthShell } from "./auth-shell";
@@ -35,7 +36,7 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
       return (
         <AuthShell title="Tu rol todavía no tiene pantallas">
           <div className="space-y-5 text-center">
-            <p className="text-slate-600">Pedile al dueño que te asigne otro rol.</p>
+            <p className="text-slate-600">Pídele al dueño que te asigne otro rol.</p>
             <button
               type="button"
               onClick={signOut}
@@ -52,7 +53,7 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
 
   if (status === "choose-branch") {
     return (
-      <AuthShell title="¿Dónde vas a trabajar hoy?" subtitle="Elegí la sucursal para esta sesión">
+      <AuthShell title="¿Dónde vas a trabajar hoy?" subtitle="Elige la sucursal para esta sesión">
         <BranchPicker />
       </AuthShell>
     );
@@ -64,7 +65,7 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
         <AuthShell title="Te invitaron a trabajar en Nexa">
           <div className="space-y-4">
             <p className="text-center text-sm text-slate-600">
-              Tenés {invitations.length} {invitations.length === 1 ? "invitación pendiente" : "invitaciones pendientes"}. Aceptala para empezar a trabajar.
+              Tienes {invitations.length} {invitations.length === 1 ? "invitación pendiente" : "invitaciones pendientes"}. Acepta la invitación para empezar a trabajar.
             </p>
             <div className="space-y-3">
               {invitations.map((inv) => (
@@ -98,9 +99,9 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="pt-2 text-center text-xs text-slate-600">
-              ¿Querés crear tu propio negocio?{" "}
+              ¿Quieres crear tu propio negocio?{" "}
               <Link href="/onboarding" className="font-semibold text-brand underline hover:text-brand-dark">
-                Creá tu negocio acá
+                Crea tu negocio aquí
               </Link>
             </div>
 
@@ -119,10 +120,8 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
       <AuthShell title="Tu usuario no tiene un negocio asignado">
         <div className="space-y-5 text-center">
           <Building2 className="mx-auto size-12 rounded-2xl bg-slate-100 p-2.5 text-slate-500" />
-          <p className="text-slate-600">
-            Entraste como <strong>{email}</strong>, pero todavía nadie te dio acceso a un negocio. Pedile al dueño
-            que te invite o creá tu negocio.
-          </p>
+          <p>Iniciaste sesión con <strong>{email}</strong>. Si recibiste una invitación, usa el código que te compartió el negocio.</p>
+          <InvitationCode />
           <button
             onClick={() => router.push("/onboarding")}
             className="flex h-12 w-full items-center justify-center rounded-2xl bg-brand font-semibold text-white hover:bg-brand-dark"

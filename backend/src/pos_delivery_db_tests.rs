@@ -1,6 +1,6 @@
 //! POS del diseño definitivo contra la BD real: transferencia, observaciones
 //! y domicilio que entra al tablero en la misma transacción de la venta.
-//! Se salta sin `DATABASE_URL`.
+//! Se salta sin `NEXA_TEST_DATABASE_URL`.
 
 #![allow(clippy::type_complexity)]
 
@@ -59,7 +59,7 @@ struct Ctx {
 /// Sede con un dueño, turno abierto y una cerveza exenta a 3.000.
 async fn setup() -> Option<Ctx> {
     let (Some(admin), Some(app)) = (admin_pool().await, app_pool().await) else {
-        eprintln!("sin DATABASE_URL: se salta la prueba de domicilios del POS");
+        eprintln!("sin NEXA_TEST_DATABASE_URL: se salta la prueba de domicilios del POS");
         return None;
     };
     let tenant = seed_tenant(&admin).await;
@@ -144,8 +144,6 @@ async fn transferencia_y_observaciones_quedan_en_la_venta() {
     assert_eq!(json["order"]["note"], "Pagó con transferencia");
     assert_eq!(json["items"][0]["note"], "bien frías");
     assert!(json["delivery"].is_null());
-
-    cleanup(&t.admin, t.tenant, &[t.owner]).await;
 }
 
 #[tokio::test]
@@ -274,8 +272,6 @@ async fn domicilio_del_pos_entra_al_tablero_una_sola_vez() {
     };
     let s2 = created(sales::checkout(&t.app, &c, second).await.unwrap());
     assert_eq!(s2.delivery.unwrap().code, "D-0002");
-
-    cleanup(&t.admin, t.tenant, &[t.owner]).await;
 }
 
 #[tokio::test]
@@ -310,6 +306,4 @@ async fn domicilio_que_no_cuadra_no_deja_nada() {
     .await
     .unwrap();
     assert_eq!((orders, deliveries), (0, 0));
-
-    cleanup(&t.admin, t.tenant, &[t.owner]).await;
 }

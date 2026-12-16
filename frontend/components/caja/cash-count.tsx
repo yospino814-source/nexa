@@ -55,7 +55,7 @@ export function CashCount({
       onClosed(closed);
     } catch (e) {
       if (e instanceof ApiError && e.code === "CASH_STATE_CHANGED") {
-        setError("Hubo movimientos nuevos mientras contabas. Volvé a contar.");
+        setError("Hubo movimientos nuevos mientras contabas. Vuelve a contar.");
         setQty({});
         bumpCash();
         onReload?.();
@@ -66,7 +66,7 @@ export function CashCount({
           e.message?.includes("diferencia en la caja"))
       ) {
         setNotesRequired(true);
-        setError("Hay una diferencia en la caja. Escribí una nota y volvé a cerrar.");
+        setError("Hay una diferencia en la caja. Escribe una nota y vuelve a cerrar.");
       } else {
         setError(friendlyError(e));
       }
@@ -113,8 +113,8 @@ export function CashCount({
           <h2 className="text-lg font-bold">Arqueo y cierre</h2>
           <p className="text-sm text-slate-500">
             {summary.expected_hidden
-              ? "Contá el efectivo de la caja y escribí el total."
-              : "Contá lo que hay físicamente en la gaveta."}
+              ? "Cuenta el efectivo de la caja y escribe el total."
+              : "Cuenta lo que hay físicamente en la gaveta."}
           </p>
         </div>
         {!summary.expected_hidden && (

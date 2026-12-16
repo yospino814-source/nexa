@@ -228,7 +228,7 @@ mod db_tests {
     #[tokio::test]
     async fn login_lockout_is_per_email_and_ip() {
         let Some(app) = app_pool().await else {
-            eprintln!("sin DATABASE_URL: se salta");
+            eprintln!("sin NEXA_TEST_DATABASE_URL: se salta");
             return;
         };
         let email = format!("{}@bloqueo.test", uuid::Uuid::new_v4());

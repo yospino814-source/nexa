@@ -66,7 +66,7 @@ export function OpenShift({
 
   async function open() {
     if (!selectedRegisterId) {
-      setError("Seleccioná una caja registradora");
+      setError("Selecciona una caja registradora");
       return;
     }
     setBusy(true);
@@ -91,7 +91,7 @@ export function OpenShift({
       </span>
       <h2 className="mt-5 text-2xl font-bold tracking-tight">Abrir caja</h2>
       <p className="mt-1 text-sm text-slate-500">
-        {branchName} · Contá el sencillo con el que arrancás. Esa base se suma al efectivo esperado del arqueo.
+        {branchName} · Cuenta el sencillo con el que arrancas. Esa base se suma al efectivo esperado del arqueo.
       </p>
 
       {loading ? (
@@ -127,7 +127,7 @@ export function OpenShift({
         </div>
       ) : (
         <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-700">
-          No hay cajas activas en esta sucursal. Contactá a un administrador.
+          No hay cajas activas en esta sucursal. Contacta a un administrador.
         </p>
       )}
 

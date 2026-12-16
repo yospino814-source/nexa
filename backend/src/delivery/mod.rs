@@ -49,6 +49,7 @@ pub fn router() -> Router<AppState> {
         .route("/v1/delivery/jobs/{id}", get(get_job))
         .route("/v1/delivery/jobs/{id}/assign", post(assign_job))
         .route("/v1/delivery/jobs/{id}/transition", post(transition_job))
+        .route("/v1/delivery/jobs/{id}/sale", post(register_sale))
         .route("/v1/delivery/jobs/{id}/cash", post(record_cash_movement))
         .route(
             "/v1/delivery/dispatch/recommendations",
@@ -238,6 +239,8 @@ pub struct CreateZoneReq {
 
 #[derive(Debug, Deserialize)]
 pub struct UpdateZoneReq {
+    #[serde(default)]
+    pub clear_free_from: bool,
     pub branch_id: Uuid,
     pub name: Option<String>,
     pub active: Option<bool>,
@@ -252,6 +255,7 @@ pub struct UpdateZoneReq {
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct DeliveryCourier {
+    pub document_last4: Option<String>,
     pub id: Uuid,
     pub user_id: Option<Uuid>,
     pub display_name: String,
@@ -270,6 +274,7 @@ pub struct DeliveryCourier {
 
 #[derive(Debug, Deserialize)]
 pub struct CreateCourierReq {
+    pub document_last4: Option<String>,
     pub branch_id: Uuid,
     pub user_id: Option<Uuid>,
     pub display_name: String,
@@ -284,6 +289,7 @@ pub struct CreateCourierReq {
 
 #[derive(Debug, Deserialize)]
 pub struct UpdateCourierReq {
+    pub document_last4: Option<String>,
     pub branch_id: Uuid,
     pub display_name: Option<String>,
     pub phone: Option<String>,
@@ -787,7 +793,7 @@ async fn update_zone(
     .bind(req.priority.unwrap_or(existing.priority))
     .bind(req.fee.unwrap_or(existing.fee))
     .bind(req.min_order.unwrap_or(existing.min_order))
-    .bind(req.free_from.or(existing.free_from))
+    .bind(if req.clear_free_from { None } else { req.free_from.or(existing.free_from) })
     .bind(eta_min)
     .bind(eta_max)
     .bind(&neighborhoods)
@@ -809,7 +815,7 @@ async fn list_couriers(
     scope.require_permission("delivery:read")?;
 
     let rows = sqlx::query_as::<_, DeliveryCourier>(
-        "select c.id, c.user_id, c.display_name, c.phone, c.vehicle_type, c.vehicle_plate,
+        "select c.id, c.document_last4, c.user_id, c.display_name, c.phone, c.vehicle_type, c.vehicle_plate,
                 c.commission_pct, c.commission_fixed, c.active, c.allowed_branch_ids,
                 s.id as shift_id, s.status as shift_status, s.started_at as shift_started_at,
                 coalesce((
@@ -838,6 +844,10 @@ async fn create_courier(
 ) -> ApiResult<(StatusCode, Json<DeliveryCourier>)> {
     let (scope, mut tx) = tenancy::begin_in_branch(&app.pool, &user.claims, req.branch_id).await?;
     scope.require_permission("delivery:manage")?;
+    if req.document_last4.as_ref().is_some_and(|v| v.len() != 4 || !v.bytes().all(|b| b.is_ascii_digit())) {
+        return Err(validation("Escribe los últimos cuatro dígitos de la cédula"));
+    }
+
 
     let display_name = req.display_name.trim();
     if display_name.is_empty() || display_name.len() > 80 {
@@ -862,8 +872,8 @@ async fn create_courier(
     let id: Uuid = sqlx::query_scalar(
         "insert into public.delivery_couriers
             (tenant_id, user_id, display_name, phone, vehicle_type, vehicle_plate,
-             commission_pct, commission_fixed, allowed_branch_ids)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, array[$9::uuid])
+             commission_pct, commission_fixed, allowed_branch_ids, document_last4)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, array[$9::uuid], $10)
          returning id",
     )
     .bind(scope.tenant)
@@ -880,11 +890,12 @@ async fn create_courier(
     .bind(req.commission_pct)
     .bind(req.commission_fixed)
     .bind(req.branch_id)
+    .bind(req.document_last4.as_deref())
     .fetch_one(&mut *tx)
     .await?;
 
     let row = sqlx::query_as::<_, DeliveryCourier>(
-        "select c.id, c.user_id, c.display_name, c.phone, c.vehicle_type, c.vehicle_plate,
+        "select c.id, c.document_last4, c.user_id, c.display_name, c.phone, c.vehicle_type, c.vehicle_plate,
                 c.commission_pct, c.commission_fixed, c.active, c.allowed_branch_ids,
                 null::uuid as shift_id, null::text as shift_status, null::timestamptz as shift_started_at,
                 0::bigint as active_jobs
@@ -906,14 +917,31 @@ async fn update_courier(
 ) -> ApiResult<Json<DeliveryCourier>> {
     let (scope, mut tx) = tenancy::begin_in_branch(&app.pool, &user.claims, req.branch_id).await?;
     scope.require_permission("delivery:manage")?;
+    if req.document_last4.as_ref().is_some_and(|v| v.len() != 4 || !v.bytes().all(|b| b.is_ascii_digit())) {
+        return Err(validation("Escribe los últimos cuatro dígitos de la cédula"));
+    }
 
-    let exists: Option<Uuid> =
-        sqlx::query_scalar("select id from public.delivery_couriers where id = $1")
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?;
+
+    if req.display_name.as_ref().is_some_and(|n| n.trim().is_empty() || n.trim().len() > 80)
+        || req.commission_fixed.is_some_and(|v| v < Decimal::ZERO)
+        || req.commission_pct.is_some_and(|v| v < Decimal::ZERO || v > Decimal::from(100))
+    {
+        return Err(validation("Revisa el nombre y las comisiones"));
+    }
+    let exists: Option<Uuid> = sqlx::query_scalar(
+        "select id from public.delivery_couriers where id=$1 and
+         (cardinality(allowed_branch_ids)=0 or $2=any(allowed_branch_ids)) for update")
+        .bind(id).bind(req.branch_id).fetch_optional(&mut *tx).await?;
     if exists.is_none() {
         return Err(ApiError::Domain(DomainError::NotFound));
+    }
+    if req.active == Some(false) {
+        let busy: bool = sqlx::query_scalar(
+            "select exists(select 1 from public.delivery_courier_shifts where courier_id=$1 and status in ('ACTIVE','PAUSED'))
+             or exists(select 1 from public.delivery_jobs where assigned_courier_id=$1
+             and status not in ('DELIVERED','CANCELLED','RETURNED_TO_STORE'))")
+            .bind(id).fetch_one(&mut *tx).await?;
+        if busy { return Err(state("Finaliza los turnos y entregas antes de desactivar")); }
     }
 
     if let Some(ref vt) = req.vehicle_type
@@ -928,13 +956,14 @@ async fn update_courier(
     sqlx::query(
         "update public.delivery_couriers
             set display_name     = coalesce($2, display_name),
-                phone            = coalesce($3, phone),
+                phone            = nullif(coalesce($3, phone), ''),
                 vehicle_type     = coalesce($4, vehicle_type),
-                vehicle_plate    = coalesce($5, vehicle_plate),
+                vehicle_plate    = nullif(coalesce($5, vehicle_plate), ''),
                 commission_pct   = coalesce($6, commission_pct),
                 commission_fixed = coalesce($7, commission_fixed),
                 active           = coalesce($8, active),
                 user_id          = coalesce($9, user_id),
+                document_last4   = coalesce($10, document_last4),
                 updated_at       = now()
           where id = $1",
     )
@@ -947,11 +976,12 @@ async fn update_courier(
     .bind(req.commission_fixed)
     .bind(req.active)
     .bind(req.user_id)
+    .bind(req.document_last4.as_deref())
     .execute(&mut *tx)
     .await?;
 
     let row = sqlx::query_as::<_, DeliveryCourier>(
-        "select c.id, c.user_id, c.display_name, c.phone, c.vehicle_type, c.vehicle_plate,
+        "select c.id, c.document_last4, c.user_id, c.display_name, c.phone, c.vehicle_type, c.vehicle_plate,
                 c.commission_pct, c.commission_fixed, c.active, c.allowed_branch_ids,
                 s.id as shift_id, s.status as shift_status, s.started_at as shift_started_at,
                 coalesce((
@@ -1171,6 +1201,85 @@ async fn get_job(
         proofs,
         cash_movements,
     }))
+}
+
+#[derive(Deserialize)]
+struct RegisterSale {
+    branch_id: Uuid,
+    order_tax: String,
+    fee_tax: Option<String>,
+}
+
+// Solo el cajero puede convertir un recaudo completo en una venta de líneas libres.
+async fn register_sale(
+    State(app): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Body(req): Body<RegisterSale>,
+) -> ApiResult<Json<DeliveryJobSummary>> {
+    use crate::sales::{self, PaymentMethod, SaleItem, SalePayment, SaleRequest};
+    let (scope, mut tx) = tenancy::begin_in_branch(&app.pool, &user.claims, req.branch_id).await?;
+    scope.require_permission("delivery:read")?;
+    scope.require(tenancy::Action::Charge)?;
+    let row: Option<(String, Decimal, Decimal, Decimal)> = sqlx::query_as(
+        "select code, order_total, delivery_fee, cod_expected from public.delivery_jobs
+         where id=$1 and branch_id=$2 and status='DELIVERED' and source_order_id is null for update",
+    )
+    .bind(id)
+    .bind(req.branch_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let (code, subtotal, fee, expected) =
+        row.ok_or_else(|| state("La entrega no está disponible o ya tiene una venta"))?;
+    let collected: Decimal = sqlx::query_scalar(
+        "select coalesce(sum(case when movement_type='CHANGE_GIVEN' then -amount else amount end),0)
+         from public.delivery_cash_movements where delivery_job_id=$1 and branch_id=$2
+         and movement_type in ('COLLECTED_FROM_CUSTOMER','CHANGE_GIVEN')",
+    )
+    .bind(id)
+    .bind(req.branch_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if subtotal <= Decimal::ZERO || subtotal + fee != expected || expected != collected {
+        return Err(validation("Solo se admiten pedidos cobrados por completo en efectivo, incluido el envío"));
+    }
+    let line = |name: String, price, tax| SaleItem {
+        product_id: None,
+        custom_name: Some(name),
+        qty: Decimal::ONE,
+        unit_price_override: Some(price),
+        discount_pct: None,
+        tier_id: None,
+        price_override_reason: None,
+        custom_tax: Some(tax),
+        option_ids: vec![],
+        note: None,
+    };
+    let mut items = vec![line(format!("Pedido {code}"), subtotal, req.order_tax)];
+    if fee > Decimal::ZERO {
+        let tax = req.fee_tax.ok_or_else(|| validation("Selecciona el impuesto del envío"))?;
+        items.push(line("Domicilio".into(), fee, tax));
+    }
+    let sale = SaleRequest {
+        id: Uuid::new_v4(),
+        branch_id: req.branch_id,
+        items,
+        payments: vec![SalePayment { method: PaymentMethod::Efectivo, amount: expected, reference: None }],
+        quoted_total: expected,
+        note: Some(format!("Recaudo de domicilio {code}")),
+        ..Default::default()
+    };
+    sales::validate(&sale)?;
+    sales::checkout_tx(&mut tx, &scope, &sale).await?;
+    sqlx::query("update public.delivery_jobs set source_order_id=$2, version=version+1, updated_at=now() where id=$1")
+        .bind(id)
+        .bind(sale.id)
+        .execute(&mut *tx)
+        .await?;
+    let job = fetch_job_summary_tx(&mut tx, id).await?
+        .ok_or(ApiError::Domain(DomainError::NotFound))?;
+    tx.commit().await?;
+    Ok(Json(job))
 }
 
 async fn create_job(
@@ -1561,8 +1670,8 @@ async fn transition_job(
     if !scope.has_permission("delivery:dispatch") && !scope.has_permission("delivery:courier") {
         return Err(ApiError::Domain(DomainError::Forbidden));
     }
-    let current: Option<(String, i32, Option<Uuid>, Option<String>)> = sqlx::query_as(
-        "select status, version, assigned_courier_id, otp_code
+    let current: Option<(String, i32, Option<Uuid>, Option<String>, Decimal)> = sqlx::query_as(
+        "select status, version, assigned_courier_id, otp_code, cod_expected
            from public.delivery_jobs
           where id = $1 and branch_id = $2
           for update",
@@ -1571,7 +1680,7 @@ async fn transition_job(
     .bind(req.branch_id)
     .fetch_optional(&mut *tx)
     .await?;
-    let Some((status_raw, version, assigned_courier_id, otp_code)) = current else {
+    let Some((status_raw, version, assigned_courier_id, otp_code, expected_cash)) = current else {
         return Err(ApiError::Domain(DomainError::NotFound));
     };
 
@@ -1614,6 +1723,15 @@ async fn transition_job(
 
     // Validar evidencia obligatoria al entregar.
     if req.to_status == JobStatus::Delivered {
+        let cash = req.cash_collected.unwrap_or_default();
+        let change = req.change_given.unwrap_or_default();
+        let tip = req.tip_collected.unwrap_or_default();
+        if [cash, change, tip].iter().any(|v| *v < Decimal::ZERO || v.round_dp(2) != *v) {
+            return Err(validation("Revisa los importes de efectivo, cambio y propina"));
+        }
+        if cash - change != expected_cash {
+            return Err(validation("El efectivo menos el cambio debe coincidir con el saldo. Registra la propina aparte."));
+        }
         match settings.require_proof.as_str() {
             "OTP" => {
                 let provided = req.otp_code.as_deref().map(str::trim).unwrap_or("");
@@ -1882,7 +2000,7 @@ async fn courier_my_jobs(
     }
 
     let courier = sqlx::query_as::<_, DeliveryCourier>(
-        "select c.id, c.user_id, c.display_name, c.phone, c.vehicle_type, c.vehicle_plate,
+        "select c.id, c.document_last4, c.user_id, c.display_name, c.phone, c.vehicle_type, c.vehicle_plate,
                 c.commission_pct, c.commission_fixed, c.active, c.allowed_branch_ids,
                 s.id as shift_id, s.status as shift_status, s.started_at as shift_started_at,
                 coalesce((
@@ -2037,8 +2155,11 @@ async fn compute_settlement_preview_tx(
     .fetch_one(&mut **tx)
     .await?;
 
-    let commission_total =
-        (fees_sum * comm_pct / Decimal::from(100)).round_dp(2) + comm_fixed * Decimal::from(jobs_delivered);
+    let commission_total = if comm_pct == Decimal::ZERO && comm_fixed == Decimal::ZERO {
+        fees_sum
+    } else {
+        (fees_sum * comm_pct / Decimal::from(100)).round_dp(2) + comm_fixed * Decimal::from(jobs_delivered)
+    };
 
     Ok(SettlementPreview {
         courier_id,

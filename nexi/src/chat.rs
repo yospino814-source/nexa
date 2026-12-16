@@ -1,6 +1,26 @@
 use super::*;
 use providers::{TokenUsage, ToolResult, TurnMessage, router::*};
 use std::time::Instant;
+
+// Standalone clients retain their original limit. The proxy can only shorten it.
+fn model_window(headers: &axum::http::HeaderMap) -> Duration {
+    let ms = headers
+        .get("x-nexi-budget-ms")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(45_000);
+    Duration::from_millis(ms.min(45_000))
+}
+
+#[test]
+fn proxy_budget_cannot_extend_the_model_limit() {
+    let mut headers = axum::http::HeaderMap::new();
+    assert_eq!(model_window(&headers), Duration::from_secs(45));
+    headers.insert("x-nexi-budget-ms", "8000".parse().unwrap());
+    assert_eq!(model_window(&headers), Duration::from_secs(8));
+    headers.insert("x-nexi-budget-ms", "99999".parse().unwrap());
+    assert_eq!(model_window(&headers), Duration::from_secs(45));
+}
 #[derive(Deserialize)]
 pub struct Input {
     content: String,
@@ -151,6 +171,7 @@ async fn reason(
 pub async fn legacy(
     State(a): State<App>,
     Extension(i): Extension<Identity>,
+    headers: axum::http::HeaderMap,
     Json(h): Json<History>,
 ) -> Reply {
     if h.messages.len() > 20 || h.messages.first().is_none_or(|m| m.role != "user") {
@@ -165,7 +186,12 @@ pub async fn legacy(
             _ => return Err(StatusCode::BAD_REQUEST.into()),
         });
     }
-    let r = reason(&a, &i, Uuid::new_v4(), history, "").await?;
+    let r = tokio::time::timeout(
+        model_window(&headers),
+        reason(&a, &i, Uuid::new_v4(), history, ""),
+    )
+    .await
+    .map_err(|_| StatusCode::GATEWAY_TIMEOUT)??;
     Ok(Json(
         json!({"reply":r.text,"provider":r.provider,"model":r.model}),
     ))
@@ -175,8 +201,10 @@ pub async fn send(
     State(a): State<App>,
     Extension(i): Extension<Identity>,
     Path(id): Path<Uuid>,
+    headers: axum::http::HeaderMap,
     Json(input): Json<Input>,
 ) -> Reply {
+    let deadline = tokio::time::Instant::now() + model_window(&headers);
     validate(&input.content)?;
     if input
         .idempotency_key
@@ -255,12 +283,12 @@ pub async fn send(
     history.push(TurnMessage::User(input.content.clone()));
     let turn = Uuid::new_v4();
     let start = Instant::now();
-    let r = tokio::time::timeout(
-        Duration::from_secs(45),
-        reason(&a, &i, turn, history, &memory),
-    )
-    .await
-    .map_err(|_| StatusCode::GATEWAY_TIMEOUT)??;
+    if tokio::time::Instant::now() >= deadline {
+        return Err(StatusCode::GATEWAY_TIMEOUT.into());
+    }
+    let r = tokio::time::timeout_at(deadline, reason(&a, &i, turn, history, &memory))
+        .await
+        .map_err(|_| StatusCode::GATEWAY_TIMEOUT)??;
     let mut pair = json!({});
     for (role, content) in [("user", &input.content), ("assistant", &r.text)] {
         let bot = role == "assistant";

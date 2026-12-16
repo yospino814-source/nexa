@@ -200,8 +200,8 @@ export function PurchasesScreen() {
           </p>
           {Number(summaryData?.to_pay_balance || 0) > 0 && (
             <NexiStrip action="Ver cuentas por pagar" href="/compras/por-pagar">
-              Le debés <strong className="text-white">{formatCOP(Number(summaryData?.to_pay_balance))}</strong> a
-              proveedores. Revisá qué factura vence primero para no pagar intereses.
+              Le debes <strong className="text-white">{formatCOP(Number(summaryData?.to_pay_balance))}</strong> a
+              proveedores. Revisa qué factura vence primero para no pagar intereses.
             </NexiStrip>
           )}
         </div>

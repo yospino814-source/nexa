@@ -91,7 +91,7 @@ export function CountOverview({
           <div className="cosectionhead">
             <div>
               <h2>Conteo de inventario</h2>
-              <p>Compará las cantidades físicas con el saldo del sistema.</p>
+              <p>Compara las cantidades físicas con el saldo del sistema.</p>
             </div>
             <button type="button" className="coprimary" onClick={onRegister} disabled={items.length === 0}>+ Registrar conteo</button>
           </div>
@@ -129,7 +129,7 @@ export function CountOverview({
               {rows.length === 0 && <p className="coempty">No hay artículos con ese filtro.</p>}
             </div>
           )}
-          <footer className="cotablefoot"><span>{rows.length} artículos</span><span>Seleccioná una fila para ver el detalle</span></footer>
+          <footer className="cotablefoot"><span>{rows.length} artículos</span><span>Selecciona una fila para ver el detalle</span></footer>
         </section>
 
         <aside className="codetail" aria-label="Detalle seleccionado">
@@ -146,7 +146,7 @@ export function CountOverview({
               <p className="codetailnote">Los cambios de existencias se registran en Movimientos de inventario.</p>
               <button type="button" className="coreview" onClick={() => onReview(selected)}>{selectedRecord ? "Volver a contar" : "Contar este artículo"}</button>
             </>
-          ) : <p className="coempty">Seleccioná un artículo para ver su detalle.</p>}
+          ) : <p className="coempty">Selecciona un artículo para ver su detalle.</p>}
         </aside>
       </div>
     </div>

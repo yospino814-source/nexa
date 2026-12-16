@@ -187,7 +187,7 @@ export function TiersScreen() {
           empty={
             loading
               ? "Cargando tarifas…"
-              : "Todavía no hay tarifas. Creá la primera tarifa de cliente o presentación de producto."
+              : "Todavía no hay tarifas. Crea la primera tarifa de cliente o presentación de producto."
           }
         >
           {list.map((tier) => (
@@ -296,7 +296,7 @@ export function TiersScreen() {
                 onChange={(e) => setUnitsPerPackage(e.target.value)}
                 placeholder="Ej. 12 para docena, 50 para bulto"
               />
-              <small>Podés dejarlo vacío si cada producto tiene su propia cantidad de unidades.</small>
+              <small>Puedes dejarlo vacío si cada producto tiene su propia cantidad de unidades.</small>
             </label>
           )}
         </div>

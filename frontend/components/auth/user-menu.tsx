@@ -1,4 +1,5 @@
 "use client";
+import { InvitationCode } from "./invitation-code";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -99,7 +100,7 @@ export function UserMenu({ dark = false }: { dark?: boolean }) {
               {email && <span className="block text-xs font-normal text-slate-500">{email}</span>}
             </DropdownMenuLabel>
           </DropdownMenuGroup>
-          {invitations.length > 0 && (
+          {AUTH_ENABLED && (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
@@ -133,6 +134,7 @@ export function UserMenu({ dark = false }: { dark?: boolean }) {
               </button>
             </div>
             <div className="mt-4 space-y-3">
+              <InvitationCode onAccepted={() => setInvitationsOpen(false)} />
               {invitations.map((inv) => (
                 <div
                   key={inv.id}

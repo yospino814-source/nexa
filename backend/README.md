@@ -86,7 +86,41 @@ Las herramientas `estado_caja_actual`, `cartera_y_clientes`, `resumen_domicilios
 ./scripts/test.sh clippy --all-targets
 ```
 
-No hace falta tener Rust instalado, solo Docker. Sin `DATABASE_URL`, `cargo test` se salta las pruebas de integración.
+El ejecutor Docker crea una red y un contenedor exclusivos por ejecución. Al salir elimina el contenedor, sus volúmenes anónimos y la red. Conserva las cachés de Cargo. Los errores de limpieza hacen fallar el comando.
+
+### Pruebas con PostgreSQL local en Windows
+
+Desde `backend`, con Node.js 24, Rust y las dependencias de Cargo ya descargadas, ejecuta en PowerShell
+
+```powershell
+$env:PATH = "C:\Program Files\PostgreSQL\18\bin;" + $env:PATH
+node scripts/test-local.mjs
+node --test scripts/db/cleanup.test.mjs scripts/db/reset-dev.test.mjs
+```
+
+El primer comando de Node arranca un clúster temporal en localhost con puerto y contraseña aleatorios, prepara bases distintas para el backend y Nexi y ejecuta sus pruebas. El segundo verifica los controles del reinicio con datos ficticios. Ambos detienen PostgreSQL y eliminan solo su directorio temporal al terminar, incluso ante una prueba fallida. Si el apagado falla, conservan el directorio y notifican el error. No hay borrados individuales entre casos, por lo que cada caso debe aislar sus datos. Un cierre forzado del sistema puede dejar archivos temporales.
+
+El backend de pruebas usa exclusivamente `NEXA_TEST_DATABASE_URL` para la base `nexa_test`. El ejecutor establece esta variable. Un `cargo test` sin ella omite las pruebas con base de datos aunque exista un archivo de entorno de la aplicación. No apuntes las pruebas a una base compartida.
+
+### Reinicio manual de desarrollo
+
+Solo para PostgreSQL propio en la misma máquina. No se ejecuta al iniciar la aplicación ni al correr pruebas. Exige una base llamada `nexa_dev` o `nexi_dev`, conexiones IPv4 locales en ambos extremos y el comentario de base exacto `NEXA_DESARROLLO_DESECHABLE`. No admite la base de despliegue predeterminada `nexa`. No renombres una base en uso para saltar estas comprobaciones.
+
+Al crear una base exclusiva de desarrollo, su propietario puede marcarla una sola vez con `COMMENT ON DATABASE nexa_dev IS 'NEXA_DESARROLLO_DESECHABLE';`. Sustituye el nombre por `nexi_dev` si procede. Esta operación reemplaza el comentario anterior. Antes de utilizar la base con datos reales retira la marca con `COMMENT ON DATABASE nexa_dev IS NULL;` y utiliza un nombre de producción.
+
+Primero revisa los recuentos. Ajusta el usuario y el puerto si es necesario.
+
+```powershell
+psql -X -h 127.0.0.1 -U postgres -d nexa_dev -f scripts/db/reset-dev.sql
+```
+
+**El siguiente comando elimina permanentemente los datos operativos al confirmar la transacción.** Cierra el backend y las demás conexiones. Guarda una copia si necesitas conservar información.
+
+```powershell
+psql -X -h 127.0.0.1 -U postgres -d nexa_dev -v confirmar=BORRAR_nexa_dev -f scripts/db/reset-dev.sql
+```
+
+Para el servicio Nexi independiente usa `-d nexi_dev` y `-v confirmar=BORRAR_nexi_dev` en una ejecución separada. El POS vacía negocios, usuarios, credenciales de prueba, ventas, existencias, caja, auditoría y conversaciones integradas. Conserva tipos maestros, permisos y asignaciones globales de roles. Nexi conserva proyectos y definiciones de herramientas. Se mantienen tablas, funciones, políticas y disparadores. No se recrean negocios de ejemplo ni se borran archivos externos o datos de Redis y n8n. Actualiza la lista explícita de tablas si cambia el esquema.
 
 ## Cómo está organizado
 
@@ -430,31 +464,18 @@ También reconoce al cliente por su número y ofrece "lo de siempre", responde f
 
 ## Facturación electrónica
 
-Cada venta deja su **documento equivalente POS electrónico** en `fiscal_documents` (PENDIENTE), y cada devolución aprobada su **nota crédito POS**. Un proceso de fondo (`src/fiscal/`) los envía cada 10 s al proveedor de la sede y guarda el CUDE, el enlace del QR de la DIAN y el PDF.
-
-- **Proveedores:** `SIMULADO` (no sale a internet; inventa un CUDE para desarrollo y demos) y `MATIAS` (MATIAS API).
-- **Estados:** `PENDIENTE` → `ACEPTADO`, `RECHAZADO` (con el motivo de la DIAN en `last_error`) o `EN_PROCESO` (la DIAN aún no responde; se vuelve a consultar).
-- **Reintentos:** si el proveedor no responde, se reintenta con espera creciente, de 30 s hasta 1 h, como máximo 12 veces. Si la respuesta dice que pudo haberse enviado, primero se consulta el estado y no se reenvía a ciegas.
-- **Notas crédito:** salen solo cuando el documento POS original ya fue aceptado, porque lo referencian por su CUDE.
+Las ventas y devoluciones conservan sus registros fiscales pendientes. Emisión y reintentos desactivados. El simulador solo funciona en pruebas. Los documentos históricos mantienen su estado.
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET / PUT | `/v1/fiscal/settings?branch_id=` | Proveedor, activado, sub-cuenta (Casa de Software), dirección del punto de venta, y la numeración DIAN de POS y de notas crédito (prefijo, resolución, rango, fechas). PUT solo dueño o administrador. |
+| GET / PUT | `/v1/fiscal/settings?branch_id=` | Dirección y numeración de la sede. |
 | GET | `/v1/fiscal/documents?branch_id=&status=` | Documentos con estado, CUDE, QR, PDF y último error. |
-| POST | `/v1/fiscal/documents/{id}/retry` | Vuelve a enviar un documento rechazado o detenido (dueño o administrador). |
+| POST | `/v1/fiscal/documents/{id}/retry` | Reintentos suspendidos. |
 | GET | `/v1/fiscal/orders/{order_id}` | Documento POS de una venta: estado, número, CUDE, PDF y `qr_svg` (solo ACEPTADO) para el tiquete. `null` si no hay. |
-| POST | `/v1/fiscal/test?branch_id=` | Prueba la conexión con el proveedor de la sede (`GET /tokens` en MATIAS). |
+| POST | `/v1/fiscal/test?branch_id=` | Estado de disponibilidad fiscal. |
 
-Al cobrar o aprobar una devolución el documento se envía al instante (`fiscal::kick`); el ciclo de 10 s queda para reintentos.
+Antes de desplegar, detener el emisor anterior y aplicar 20261215000100_nexa_fiscal.sql. No reenviar el histórico ni activar la emisión hasta conciliar la cola.
 
-**Probar con el sandbox de MATIAS:**
-
-1. Crea la cuenta en https://sandbox-auth.matias-api.com/ y verifica el correo.
-2. En ese portal, configura la empresa y la numeración POS (y la de notas crédito). El número de resolución que pongas en Nexa debe ser el mismo.
-3. Crea un token personal (`POST /tokens`, o desde el portal) y ponlo en `MATIAS_API_TOKEN`.
-4. En Nexa: **Configuración → Facturación DIAN** (`/configuracion/facturacion`): elegí MATIAS, cargá prefijo y resolución, prendé el envío y tocá *Probar conexión*.
-
-Impuestos en el documento electrónico: IVA (tax_id 1) e INC (tax_id 4). El ICL de licores no se discrimina: se cobra en la cadena (productor o importador) y viene incluido en el precio de compra. Los productos guardan grados y ml por si un contador indica lo contrario.
 
 ## Seguridad
 

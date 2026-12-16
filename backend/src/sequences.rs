@@ -37,27 +37,31 @@ pub async fn next_tx(
     branch_id: Uuid,
     doc_type: &str,
 ) -> Result<(String, i64), ApiError> {
-    let default_prefix = default_prefix_for(doc_type);
+    // T-14: Los tipos fiscales DIAN (FEV_01, DEE_POS_20) nunca se auto-crean sin resolución autorizada.
+    let requires_explicit_resolution = matches!(doc_type, "FEV_01" | "DEE_POS_20");
+    if !requires_explicit_resolution {
+        let default_prefix = default_prefix_for(doc_type);
+        // Asegurar que exista la fila de la secuencia interna
+        sqlx::query(
+            "insert into document_sequences (tenant_id, branch_id, doc_type, prefix, next_number)
+             values ($1, $2, $3, $4, 1)
+             on conflict (branch_id, doc_type) do nothing",
+        )
+        .bind(scope.tenant)
+        .bind(branch_id)
+        .bind(doc_type)
+        .bind(default_prefix)
+        .execute(&mut **tx)
+        .await?;
+    }
 
-    // Asegurar que exista la fila de la secuencia
-    sqlx::query(
-        "insert into document_sequences (tenant_id, branch_id, doc_type, prefix, next_number)
-         values ($1, $2, $3, $4, 1)
-         on conflict (branch_id, doc_type) do nothing",
-    )
-    .bind(scope.tenant)
-    .bind(branch_id)
-    .bind(doc_type)
-    .bind(default_prefix)
-    .execute(&mut **tx)
-    .await?;
-
-    // Bloquear fila y avanzar el contador
+    // Bloquear fila y avanzar el contador (T-13: vigencia evaluada en zona horaria America/Bogota)
     let row: Option<(String, i64, Option<i64>, bool)> = sqlx::query_as(
         "update document_sequences
             set next_number = next_number + 1
           where branch_id = $1 and doc_type = $2
-          returning prefix, next_number - 1, range_to, coalesce(valid_until < current_date, false)",
+          returning prefix, next_number - 1, range_to,
+                    coalesce(valid_until < (now() at time zone 'America/Bogota')::date, false)",
     )
     .bind(branch_id)
     .bind(doc_type)

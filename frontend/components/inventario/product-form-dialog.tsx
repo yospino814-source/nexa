@@ -393,7 +393,7 @@ function ProductFormContent({
           </>
         )}
       </div>
-      {showLiquor && <p>Grados y contenido son solo para licores. Dejalos vacíos si el producto no tiene alcohol.</p>}
+      {showLiquor && <p>Grados y contenido son solo para licores. Déjalos vacíos si el producto no tiene alcohol.</p>}
     </NxDialog>
   );
 }

@@ -33,7 +33,7 @@ export function DoneStep({
         </svg>
       </span>
       <b>{heading}</b>
-      <p>El stock ya subió. Podés venderlos desde ya.</p>
+      <p>El stock ya subió. Puedes venderlos desde ya.</p>
       <div className="mxactions fccenter">
         {purchaseId && canOpenPurchases && (
           <Link className="nxbtn" href={`/compras?detail=${purchaseId}`}>

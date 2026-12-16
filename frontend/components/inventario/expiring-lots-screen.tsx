@@ -158,7 +158,7 @@ export function ExpiringLotsScreen() {
         <div className="nxkpi">
           <span>Vencen en 30 días o menos</span>
           <b>{counts.in30}</b>
-          <small>Vigilá su rotación</small>
+          <small>Vigila su rotación</small>
         </div>
         <div className="nxkpi">
           <span>Unidades en riesgo</span>

@@ -7,27 +7,39 @@ use uuid::Uuid;
 
 use crate::auth::Claims;
 
+// La suite comparte una base exclusiva que el ejecutor destruye al terminar.
 fn database_url() -> Option<String> {
-    if std::env::var_os("DATABASE_URL").is_none() {
-        dotenvy::dotenv().ok();
-    }
-    std::env::var("DATABASE_URL").ok()
+    let url = std::env::var("NEXA_TEST_DATABASE_URL").ok()?;
+    let options = url
+        .parse::<sqlx::postgres::PgConnectOptions>()
+        .expect("URL de pruebas inválida");
+    assert!(
+        !url.contains('?')
+            && matches!(options.get_host(), "127.0.0.1" | "nexa-test-pg")
+            && options.get_database() == Some("nexa_test"),
+        "Las pruebas requieren una base nexa_test aislada"
+    );
+    Some(url)
 }
 
-/// Pool con rol administrador (dueño): salta RLS. Solo para sembrar y limpiar.
 pub async fn admin_pool() -> Option<PgPool> {
     let url = database_url()?;
-    PgPoolOptions::new()
-        .max_connections(2)
-        .connect(&url)
-        .await
-        .ok()
+    Some(
+        PgPoolOptions::new()
+            .max_connections(2)
+            .connect(&url)
+            .await
+            .expect("No se pudo abrir la base temporal"),
+    )
 }
 
-/// Pool de la aplicacion (rol `authenticated`).
 pub async fn app_pool() -> Option<PgPool> {
     let url = database_url()?;
-    crate::db::connect(&url, 5).await.ok()
+    Some(
+        crate::db::connect(&url, 5)
+            .await
+            .expect("No se pudo abrir la base como authenticated"),
+    )
 }
 
 pub async fn seed_tenant(pool: &PgPool) -> Uuid {
@@ -233,19 +245,6 @@ pub async fn seed_recipe_item(pool: &PgPool, tenant: Uuid, recipe: Uuid, input: 
     .execute(pool)
     .await
     .expect("seed recipe item");
-}
-
-pub async fn cleanup(pool: &PgPool, tenant: Uuid, users: &[Uuid]) {
-    let _ = sqlx::query("delete from tenants where id = $1")
-        .bind(tenant)
-        .execute(pool)
-        .await;
-    for user in users {
-        let _ = sqlx::query("delete from auth.users where id = $1")
-            .bind(user)
-            .execute(pool)
-            .await;
-    }
 }
 
 pub fn claims(user: Uuid, tenant: Option<Uuid>, branch: Option<Uuid>) -> Claims {

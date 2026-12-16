@@ -402,7 +402,7 @@ export async function mockReportUnpaid(accountId: string, reason: string): Promi
 
   const trimmed = reason.trim();
   if (trimmed.length < 3 || trimmed.length > 200) {
-    throw new ApiError(422, "Escribí qué pasó (mínimo 3 letras).", "ACCOUNT_REASON_REQUIRED");
+    throw new ApiError(422, "Escribe qué pasó (mínimo 3 letras).", "ACCOUNT_REASON_REQUIRED");
   }
 
   const role = getMockRole();
@@ -427,7 +427,7 @@ export async function mockResolveAccount(
 
   const note = body.note.trim();
   if (note.length < 3 || note.length > 200) {
-    throw new ApiError(422, "Escribí el motivo de tu decisión.", "ACCOUNT_NOTE_REQUIRED");
+    throw new ApiError(422, "Escribe el motivo de tu decisión.", "ACCOUNT_NOTE_REQUIRED");
   }
 
   const role = getMockRole();

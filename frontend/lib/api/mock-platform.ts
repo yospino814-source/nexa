@@ -566,12 +566,12 @@ export function mockWaiters(): { user_id: string; full_name: string }[] {
 export async function mockUpdateBusiness(input: UpdateBusinessInput): Promise<BusinessInfo> {
   const name = input.name.trim();
   if (name.length < 2 || name.length > 80) {
-    throw new ApiError(422, "Revisá los datos del negocio.", "BUSINESS_INVALID", { field: "name" });
+    throw new ApiError(422, "Revisa los datos del negocio.", "BUSINESS_INVALID", { field: "name" });
   }
 
   const business_name = input.business_name?.trim() || null;
   if (business_name && business_name.length > 120) {
-    throw new ApiError(422, "Revisá los datos del negocio.", "BUSINESS_INVALID", { field: "business_name" });
+    throw new ApiError(422, "Revisa los datos del negocio.", "BUSINESS_INVALID", { field: "business_name" });
   }
 
   let nit: string | null = null;
@@ -579,7 +579,7 @@ export async function mockUpdateBusiness(input: UpdateBusinessInput): Promise<Bu
   const rawNit = input.nit?.trim() || "";
   if (rawNit) {
     if (!/^\d+$/.test(rawNit) || rawNit.length < 5 || rawNit.length > 15) {
-      throw new ApiError(422, "Revisá los datos del negocio.", "BUSINESS_INVALID", { field: "nit" });
+      throw new ApiError(422, "Revisa los datos del negocio.", "BUSINESS_INVALID", { field: "nit" });
     }
     const calculatedDv = nitDv(rawNit);
     if (calculatedDv !== null) {
@@ -700,7 +700,7 @@ export function mockSetPin(input: SetPinInput): void {
 
 export function mockVerifyOwnerPin(pin: string): void {
   if (Date.now() < mockPinLockedUntil) {
-    throw new ApiError(429, "Demasiados intentos. Probá de nuevo en 15 minutos.", "PIN_LOCKED");
+    throw new ApiError(429, "Demasiados intentos. Prueba de nuevo en 15 minutos.", "PIN_LOCKED");
   }
   if (!mockOwnerPin) {
     throw new ApiError(409, "El dueño todavía no creó su PIN.", "PIN_NOT_SET");

@@ -190,7 +190,7 @@ export function CountScreen() {
               <p className="cnthint">
                 {[current.barcode && `Código ${current.barcode}`, current.unit && `se cuenta en ${current.unit.toLowerCase()}`]
                   .filter(Boolean)
-                  .join(" · ") || "Contá las unidades"}
+                  .join(" · ") || "Cuenta las unidades"}
               </p>
               <div className="cntstepper">
                 <button type="button" aria-label="Quitar una" onClick={() => addQty(-1)}>
@@ -339,7 +339,7 @@ export function CountScreen() {
             </NxPanel>
             <NexiNote expr={withDiff.length ? "think" : "happy"}>
               {withDiff.length
-                ? "Antes de ajustar, volvé a contar los que más faltan: casi siempre aparecen en la bodega de atrás o en otra nevera."
+                ? "Antes de ajustar, vuelve a contar los que más faltan: casi siempre aparecen en la bodega de atrás o en otra nevera."
                 : "Todo cuadra. No hay nada que ajustar."}
             </NexiNote>
             {sendError && <p className="mxnotice bad">{sendError}</p>}

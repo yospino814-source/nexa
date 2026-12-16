@@ -38,6 +38,13 @@ pub fn all_tools() -> Vec<RegisteredTool> {
             parameters: range.clone(),
         },
         RegisteredTool {
+            name: "flota_y_zonas",
+            specialist: "operaciones",
+            required_permission: "delivery:read",
+            description: "Consulta domiciliarios, vehículos, turnos, zonas, barrios y tarifas de envío de la sede actual.",
+            parameters: json!({"type":"object","properties":{},"additionalProperties":false}),
+        },
+        RegisteredTool {
             name: "ventas_por_producto",
             specialist: "ventas",
             required_permission: "reports:read",
@@ -186,6 +193,7 @@ pub async fn execute_tool(
 
     match name {
         "resumen_del_negocio" => sales::resumen_del_negocio(pool, claims, branch_id, input).await,
+        "flota_y_zonas" => operations::flota_y_zonas(pool, claims, branch_id).await,
         "ventas_por_producto" => sales::ventas_por_producto(pool, claims, branch_id, input).await,
         "ventas_por_medio_pago" => {
             sales::ventas_por_medio_pago(pool, claims, branch_id, input).await

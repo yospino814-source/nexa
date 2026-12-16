@@ -388,7 +388,7 @@ export function CheckoutDialog({
     mode === "MIXTO" && mixedSum > total
       ? "El total distribuido supera el valor a cobrar."
       : mode === "MIXTO" && mixedSum === total && payments.length < 2
-        ? "Elegí al menos dos medios para el pago mixto."
+        ? "Elige al menos dos medios para el pago mixto."
         : null;
 
   function chooseMode(m: Mode) {
@@ -732,7 +732,7 @@ export function CheckoutDialog({
                   <div className="fpmutedbox">
                     <b>{VERIFY_TITLE[mode]}</b>
                     <br />
-                    Verificá que el pago se haya recibido antes de confirmar.
+                    Verifica que el pago se haya recibido antes de confirmar.
                   </div>
                   <label className="fpcheck">
                     <input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} />
@@ -744,7 +744,7 @@ export function CheckoutDialog({
               {mode === "MIXTO" && (
                 <>
                   <div className="fpmutedbox">
-                    Repartí el total entre dos o más medios. Registrá el valor aplicado a la venta, no el billete
+                    Reparte el total entre dos o más medios. Registra el valor aplicado a la venta, no el billete
                     recibido.
                   </div>
                   {mixedMethods.map((m) => (
@@ -839,7 +839,7 @@ export function CheckoutDialog({
                 {error && <p>{error}</p>}
                 {error && pinRetryError && needsOwnerPin && (
                   <label className="fpfield">
-                    Pedile al dueño que digite su PIN para aplicar este descuento
+                    Pídele al dueño que digite su PIN para aplicar este descuento
                     <input
                       type="password"
                       inputMode="numeric"
@@ -888,7 +888,7 @@ export function CheckoutDialog({
                       </label>
                     )
                   ) : (
-                    <p>Pedile a un supervisor que autorice la venta.</p>
+                    <p>Pídele a un supervisor que autorice la venta.</p>
                   ))}
               </div>
 

@@ -189,7 +189,7 @@ export function LocationsScreen() {
           empty={
             loading
               ? "Cargando bodegas…"
-              : "Todavía no hay bodegas. Creá bodegas o pisos de venta para organizar el inventario."
+              : "Todavía no hay bodegas. Crea bodegas o pisos de venta para organizar el inventario."
           }
         >
           {list.map((loc) => {

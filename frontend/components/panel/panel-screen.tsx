@@ -579,7 +579,7 @@ export function PanelScreen() {
           <h2 className="text-lg font-semibold">Accesos rápidos</h2>
           <p className="mb-4 text-sm text-slate-500">Módulos disponibles para tu rol</p>
           {visibleQuickLinks.length === 0 ? (
-            <p className="text-sm text-slate-400">No tenés accesos directos adicionales.</p>
+            <p className="text-sm text-slate-400">No tienes accesos directos adicionales.</p>
           ) : (
             <div className="grid grid-cols-2 gap-3">
               {visibleQuickLinks.map((q) => (

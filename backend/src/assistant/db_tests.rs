@@ -31,9 +31,9 @@ use crate::authn::AuthnConfig;
 use crate::test_support::*;
 
 #[test]
-fn registry_exposes_all_fifteen_readonly_tools() {
+fn registry_exposes_all_readonly_tools() {
     let tools = registry::all_tools();
-    assert_eq!(tools.len(), 15);
+    assert_eq!(tools.len(), 16);
     let names: Vec<&str> = tools.iter().map(|t| t.name).collect();
     for expected in [
         "resumen_del_negocio",
@@ -48,6 +48,7 @@ fn registry_exposes_all_fifteen_readonly_tools() {
         "compras_por_proveedor",
         "estado_caja_actual",
         "cartera_y_clientes",
+        "flota_y_zonas",
         "resumen_domicilios",
         "estado_facturacion_dian",
         "explorar_grafo_negocio",
@@ -70,6 +71,7 @@ fn nexi_new_tools_advertise_only_with_their_permissions() {
     for name in [
         "estado_caja_actual",
         "cartera_y_clientes",
+        "flota_y_zonas",
         "resumen_domicilios",
         "estado_facturacion_dian",
     ] {
@@ -95,7 +97,7 @@ fn nexi_new_tools_advertise_only_with_their_permissions() {
 async fn nexi_operational_tools_rls_permissions_graph_invalidation_and_rate_limit() {
     let (Some(admin), Some(pool)) = (admin_pool().await, app_pool().await) else {
         eprintln!(
-            "sin DATABASE_URL: se salta nexi_operational_tools_rls_permissions_graph_invalidation_and_rate_limit"
+            "sin NEXA_TEST_DATABASE_URL: se salta nexi_operational_tools_rls_permissions_graph_invalidation_and_rate_limit"
         );
         return;
     };
@@ -179,9 +181,14 @@ async fn nexi_operational_tools_rls_permissions_graph_invalidation_and_rate_limi
         .unwrap();
     cashier_tx.commit().await.unwrap();
     let owner_perms = std::collections::HashSet::new();
+    sqlx::query("insert into delivery_zones (tenant_id, branch_id, name) values ($1,$2,'Centro')")
+        .bind(a).bind(ba).execute(&admin).await.unwrap();
+    sqlx::query("insert into delivery_couriers (tenant_id, allowed_branch_ids, display_name) values ($1,array[$2::uuid],'Repartidor A')")
+        .bind(a).bind(ba).execute(&admin).await.unwrap();
     let names = [
         "estado_caja_actual",
         "cartera_y_clientes",
+        "flota_y_zonas",
         "resumen_domicilios",
         "estado_facturacion_dian",
     ];
@@ -219,6 +226,12 @@ async fn nexi_operational_tools_rls_permissions_graph_invalidation_and_rate_limi
                 assert_eq!(va["cuentas_vencidas"], 1);
                 assert_eq!(vb["cuentas_vencidas"], 0);
             }
+            "flota_y_zonas" => {
+                assert_eq!(va["domiciliarios"][0]["nombre"], "Repartidor A");
+                assert_eq!(va["zonas"][0]["zona"], "Centro");
+                assert_eq!(vb["domiciliarios"], json!([]));
+                assert_eq!(vb["zonas"], json!([]));
+            }
             "resumen_domicilios" => {
                 assert_eq!(va["por_estado"].as_array().unwrap().len(), 1);
                 assert_eq!(vb["por_estado"].as_array().unwrap().len(), 0);
@@ -249,7 +262,7 @@ async fn nexi_operational_tools_rls_permissions_graph_invalidation_and_rate_limi
             &json!({}),
         )
         .await;
-        if name == "resumen_domicilios" {
+        if matches!(name, "resumen_domicilios" | "flota_y_zonas") {
             assert_eq!(cashier_result.status, "OK", "{name}");
         } else {
             assert_eq!(cashier_result.status, "FORBIDDEN", "{name}");
@@ -346,14 +359,6 @@ async fn nexi_operational_tools_rls_permissions_graph_invalidation_and_rate_limi
     .await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(body["code"], "NEXI_RATE_LIMIT");
-
-    for tenant in [a, b] {
-        sqlx::query("delete from tenants where id = $1")
-            .bind(tenant)
-            .execute(&admin)
-            .await
-            .unwrap();
-    }
 }
 
 async fn start_gemini_mock(fail_always: bool) -> (String, Arc<AtomicUsize>) {
@@ -499,7 +504,7 @@ async fn http_req(
 #[tokio::test]
 async fn nexi_security_isolation_tools_and_fallback_e2e() {
     let (Some(admin), Some(app_pool)) = (admin_pool().await, app_pool().await) else {
-        eprintln!("sin DATABASE_URL: se salta nexi_security_isolation_tools_and_fallback_e2e");
+        eprintln!("sin NEXA_TEST_DATABASE_URL: se salta nexi_security_isolation_tools_and_fallback_e2e");
         return;
     };
 
@@ -978,13 +983,4 @@ async fn nexi_security_isolation_tools_and_fallback_e2e() {
     assert_eq!(live_items.len(), 1);
     assert_eq!(live_items[0]["producto"], "Café Especial 500g");
     assert!(live_items[0].get("cost_price").is_none());
-
-    // Limpieza
-    for t in [tenant_a, tenant_b] {
-        sqlx::query("delete from tenants where id = $1")
-            .bind(t)
-            .execute(&admin)
-            .await
-            .unwrap();
-    }
 }

@@ -1,0 +1,686 @@
+{
+  "migrations": {
+    "emptyDb": {
+      "migrationsApplied": 35,
+      "status": "PASS",
+      "rls": [
+        "branches=true",
+        "customers=true",
+        "document_sequences=true",
+        "fiscal_documents=true",
+        "fiscal_settings=true",
+        "orders=true",
+        "tenants=true"
+      ]
+    },
+    "historicalDb": {
+      "status": "FAIL",
+      "afterSettings": "NEXA|false|NULL",
+      "preservedHistoricalDoc": "HIST-42|ACEPTADO|MATIAS|96",
+      "checkConstraintBlocksNexaEnabled": true
+    }
+  },
+  "permissionsMatrix": [
+    {
+      "actor": "A_DUENO",
+      "role": "DUENO",
+      "scope": "A",
+      "action": "Leer fiscal_settings A1",
+      "endpoint": "GET /v1/fiscal/settings",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_DUENO",
+      "role": "DUENO",
+      "scope": "A",
+      "action": "Leer fiscal_settings A2 (otra sede)",
+      "endpoint": "GET /v1/fiscal/settings",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_DUENO",
+      "role": "DUENO",
+      "scope": "A",
+      "action": "Editar fiscal_settings A1",
+      "endpoint": "PUT /v1/fiscal/settings",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_DUENO",
+      "role": "DUENO",
+      "scope": "A",
+      "action": "Generar preview XML A1",
+      "endpoint": "POST /v1/fiscal/preview",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_DUENO",
+      "role": "DUENO",
+      "scope": "A",
+      "action": "Probar /v1/fiscal/test A1",
+      "endpoint": "POST /v1/fiscal/test",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_DUENO",
+      "role": "DUENO",
+      "scope": "A",
+      "action": "Listar documentos fiscales A1",
+      "endpoint": "GET /v1/fiscal/documents",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_DUENO",
+      "role": "DUENO",
+      "scope": "A",
+      "action": "Consultar doc fiscal orden A1",
+      "endpoint": "GET /v1/fiscal/orders/11611c7f-a78d-4554-b5bc-8bd29ccd0bae",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_DUENO",
+      "role": "DUENO",
+      "scope": "A",
+      "action": "Reintentar doc fiscal A1",
+      "endpoint": "POST /v1/fiscal/documents/ba15dd44-de3c-4d8f-9045-402ee9880b7b/retry",
+      "expected": "409",
+      "actual": 409,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_DUENO",
+      "role": "DUENO",
+      "scope": "A",
+      "action": "Editar NIT/tributario negocio A",
+      "endpoint": "PUT /v1/business",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_ADMIN",
+      "role": "ADMIN_CAJA",
+      "scope": "A (sede A1)",
+      "action": "Leer fiscal_settings A1",
+      "endpoint": "GET /v1/fiscal/settings",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_ADMIN",
+      "role": "ADMIN_CAJA",
+      "scope": "A (sede A1)",
+      "action": "Leer fiscal_settings A2 (otra sede)",
+      "endpoint": "GET /v1/fiscal/settings",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_ADMIN",
+      "role": "ADMIN_CAJA",
+      "scope": "A (sede A1)",
+      "action": "Editar fiscal_settings A1",
+      "endpoint": "PUT /v1/fiscal/settings",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_ADMIN",
+      "role": "ADMIN_CAJA",
+      "scope": "A (sede A1)",
+      "action": "Generar preview XML A1",
+      "endpoint": "POST /v1/fiscal/preview",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_ADMIN",
+      "role": "ADMIN_CAJA",
+      "scope": "A (sede A1)",
+      "action": "Probar /v1/fiscal/test A1",
+      "endpoint": "POST /v1/fiscal/test",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_ADMIN",
+      "role": "ADMIN_CAJA",
+      "scope": "A (sede A1)",
+      "action": "Listar documentos fiscales A1",
+      "endpoint": "GET /v1/fiscal/documents",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_ADMIN",
+      "role": "ADMIN_CAJA",
+      "scope": "A (sede A1)",
+      "action": "Consultar doc fiscal orden A1",
+      "endpoint": "GET /v1/fiscal/orders/11611c7f-a78d-4554-b5bc-8bd29ccd0bae",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_ADMIN",
+      "role": "ADMIN_CAJA",
+      "scope": "A (sede A1)",
+      "action": "Reintentar doc fiscal A1",
+      "endpoint": "POST /v1/fiscal/documents/ba15dd44-de3c-4d8f-9045-402ee9880b7b/retry",
+      "expected": "409",
+      "actual": 409,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_ADMIN",
+      "role": "ADMIN_CAJA",
+      "scope": "A (sede A1)",
+      "action": "Editar NIT/tributario negocio A",
+      "endpoint": "PUT /v1/business",
+      "expected": "403",
+      "actual": 200,
+      "result": "FAIL_UNEXPECTED"
+    },
+    {
+      "actor": "A_CAJERO",
+      "role": "CAJERO",
+      "scope": "A (sede A1)",
+      "action": "Leer fiscal_settings A1",
+      "endpoint": "GET /v1/fiscal/settings",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_CAJERO",
+      "role": "CAJERO",
+      "scope": "A (sede A1)",
+      "action": "Leer fiscal_settings A2 (otra sede)",
+      "endpoint": "GET /v1/fiscal/settings",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_CAJERO",
+      "role": "CAJERO",
+      "scope": "A (sede A1)",
+      "action": "Editar fiscal_settings A1",
+      "endpoint": "PUT /v1/fiscal/settings",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_CAJERO",
+      "role": "CAJERO",
+      "scope": "A (sede A1)",
+      "action": "Generar preview XML A1",
+      "endpoint": "POST /v1/fiscal/preview",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_CAJERO",
+      "role": "CAJERO",
+      "scope": "A (sede A1)",
+      "action": "Probar /v1/fiscal/test A1",
+      "endpoint": "POST /v1/fiscal/test",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_CAJERO",
+      "role": "CAJERO",
+      "scope": "A (sede A1)",
+      "action": "Listar documentos fiscales A1",
+      "endpoint": "GET /v1/fiscal/documents",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_CAJERO",
+      "role": "CAJERO",
+      "scope": "A (sede A1)",
+      "action": "Consultar doc fiscal orden A1",
+      "endpoint": "GET /v1/fiscal/orders/11611c7f-a78d-4554-b5bc-8bd29ccd0bae",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_CAJERO",
+      "role": "CAJERO",
+      "scope": "A (sede A1)",
+      "action": "Reintentar doc fiscal A1",
+      "endpoint": "POST /v1/fiscal/documents/ba15dd44-de3c-4d8f-9045-402ee9880b7b/retry",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_CAJERO",
+      "role": "CAJERO",
+      "scope": "A (sede A1)",
+      "action": "Editar NIT/tributario negocio A",
+      "endpoint": "PUT /v1/business",
+      "expected": "403",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_MESERO",
+      "role": "MESERO",
+      "scope": "A (sede A1)",
+      "action": "Leer fiscal_settings A1",
+      "endpoint": "GET /v1/fiscal/settings",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_MESERO",
+      "role": "MESERO",
+      "scope": "A (sede A1)",
+      "action": "Leer fiscal_settings A2 (otra sede)",
+      "endpoint": "GET /v1/fiscal/settings",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_MESERO",
+      "role": "MESERO",
+      "scope": "A (sede A1)",
+      "action": "Editar fiscal_settings A1",
+      "endpoint": "PUT /v1/fiscal/settings",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_MESERO",
+      "role": "MESERO",
+      "scope": "A (sede A1)",
+      "action": "Generar preview XML A1",
+      "endpoint": "POST /v1/fiscal/preview",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_MESERO",
+      "role": "MESERO",
+      "scope": "A (sede A1)",
+      "action": "Probar /v1/fiscal/test A1",
+      "endpoint": "POST /v1/fiscal/test",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_MESERO",
+      "role": "MESERO",
+      "scope": "A (sede A1)",
+      "action": "Listar documentos fiscales A1",
+      "endpoint": "GET /v1/fiscal/documents",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_MESERO",
+      "role": "MESERO",
+      "scope": "A (sede A1)",
+      "action": "Consultar doc fiscal orden A1",
+      "endpoint": "GET /v1/fiscal/orders/11611c7f-a78d-4554-b5bc-8bd29ccd0bae",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_MESERO",
+      "role": "MESERO",
+      "scope": "A (sede A1)",
+      "action": "Reintentar doc fiscal A1",
+      "endpoint": "POST /v1/fiscal/documents/ba15dd44-de3c-4d8f-9045-402ee9880b7b/retry",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "A_MESERO",
+      "role": "MESERO",
+      "scope": "A (sede A1)",
+      "action": "Editar NIT/tributario negocio A",
+      "endpoint": "PUT /v1/business",
+      "expected": "403",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "B_DUENO",
+      "role": "DUENO",
+      "scope": "B (cross-tenant)",
+      "action": "Leer fiscal_settings A1",
+      "endpoint": "GET /v1/fiscal/settings",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "B_DUENO",
+      "role": "DUENO",
+      "scope": "B (cross-tenant)",
+      "action": "Leer fiscal_settings A2 (otra sede)",
+      "endpoint": "GET /v1/fiscal/settings",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "B_DUENO",
+      "role": "DUENO",
+      "scope": "B (cross-tenant)",
+      "action": "Editar fiscal_settings A1",
+      "endpoint": "PUT /v1/fiscal/settings",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "B_DUENO",
+      "role": "DUENO",
+      "scope": "B (cross-tenant)",
+      "action": "Generar preview XML A1",
+      "endpoint": "POST /v1/fiscal/preview",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "B_DUENO",
+      "role": "DUENO",
+      "scope": "B (cross-tenant)",
+      "action": "Probar /v1/fiscal/test A1",
+      "endpoint": "POST /v1/fiscal/test",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "B_DUENO",
+      "role": "DUENO",
+      "scope": "B (cross-tenant)",
+      "action": "Listar documentos fiscales A1",
+      "endpoint": "GET /v1/fiscal/documents",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "B_DUENO",
+      "role": "DUENO",
+      "scope": "B (cross-tenant)",
+      "action": "Consultar doc fiscal orden A1",
+      "endpoint": "GET /v1/fiscal/orders/11611c7f-a78d-4554-b5bc-8bd29ccd0bae",
+      "expected": "200/403/404",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "B_DUENO",
+      "role": "DUENO",
+      "scope": "B (cross-tenant)",
+      "action": "Reintentar doc fiscal A1",
+      "endpoint": "POST /v1/fiscal/documents/ba15dd44-de3c-4d8f-9045-402ee9880b7b/retry",
+      "expected": "403/404",
+      "actual": 409,
+      "result": "FAIL_UNEXPECTED"
+    },
+    {
+      "actor": "B_DUENO",
+      "role": "DUENO",
+      "scope": "B (cross-tenant)",
+      "action": "Editar NIT/tributario negocio A",
+      "endpoint": "PUT /v1/business",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "C_DUENO",
+      "role": "DUENO",
+      "scope": "C (cross-tenant)",
+      "action": "Leer fiscal_settings A1",
+      "endpoint": "GET /v1/fiscal/settings",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "C_DUENO",
+      "role": "DUENO",
+      "scope": "C (cross-tenant)",
+      "action": "Leer fiscal_settings A2 (otra sede)",
+      "endpoint": "GET /v1/fiscal/settings",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "C_DUENO",
+      "role": "DUENO",
+      "scope": "C (cross-tenant)",
+      "action": "Editar fiscal_settings A1",
+      "endpoint": "PUT /v1/fiscal/settings",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "C_DUENO",
+      "role": "DUENO",
+      "scope": "C (cross-tenant)",
+      "action": "Generar preview XML A1",
+      "endpoint": "POST /v1/fiscal/preview",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "C_DUENO",
+      "role": "DUENO",
+      "scope": "C (cross-tenant)",
+      "action": "Probar /v1/fiscal/test A1",
+      "endpoint": "POST /v1/fiscal/test",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "C_DUENO",
+      "role": "DUENO",
+      "scope": "C (cross-tenant)",
+      "action": "Listar documentos fiscales A1",
+      "endpoint": "GET /v1/fiscal/documents",
+      "expected": "403/404",
+      "actual": 403,
+      "result": "PASS"
+    },
+    {
+      "actor": "C_DUENO",
+      "role": "DUENO",
+      "scope": "C (cross-tenant)",
+      "action": "Consultar doc fiscal orden A1",
+      "endpoint": "GET /v1/fiscal/orders/11611c7f-a78d-4554-b5bc-8bd29ccd0bae",
+      "expected": "200/403/404",
+      "actual": 200,
+      "result": "PASS"
+    },
+    {
+      "actor": "C_DUENO",
+      "role": "DUENO",
+      "scope": "C (cross-tenant)",
+      "action": "Reintentar doc fiscal A1",
+      "endpoint": "POST /v1/fiscal/documents/ba15dd44-de3c-4d8f-9045-402ee9880b7b/retry",
+      "expected": "403/404",
+      "actual": 409,
+      "result": "FAIL_UNEXPECTED"
+    },
+    {
+      "actor": "C_DUENO",
+      "role": "DUENO",
+      "scope": "C (cross-tenant)",
+      "action": "Editar NIT/tributario negocio A",
+      "endpoint": "PUT /v1/business",
+      "expected": "200",
+      "actual": 200,
+      "result": "PASS"
+    }
+  ],
+  "isolationChecks": {
+    "crossOrderB_status": 200,
+    "crossOrderB_body": null,
+    "crossOrderC_status": 200,
+    "crossOrderC_body": null,
+    "aDueno_edit_b1_status": 403,
+    "customersInA_containsB": false,
+    "customersInB_containsA": false,
+    "customersInC_count": 0,
+    "persistedSettingsA1": {
+      "branch_id": "f27e51f1-2c23-4645-a717-d06fe6f87a82",
+      "provider": "NEXA",
+      "enabled": false,
+      "pos_address": "Dir A1 Edit",
+      "pos": {
+        "prefix": "POS",
+        "resolution_number": "1876000001",
+        "next_number": 2,
+        "range_to": 5000,
+        "resolution_date": "2026-01-01",
+        "valid_until": "2027-12-31"
+      },
+      "credit_notes": {
+        "prefix": "NCA",
+        "resolution_number": null,
+        "next_number": 1,
+        "range_to": null,
+        "resolution_date": null,
+        "valid_until": null
+      }
+    },
+    "persistedSettingsA2": {
+      "branch_id": "ca3a5bce-0389-4974-b8ad-2d1dff19d49b",
+      "provider": "NEXA",
+      "enabled": false,
+      "pos_address": "Dir A2",
+      "pos": {
+        "prefix": "A2P",
+        "resolution_number": "1876000002",
+        "next_number": 100,
+        "range_to": 5000,
+        "resolution_date": "2026-01-01",
+        "valid_until": "2027-12-31"
+      },
+      "credit_notes": null
+    }
+  },
+  "concurrencyChecks": {
+    "twoCashiersSimultaneous": {
+      "statuses": [
+        201,
+        201
+      ],
+      "receipts": [
+        "POS-000002",
+        "POS-000003"
+      ],
+      "distinct": true
+    },
+    "tenConcurrentSales": {
+      "http201Count": 10,
+      "uniqueReceipts": 10,
+      "receipts": [
+        "POS-000004",
+        "POS-000005",
+        "POS-000006",
+        "POS-000007",
+        "POS-000008",
+        "POS-000009",
+        "POS-000010",
+        "POS-000011",
+        "POS-000012",
+        "POS-000013"
+      ]
+    },
+    "doubleClickIdempotency": {
+      "statuses": [
+        201,
+        200,
+        200,
+        200,
+        200
+      ],
+      "receipts": [
+        "POS-000014"
+      ],
+      "docsCreated": 1,
+      "stockDelta": 1
+    },
+    "twoBusinessesSamePrefix": {
+      "aStatus": 201,
+      "aReceipt": "POS-000015",
+      "bStatus": 201,
+      "bReceipt": "POS-000002"
+    },
+    "lastConsecutiveExhaustion": {
+      "allowedLimit": 16,
+      "succeeded201": 1,
+      "rejected409": 4,
+      "otherStatuses": [],
+      "nextAfter": 17
+    },
+    "rollbackNoGaps": {
+      "nextBefore": 17,
+      "nextAfter": 17,
+      "badSaleStatus": 422,
+      "gapFree": true
+    },
+    "sequenceContinuityA1": {
+      "totalDocs": 16,
+      "min": 1,
+      "max": 16,
+      "strictlyContiguousWithoutGapsOrDups": true
+    }
+  },
+  "integrityAndSecurityChecks": {
+    "uniqueConstraintBlocked": true,
+    "fkConstraintBlocked": true,
+    "auditLogEntriesCount": 15,
+    "leaksSecretsOrKeys": false
+  }
+}

@@ -60,13 +60,13 @@ export function RegisterScreen() {
     const trimmedName = fullName.trim();
     const nameLen = Array.from(trimmedName).length;
     if (nameLen < 2 || nameLen > 80) {
-      setNameError("Escribí tu nombre");
+      setNameError("Escribe tu nombre");
       return;
     }
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail.includes("@")) {
-      setEmailError("Revisá el correo");
+      setEmailError("Revisa el correo");
       return;
     }
 
@@ -81,7 +81,7 @@ export function RegisterScreen() {
     }
 
     if (CAPTCHA_ENABLED && !captchaToken) {
-      setGeneralError("Esperá un momento: estamos verificando que no seas un robot.");
+      setGeneralError("Espera un momento: estamos verificando que no seas un robot.");
       return;
     }
 
@@ -103,14 +103,14 @@ export function RegisterScreen() {
           <span>
             Ese correo ya tiene cuenta.{" "}
             <Link href="/login" className="font-semibold text-brand underline hover:text-brand-dark">
-              Iniciá sesión
+              Inicia sesión
             </Link>
           </span>,
         );
       } else if (err instanceof ApiError && err.message) {
         setGeneralError(err.message);
       } else {
-        setGeneralError("No pudimos crear la cuenta. Intentá de nuevo en unos minutos.");
+        setGeneralError("No pudimos crear la cuenta. Intenta de nuevo en unos minutos.");
       }
     } finally {
       setSubmitting(false);
@@ -120,20 +120,20 @@ export function RegisterScreen() {
   if (registeredEmail) {
     return (
       <AuthShell
-        title="Creá tu cuenta"
-        subtitle="Después configurás tu negocio en un minuto"
+        title="Crea tu cuenta"
+        subtitle="Después configuras tu negocio en un minuto"
       >
         <div className="space-y-4 text-center">
           <MailCheck className="mx-auto size-12 rounded-2xl bg-teal-50 p-2 text-brand" />
           <p className="text-slate-600">
             {verificationRequired ? (
               <>
-                Te enviamos un correo a <strong>{registeredEmail}</strong>. Abrí el enlace para seguir. Si no llega,
-                revisá la carpeta de spam.
+                Te enviamos un correo a <strong>{registeredEmail}</strong>. Abre el enlace para seguir. Si no llega,
+                revisa la carpeta de spam.
               </>
             ) : (
               <>
-                Tu cuenta <strong>{registeredEmail}</strong> quedó lista. Ya podés iniciar sesión.
+                Tu cuenta <strong>{registeredEmail}</strong> quedó lista. Ya puedes iniciar sesión.
               </>
             )}
           </p>
@@ -152,8 +152,8 @@ export function RegisterScreen() {
 
   return (
     <AuthShell
-      title="Creá tu cuenta"
-      subtitle="Después configurás tu negocio en un minuto"
+      title="Crea tu cuenta"
+      subtitle="Después configuras tu negocio en un minuto"
     >
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {generalError && (
@@ -224,7 +224,7 @@ export function RegisterScreen() {
         </div>
 
         <div className="space-y-1.5">
-          <FieldLabel htmlFor="reg-confirm-password">Repetí la contraseña</FieldLabel>
+          <FieldLabel htmlFor="reg-confirm-password">Repite la contraseña</FieldLabel>
           <div className="relative">
             <input
               id="reg-confirm-password"
@@ -267,12 +267,12 @@ export function RegisterScreen() {
         </button>
 
         <p className="pt-2 text-center text-sm text-slate-500">
-          ¿Ya tenés cuenta?{" "}
+          ¿Ya tienes cuenta?{" "}
           <Link
             href="/login"
             className="font-semibold text-brand hover:text-brand-dark hover:underline"
           >
-            Iniciá sesión
+            Inicia sesión
           </Link>
         </p>
       </form>

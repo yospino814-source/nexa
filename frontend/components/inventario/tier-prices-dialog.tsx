@@ -130,7 +130,7 @@ export function TierPricesDialog({
       }
     >
       <p>
-        Configurá precios específicos o códigos de barras por presentación para <b>{item.name}</b>. Los precios van
+        Configura precios específicos o códigos de barras por presentación para <b>{item.name}</b>. Los precios van
         sin IVA.
       </p>
 

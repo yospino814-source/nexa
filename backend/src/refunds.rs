@@ -15,7 +15,6 @@ use uuid::Uuid;
 use crate::auth::Claims;
 use crate::cash::{self, CashMovementKind};
 use crate::error::{self, ApiError, DomainError};
-use crate::money::money;
 use crate::tenancy::{self, Scope};
 use crate::{audit, inventory, sequences};
 
@@ -210,8 +209,8 @@ pub async fn create_tx(
     // 4. Techo devolvible y montos por línea.
     let mut lines: Vec<(Uuid, Decimal, Disposition, Decimal, Decimal)> = Vec::new();
     for item in &req.items {
-        let row: Option<(Option<Uuid>, Decimal, Decimal, Decimal)> = sqlx::query_as(
-            "select product_id, qty, line_total, tax_amount
+        let row: Option<(Option<Uuid>, Decimal, Decimal, Decimal, Decimal)> = sqlx::query_as(
+            "select product_id, qty, line_total, tax_amount, tax_rate
                from order_items
               where id = $1 and order_id = $2",
         )
@@ -219,7 +218,7 @@ pub async fn create_tx(
         .bind(req.order_id)
         .fetch_optional(&mut **tx)
         .await?;
-        let Some((product_id, sold_qty, line_total, line_tax)) = row else {
+        let Some((product_id, sold_qty, line_total, line_tax, tax_rate)) = row else {
             return Err(invalid(
                 "REFUND_INVALID",
                 "item does not belong to the order",
@@ -256,10 +255,7 @@ pub async fn create_tx(
         let (total, tax) = if item.qty == refundable {
             (line_total - prev_total, line_tax - prev_tax)
         } else {
-            (
-                money(line_total * item.qty / sold_qty),
-                money(line_tax * item.qty / sold_qty),
-            )
+            partial_refund(line_total, sold_qty, item.qty, tax_rate)
         };
         lines.push((item.order_item_id, item.qty, item.disposition, total, tax));
     }
@@ -686,10 +682,13 @@ async fn apply_effects_tx(tx: &mut Tx<'_>, scope: &Scope, refund_id: Uuid) -> Re
         .execute(&mut **tx)
         .await?;
 
-    // 4. Nota crédito si la venta tiene documento POS.
+    // 4. Nota crédito con snapshot inmutable si la venta tiene documento POS (T-02).
+    let nc_snapshot = crate::fiscal::snapshot_refund_tx(tx, refund_id, order_id, &prefix, number).await?;
     sqlx::query(
-        "insert into fiscal_documents (tenant_id, branch_id, order_id, doc_type, prefix, number, status_id, refund_id)
-         select f.tenant_id, f.branch_id, f.order_id, 'NOTA_CREDITO', $2, $3, public.tipo_id('DOCF', 'PENDIENTE'), $4
+        "insert into fiscal_documents
+           (tenant_id, branch_id, order_id, doc_type, dian_doc_code, prefix, number, status_id, refund_id, snapshot_json, snapshot_version)
+         select f.tenant_id, f.branch_id, f.order_id, 'NOTA_CREDITO', '91', $2, $3,
+                public.tipo_id('DOCF', 'PENDIENTE'), $4, $5, 1
            from fiscal_documents f
           where f.order_id = $1 and f.doc_type = 'POS' and f.refund_id is null",
     )
@@ -697,6 +696,7 @@ async fn apply_effects_tx(tx: &mut Tx<'_>, scope: &Scope, refund_id: Uuid) -> Re
     .bind(&prefix)
     .bind(number)
     .bind(refund_id)
+    .bind(&nc_snapshot)
     .execute(&mut **tx)
     .await?;
 
@@ -923,4 +923,35 @@ pub async fn for_order(
     let out = for_order_tx(&mut tx, order_id).await?;
     tx.commit().await?;
     Ok(out)
+}
+
+/// Devolución parcial: base proporcional y el impuesto se calcula sobre esa base (HALF_EVEN).
+fn partial_refund(line_total: Decimal, sold_qty: Decimal, qty: Decimal, tax_rate: Decimal) -> (Decimal, Decimal) {
+    let part_total = crate::money::money_half_even(line_total * qty / sold_qty);
+    let part_tax = crate::money::money_half_even(part_total * tax_rate);
+    (part_total, part_tax)
+}
+
+#[cfg(test)]
+mod partial_refund_tests {
+    use super::*;
+    use std::str::FromStr;
+    fn d(s: &str) -> Decimal { Decimal::from_str(s).unwrap() }
+
+    #[test]
+    fn thirds_of_a_taxed_line_close_exactly() {
+        let (total, rate) = (d("9999.99"), d("0.19"));
+        let line_tax = crate::money::money_half_even(total * rate);
+        let (t1, x1) = partial_refund(total, d("3"), d("1"), rate);
+        let (t2, x2) = partial_refund(total, d("3"), d("1"), rate);
+        let (t3, x3) = (total - t1 - t2, line_tax - x1 - x2);
+        assert_eq!(t1 + t2 + t3, total);
+        assert_eq!(x1 + x2 + x3, line_tax);
+        assert!((x1 - x3).abs() <= d("0.02"));
+    }
+
+    #[test]
+    fn zero_rate_has_no_tax() {
+        assert_eq!(partial_refund(d("100.00"), d("4"), d("1"), d("0")).1, d("0"));
+    }
 }

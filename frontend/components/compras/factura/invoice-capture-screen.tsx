@@ -197,7 +197,7 @@ export function InvoiceCaptureScreen() {
   return (
     <NxPage
       title="Recibir con factura"
-      subtitle="Tomale foto a la factura del proveedor o subí el archivo. Revisás y la mercancía entra."
+      subtitle="Tomale foto a la factura del proveedor o sube el archivo. Revisas y la mercancía entra."
       actions={
         <Link href="/compras" className="nxbtn">
           Volver a compras

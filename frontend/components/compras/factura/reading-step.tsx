@@ -49,7 +49,7 @@ export function ReadingStep({
       <div>
         <h2 role="status">Leyendo la factura…</h2>
         <p>
-          Tarda unos segundos. Podés salir y seguir después: la factura queda en «Facturas sin terminar».
+          Tarda unos segundos. Puedes salir y seguir después: la factura queda en «Facturas sin terminar».
         </p>
         <div className="mxprogress fcindet" aria-hidden="true">
           <i />

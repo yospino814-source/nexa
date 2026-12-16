@@ -24,6 +24,7 @@ pub(super) fn router() -> Router<AppState> {
             "/v1/users/invitations/{id}/revoke",
             post(revoke_user_invitation),
         )
+        .route("/v1/invitations/redeem", post(redeem_invite))
         .route("/v1/invitations/mine", get(get_my_invitations))
         .route("/v1/invitations/{id}/accept", post(accept_user_invitation))
         .route("/v1/users/{id}/role", put(update_user_role))
@@ -214,6 +215,14 @@ async fn get_my_invitations(
 ) -> ApiResult<Json<Vec<invitations::MyInvitation>>> {
     let res = invitations::my_invitations(&state.pool, &user.claims).await?;
     Ok(Json(res))
+}
+
+async fn redeem_invite(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Json(code): Json<Uuid>,
+) -> ApiResult<Json<invitations::AcceptInvitationResponse>> {
+    Ok(Json(invitations::redeem_code(&state.pool, &user.claims, code).await?))
 }
 
 async fn accept_user_invitation(

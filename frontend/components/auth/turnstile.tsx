@@ -9,7 +9,7 @@ import { TURNSTILE_SITE_KEY } from "@/lib/auth/config";
  * no pide resolver imágenes. El backend valida el token con la clave secreta
  * (`TURNSTILE_SECRET_KEY`).
  *
- * Cada token sirve una sola vez: después de usarlo, cambiá `resetKey` para
+ * Cada token sirve una sola vez: después de usarlo, cambia `resetKey` para
  * pedir uno nuevo.
  */
 

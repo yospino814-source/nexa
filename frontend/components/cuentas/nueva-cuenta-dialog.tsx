@@ -105,7 +105,7 @@ export function NuevaCuentaDialog({
                     ))}
                   </select>
                   <p className="text-xs text-slate-500">
-                    {freeTables.length} {freeTables.length === 1 ? "mesa libre" : "mesas libres"} de {(tablesData ?? []).length}. Las ocupadas no se pueden elegir: continuá su cuenta desde Mesas.
+                    {freeTables.length} {freeTables.length === 1 ? "mesa libre" : "mesas libres"} de {(tablesData ?? []).length}. Las ocupadas no se pueden elegir: continúa su cuenta desde Mesas.
                   </p>
                   </>
                 ) : freeTables.length === 0 ? (

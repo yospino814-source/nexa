@@ -102,7 +102,7 @@ export function SupplierDialog({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) {
-      setError("Escribí el nombre del proveedor.");
+      setError("Escribe el nombre del proveedor.");
       return;
     }
 
@@ -163,8 +163,8 @@ export function SupplierDialog({
             </DialogTitle>
             <DialogDescription className="text-sm text-slate-500">
               {isEditing
-                ? "Modificá los datos del proveedor para todo el negocio."
-                : "Registrá un nuevo distribuidor o proveedor comercial."}
+                ? "Modifica los datos del proveedor para todo el negocio."
+                : "Registra un nuevo distribuidor o proveedor comercial."}
             </DialogDescription>
           </div>
         </div>

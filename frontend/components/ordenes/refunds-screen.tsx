@@ -26,7 +26,7 @@ export function RefundsScreen() {
   if (!can("pos:refund")) {
     return (
       <p className="m-8 rounded-2xl border border-dashed border-slate-200 p-10 text-center text-sm text-slate-500">
-        No tenés permiso para ver las devoluciones.
+        No tienes permiso para ver las devoluciones.
       </p>
     );
   }
@@ -80,7 +80,7 @@ function RefundsList() {
     <div className="flex-1 space-y-5 overflow-y-auto p-4 lg:p-8">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Devoluciones</h1>
-        <p className="text-sm text-slate-500">Aprobá o rechazá las devoluciones de la sucursal.</p>
+        <p className="text-sm text-slate-500">Aproba o rechaza las devoluciones de la sucursal.</p>
       </div>
 
       <div className="flex gap-2">

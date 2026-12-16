@@ -164,7 +164,7 @@ export function AdjustmentsScreen() {
   async function handleReject() {
     if (!selectedForReject) return;
     if (!rejectReason.trim()) {
-      setActionError("Escribí el motivo del rechazo.");
+      setActionError("Escribe el motivo del rechazo.");
       return;
     }
     setIsProcessing(true);
@@ -277,7 +277,7 @@ export function AdjustmentsScreen() {
             ) : error ? (
               <span className="mxerror">No se pudieron cargar los ajustes: {friendlyError(error)}</span>
             ) : searchTerm ? (
-              "Nada coincide con la búsqueda. Probá con otra palabra."
+              "Nada coincide con la búsqueda. Prueba con otra palabra."
             ) : (
               "Todavía no hay ajustes en este estado."
             )
@@ -426,7 +426,7 @@ export function AdjustmentsScreen() {
             autoFocus
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
-            placeholder="Contá por qué no se aprueba este ajuste…"
+            placeholder="Cuenta por qué no se aprueba este ajuste…"
           />
         </label>
         {actionError && <p className="mxerror">{actionError}</p>}
@@ -521,13 +521,13 @@ function MoveDialog({
   const cause = [reasonLabel, notes.trim()].filter(Boolean).join(" — ");
 
   let problem: string | null = null;
-  if (!item) problem = "Elegí un producto.";
-  else if (!valid) problem = "Escribí una cantidad.";
+  if (!item) problem = "Elige un producto.";
+  else if (!valid) problem = "Escribe una cantidad.";
   else if (type === "CONTEO" ? n < 0 : n <= 0) problem = "La cantidad tiene que ser mayor que cero.";
   else if (type === "CONTEO" && delta === 0) problem = "Sin diferencia: no hay nada que registrar.";
   else if (delta < 0 && next < Number(item.reserved))
-    problem = `No podés dejar menos de ${formatQty(item.reserved)} (unidades apartadas).`;
-  else if (needsLot && !lotId) problem = productLots.length ? "Elegí el lote." : "Este producto no tiene lotes activos.";
+    problem = `No puedes dejar menos de ${formatQty(item.reserved)} (unidades apartadas).`;
+  else if (needsLot && !lotId) problem = productLots.length ? "Elige el lote." : "Este producto no tiene lotes activos.";
 
   async function save() {
     if (!item || problem) return;
@@ -633,7 +633,7 @@ function MoveDialog({
         <label className="mxwide">
           Lote
           <select value={lotId} onChange={(e) => setLotId(e.target.value)} required>
-            <option value="">{productLots.length ? "Elegí un lote…" : "Sin lotes activos"}</option>
+            <option value="">{productLots.length ? "Elige un lote…" : "Sin lotes activos"}</option>
             {productLots.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.code} · vence {l.expires_at} · quedan {formatQty(l.qty)}

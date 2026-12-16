@@ -195,7 +195,7 @@ export function ReceivablesScreen() {
         setPaymentErrorCode(err.code || null);
         setPaymentError(friendlyError(err));
       } else {
-        setPaymentError("Error al registrar el abono. Verificá los datos.");
+        setPaymentError("Error al registrar el abono. Verifica los datos.");
       }
     } finally {
       setSubmittingPay(false);
@@ -249,8 +249,8 @@ export function ReceivablesScreen() {
               action="Ver deudores"
               onAction={() => document.getElementById("deudores")?.scrollIntoView({ behavior: "smooth" })}
             >
-              Tenés <strong className="text-white">{formatCOP(Number(summary?.overdue_balance))}</strong> vencidos. Desde
-              Deudores activos le mandás el recordatorio por WhatsApp a cada uno.
+              Tienes <strong className="text-white">{formatCOP(Number(summary?.overdue_balance))}</strong> vencidos. Desde
+              Deudores activos. Envía el recordatorio por WhatsApp a cada uno.
             </NexiStrip>
           )}
         </div>

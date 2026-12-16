@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 
 import { RegisterScreen } from "@/components/auth/register-screen";
 
-export const metadata: Metadata = { title: "Creá tu cuenta · Nexa POS" };
+export const metadata: Metadata = { title: "Crea tu cuenta · Nexa POS" };
 
 /** Pantalla 09: Registro de usuario inicial. */
 export default function RegistroPage() {

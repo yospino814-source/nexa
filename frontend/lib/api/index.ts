@@ -414,7 +414,7 @@ function defaultFiscalSettings(branchId: Uuid): FiscalSettings {
     branch_id: branchId,
     provider: "SIMULADO",
     enabled: false,
-    provider_client_id: null,
+
     pos_address: null,
     pos: null,
     credit_notes: null,
@@ -1092,7 +1092,7 @@ function mockCheckout(body: CheckoutRequest): CheckoutResponse {
   let pinAuthorized = false;
   if (hasManualDiscount && !mockHasPermission(getMockRole(), "pos:discount")) {
     if (!body.discount_owner_pin?.trim()) {
-      throw new ApiError(403, "No tenés permiso para aplicar descuentos sin autorización.");
+      throw new ApiError(403, "No tienes permiso para aplicar descuentos sin autorización.");
     }
     mockVerifyOwnerPin(body.discount_owner_pin.trim());
     pinAuthorized = true;
@@ -1109,7 +1109,7 @@ function mockCheckout(body: CheckoutRequest): CheckoutResponse {
   });
 
   if (body.quoted_total && cents(Number(body.quoted_total)) !== Number(quote.total)) {
-    throw new ApiError(409, "Los precios cambiaron. Revisá el total.", "PRICE_CHANGED", { total: quote.total });
+    throw new ApiError(409, "Los precios cambiaron. Revisa el total.", "PRICE_CHANGED", { total: quote.total });
   }
 
   const items: OrderItem[] = quote.lines.map((ql, idx) => {
@@ -1162,7 +1162,7 @@ function mockCheckout(body: CheckoutRequest): CheckoutResponse {
   if (creditLines.length === 1) {
     const creditLine = creditLines[0];
     if (!body.customer_id || !cust || cust.archived_at) {
-      throw new ApiError(422, "Para vender a crédito elegí un cliente.", "CREDIT_REQUIRES_CUSTOMER");
+      throw new ApiError(422, "Para vender a crédito elige un cliente.", "CREDIT_REQUIRES_CUSTOMER");
     }
 
     if (body.credit_plan) {
@@ -1176,7 +1176,7 @@ function mockCheckout(body: CheckoutRequest): CheckoutResponse {
         (plan.frequency !== "SEMANAL" && plan.frequency !== "QUINCENAL" && plan.frequency !== "MENSUAL") ||
         plan.first_due_date < today
       ) {
-        throw new ApiError(422, "Revisá el plan de cuotas.", "CREDIT_PLAN_INVALID");
+        throw new ApiError(422, "Revisa el plan de cuotas.", "CREDIT_PLAN_INVALID");
       }
     }
 
@@ -1302,7 +1302,7 @@ function mockValidateNotesAndDelivery(body: CheckoutRequest) {
   const address = d.address.trim();
   const fee = Number(d.fee);
   if (!address || address.length > 200 || (d.phone ?? "").length > 30 || !(fee >= 0) || body.items.every(isFeeLine)) {
-    throw new ApiError(422, "Revisá la dirección y el teléfono del domicilio.", "DELIVERY_INVALID");
+    throw new ApiError(422, "Revisa la dirección y el teléfono del domicilio.", "DELIVERY_INVALID");
   }
   const feeLines = body.items.filter(isFeeLine);
   const charged = feeLines.reduce((s, i) => s + Number(i.unit_price_override) * Number(i.qty), 0);
@@ -1888,7 +1888,7 @@ export const api = {
       if (!mockCash || mockCash.id !== sessionId) throw new ApiError(409, "cash session is already closed");
       const curSummary = mockSummary(mockCash);
       if (curSummary.state_token !== stateToken) {
-        throw new ApiError(409, "Hubo movimientos nuevos mientras contabas. Volvé a contar.", "CASH_STATE_CHANGED");
+        throw new ApiError(409, "Hubo movimientos nuevos mientras contabas. Vuelve a contar.", "CASH_STATE_CHANGED");
       }
       const sales = [...mockSales.values()]
         .map((s) => s.response)
@@ -1910,7 +1910,7 @@ export const api = {
       const counted = Number(countedCash);
       const diff = Math.abs(counted - expected);
       if (diff > 0 && (!notes || !notes.trim())) {
-        throw new ApiError(422, "Hay una diferencia en la caja. Escribí una nota y volvé a cerrar.", "CASH_NOTES_REQUIRED");
+        throw new ApiError(422, "Hay una diferencia en la caja. Escribe una nota y vuelve a cerrar.", "CASH_NOTES_REQUIRED");
       }
       const reg = mockRegisters.find((r) => r.id === mockCash?.register_id);
       if (reg) reg.open_session = null;
@@ -3352,7 +3352,7 @@ export const api = {
         if (new Date(p.ends_at).getTime() <= Date.now()) {
           throw new ApiError(
             422,
-            "La fecha de fin ya pasó. Elegí una fecha futura.",
+            "La fecha de fin ya pasó. Elige una fecha futura.",
             "PROMO_END_IN_PAST",
           );
         }
@@ -3547,6 +3547,9 @@ export const api = {
   },
 
   invitations: {
+    redeem: (code: string) => request<AcceptInvitationResult>("/v1/invitations/redeem", {
+      method: "POST", body: JSON.stringify(code),
+    }),
     /** GET /v1/invitations/mine */
     async mine(): Promise<MyInvitation[]> {
       if (USE_MOCKS) {
@@ -3615,14 +3618,18 @@ export const api = {
       }
       return request(`/v1/fiscal/settings`, { method: "PUT", body: JSON.stringify(input) });
     },
-    /** POST /v1/fiscal/test: comprueba que el proveedor responde. */
+    async preview(branchId: Uuid, lines: { description: string; unit_cents: number; quantity: number; rate: number }[]) {
+      if (USE_MOCKS) throw new Error("Se necesita una sesión real para generar el borrador.");
+      return request<{ xml: string; base: string; iva: string; total: string; signed: false; submitted: false }>(
+        `/v1/fiscal/preview?branch_id=${encodeURIComponent(branchId)}`,
+        { method: "POST", body: JSON.stringify({ lines }) },
+      );
+    },
+    /** Estado fiscal de la sede. */
     async test(branchId: Uuid): Promise<FiscalTestResult> {
       if (USE_MOCKS) {
         await delay();
-        const s = mockFiscal.settings.get(branchId);
-        return s?.provider === "MATIAS"
-          ? { ok: false, provider: "MATIAS", message: "En modo demo no hay conexión con MATIAS." }
-          : { ok: true, provider: "SIMULADO", message: "Modo simulado: no se envía nada a la DIAN." };
+        return { ok: false, provider: "NEXA", message: "Emisión electrónica desactivada." };
       }
       return request(`/v1/fiscal/test?branch_id=${branchId}`, { method: "POST" });
     },
@@ -4339,20 +4346,20 @@ export const api = {
 };
 
 export const ERROR_MESSAGES: Record<string, string> = {
-  ia_no_configurada: "La lectura de fotos no está disponible. Subí el XML de la factura.",
-  archivo_no_soportado: "Ese tipo de archivo no sirve. Usá foto, PDF, XML o ZIP.",
+  ia_no_configurada: "La lectura de fotos no está disponible. Sube el XML de la factura.",
+  archivo_no_soportado: "Ese tipo de archivo no sirve. Usa foto, PDF, XML o ZIP.",
   archivo_muy_grande: "Los archivos pesan mucho. Máximo 8 MB cada uno y 20 MB en total.",
   xml_invalido: "Ese XML no es una factura electrónica que se pueda leer.",
   documento_ya_confirmado: "Esta factura ya entró al inventario.",
   factura_duplicada: "Ya hay una compra con ese proveedor y ese número de factura.",
   estado_invalido: "La factura cambió de estado. Recargá la pantalla.",
-  linea_sin_producto: "Hay productos sin asignar. Elegí o creá cada uno.",
+  linea_sin_producto: "Hay productos sin asignar. Elige o crea cada uno.",
   PIN_INVALID_FORMAT: "El PIN tiene entre 4 y 6 números.",
   PIN_WRONG: "El PIN no es correcto.",
-  PIN_LOCKED: "Demasiados intentos. Probá de nuevo en 15 minutos.",
+  PIN_LOCKED: "Demasiados intentos. Prueba de nuevo en 15 minutos.",
   PIN_NOT_SET: "El dueño todavía no creó su PIN.",
   PROMO_END_REQUIRED: "Poné la fecha en que termina la promoción antes de activarla.",
-  PROMO_END_IN_PAST: "La fecha de fin ya pasó. Elegí una fecha futura.",
+  PROMO_END_IN_PAST: "La fecha de fin ya pasó. Elige una fecha futura.",
   ACCOUNT_NEEDS_TARGET: "Poné el número de mesa o un nombre para la cuenta.",
   TABLES_DISABLED: "Esta sucursal no usa mesas.",
   ACCOUNT_NAME_INVALID: "El nombre tiene hasta 60 letras.",
@@ -4360,49 +4367,49 @@ export const ERROR_MESSAGES: Record<string, string> = {
   TABLE_BUSY: "Esa mesa ya tiene una cuenta abierta.",
   ACCOUNT_NOT_OPEN: "Esta cuenta ya no está abierta.",
   ACCOUNT_EMPTY: "La cuenta no tiene productos.",
-  ACCOUNT_NEEDS_CASH_SESSION: "Para cobrar tiene que haber una caja abierta. Pedile al cajero que abra su turno.",
-  ACCOUNT_REASON_REQUIRED: "Escribí qué pasó (mínimo 3 letras).",
+  ACCOUNT_NEEDS_CASH_SESSION: "Para cobrar tiene que haber una caja abierta. Pídele al cajero que abra su turno.",
+  ACCOUNT_REASON_REQUIRED: "Escribe qué pasó (mínimo 3 letras).",
   ACCOUNT_NOT_REPORTED: "Esta cuenta no está reportada como no pagada.",
   ACCOUNT_DECISION_INVALID: "Decisión inválida.",
-  ACCOUNT_NOTE_REQUIRED: "Escribí el motivo de tu decisión.",
+  ACCOUNT_NOTE_REQUIRED: "Escribe el motivo de tu decisión.",
   ACCOUNT_SELF_RESOLVE: "Quien reportó la cuenta no puede decidir sobre ella.",
   ROLE_NOT_AVAILABLE: "Ese rol todavía no está disponible.",
   USER_ALREADY_MEMBER: "Esa persona ya trabaja en tu negocio.",
   INVITATION_NOT_FOUND: "No encontramos esa invitación para tu correo.",
   INVITATION_NOT_PENDING: "Esa invitación ya no está vigente.",
-  ONBOARDING_INVALID: "Revisá los datos del negocio.",
+  ONBOARDING_INVALID: "Revisa los datos del negocio.",
   ONBOARDING_ALREADY_MEMBER: "Tu usuario ya tiene un negocio.",
-  BUSINESS_INVALID: "Revisá los datos del negocio.",
+  BUSINESS_INVALID: "Revisa los datos del negocio.",
   BRANCH_INVALID: "El nombre de la sucursal debe tener entre 2 y 60 caracteres.",
   BRANCH_DUPLICATED: "Ya existe una sucursal con ese nombre.",
-  REGISTER_INVALID: "Revisá los datos de la caja.",
+  REGISTER_INVALID: "Revisa los datos de la caja.",
   REGISTER_CODE_TAKEN: "Ya existe una caja con ese código.",
   REGISTER_HAS_OPEN_SESSION: "La caja tiene un turno abierto. Cerralo primero.",
   REGISTER_BUSY: "Esa caja ya tiene un turno abierto.",
-  USER_HAS_OPEN_SESSION: "Ya tenés un turno abierto en esta sucursal.",
+  USER_HAS_OPEN_SESSION: "Ya tienes un turno abierto en esta sucursal.",
   CASH_AMOUNT_INVALID: "El monto debe ser mayor a cero.",
   CASH_INSUFFICIENT: "No hay suficiente efectivo en la caja.",
   CASH_KIND_NOT_ALLOWED: "Ese tipo de movimiento no se registra a mano.",
-  CASH_STATE_CHANGED: "Hubo movimientos nuevos mientras contabas. Volvé a contar.",
-  CASH_NOTES_REQUIRED: "Hay una diferencia en la caja. Escribí una nota y volvé a cerrar.",
-  CUSTOMER_INVALID: "Revisá los datos del cliente.",
+  CASH_STATE_CHANGED: "Hubo movimientos nuevos mientras contabas. Vuelve a contar.",
+  CASH_NOTES_REQUIRED: "Hay una diferencia en la caja. Escribe una nota y vuelve a cerrar.",
+  CUSTOMER_INVALID: "Revisa los datos del cliente.",
   CUSTOMER_DUPLICATED: "Ya existe un cliente con ese documento.",
   CUSTOMER_DV_CONFLICT: "El dígito de verificación no coincide.",
   CUSTOMER_HAS_BALANCE: "El cliente tiene saldos pendientes.",
   CUSTOMER_NO_PHONE: "El cliente no tiene un celular válido para WhatsApp.",
-  CREDIT_PLAN_INVALID: "Revisá el plan de cuotas.",
+  CREDIT_PLAN_INVALID: "Revisa el plan de cuotas.",
   CREDIT_OVERRIDE_REASON_INVALID: "El motivo debe tener entre 3 y 200 caracteres.",
   PAYMENT_METHOD_NOT_AVAILABLE: "Ese método no está disponible para abonos.",
   SALE_MULTIPLE_CREDIT: "Solo puede haber un pago a crédito por venta.",
-  CREDIT_REQUIRES_CUSTOMER: "Para vender a crédito elegí un cliente.",
+  CREDIT_REQUIRES_CUSTOMER: "Para vender a crédito elige un cliente.",
   CREDIT_NOT_ENABLED: "Este cliente no tiene cupo de crédito.",
   CREDIT_BLOCKED_OVERDUE: "El cliente tiene deudas vencidas: crédito bloqueado.",
   CREDIT_LIMIT_EXCEEDED: "La venta supera el cupo disponible.",
   REFUND_EXCEEDS_RECEIVABLE: "La devolución supera lo que queda por pagar del crédito.",
   RECEIVABLE_CLOSED: "La cuenta ya está cerrada.",
-  AGREEMENT_INVALID: "Revisá las cuentas del acuerdo.",
+  AGREEMENT_INVALID: "Revisa las cuentas del acuerdo.",
   WALLET_INSUFFICIENT: "El saldo a favor no alcanza.",
-  WALLET_REQUIRES_CUSTOMER: "Para usar saldo a favor elegí un cliente.",
+  WALLET_REQUIRES_CUSTOMER: "Para usar saldo a favor elige un cliente.",
   REFUND_REQUIRES_CUSTOMER: "La venta no tiene cliente para devolverle saldo.",
   LAYAWAY_NO_COUPON: "Los separados no admiten cupones.",
   LAYAWAY_PLAN_MISMATCH: "Las cuotas deben sumar el total.",
@@ -4412,21 +4419,21 @@ export const ERROR_MESSAGES: Record<string, string> = {
   QUOTE_INVALID_STATE: "La cotización no admite esa acción.",
   QUOTE_ALREADY_CONVERTED: "La cotización ya se convirtió en venta.",
   QUOTE_MISMATCH: "Los productos no coinciden con la cotización.",
-  SALE_CUSTOMER_AND_ALIAS: "Elegí cliente o alias, no los dos.",
+  SALE_CUSTOMER_AND_ALIAS: "Elige cliente o alias, no los dos.",
   SALE_ALIAS_INVALID: "El alias debe tener entre 1 y 40 caracteres.",
   SALE_ALIAS_NOT_ALLOWED: "Esta sucursal no permite ventas con alias.",
   SALE_CUSTOMER_REQUIRED: "Esta sucursal exige un cliente en cada venta.",
   SALE_CUSTOMER_INVALID: "El cliente no existe o está archivado.",
-  PRICE_CHANGED: "Los precios cambiaron. Revisá el total.",
+  PRICE_CHANGED: "Los precios cambiaron. Revisa el total.",
   DISCOUNT_ABOVE_MAX: "El descuento supera el máximo permitido.",
   TIER_INVALID: "La tarifa no es válida para esta línea.",
   TIER_MISSING_UNITS: "La presentación no tiene unidades configuradas.",
   TIER_KIND_IMMUTABLE: "No se puede cambiar el tipo de una tarifa.",
   BARCODE_TAKEN: "Ese código de barras ya está en uso.",
   BARCODE_EXISTS: "El producto ya tiene un código de barras asignado.",
-  PROMOTION_INVALID: "Revisá los datos de la promoción.",
+  PROMOTION_INVALID: "Revisa los datos de la promoción.",
   PROMOTION_NOT_EDITABLE: "Pausá la promoción para editarla.",
-  PROMOTION_EXHAUSTED: "Una promoción se agotó. Revisá el total.",
+  PROMOTION_EXHAUSTED: "Una promoción se agotó. Revisa el total.",
   COUPON_NOT_FOUND: "El cupón no existe.",
   COUPON_INACTIVE: "El cupón no está activo.",
   COUPON_NOT_STARTED: "El cupón todavía no está vigente.",
@@ -4439,51 +4446,51 @@ export const ERROR_MESSAGES: Record<string, string> = {
   COUPON_CODE_TAKEN: "Ya existe un cupón con ese código.",
   PRICE_OVERRIDE_DISABLED: "Esta sucursal no permite cambiar precios.",
   PRICE_OVERRIDE_NOT_ALLOWED_PRODUCT: "Este producto no permite cambiar el precio.",
-  PRICE_OVERRIDE_REASON_REQUIRED: "Escribí el motivo del cambio de precio.",
-  CUSTOM_ITEM_INVALID: "Revisá el ítem libre.",
+  PRICE_OVERRIDE_REASON_REQUIRED: "Escribe el motivo del cambio de precio.",
+  CUSTOM_ITEM_INVALID: "Revisa el ítem libre.",
   TIPS_DISABLED: "Las propinas están desactivadas.",
-  TIP_INVALID: "Revisá la propina y el mesero.",
+  TIP_INVALID: "Revisa la propina y el mesero.",
   IDEMPOTENCY_CONFLICT: "Esta operación ya se registró con otros datos.",
   REFUND_ORDER_INVALID: "Esta venta no admite devoluciones.",
-  REFUND_INVALID: "Revisá las líneas de la devolución.",
+  REFUND_INVALID: "Revisa las líneas de la devolución.",
   REFUND_QTY_EXCEEDED: "La cantidad supera lo que queda por devolver.",
   REFUND_ORIGINAL_MIXED: "La venta tuvo varios medios de pago: devolvé en efectivo.",
-  REFUND_REFERENCE_REQUIRED: "Escribí la referencia del reverso.",
-  REFUND_NEEDS_OPEN_SESSION: "Abrí un turno de caja para devolver efectivo.",
+  REFUND_REFERENCE_REQUIRED: "Escribe la referencia del reverso.",
+  REFUND_NEEDS_OPEN_SESSION: "Abre un turno de caja para devolver efectivo.",
   REFUND_NOT_PENDING: "La devolución ya fue decidida.",
   VOID_NOT_ALLOWED: "No se puede anular: la venta no es de hoy, el turno cerró, tiene devoluciones o ya fue facturada.",
-  VOID_REASON_REQUIRED: "Escribí el motivo de la anulación.",
-  PRODUCT_INVALID: "Revisá los datos del producto.",
+  VOID_REASON_REQUIRED: "Escribe el motivo de la anulación.",
+  PRODUCT_INVALID: "Revisa los datos del producto.",
   PRODUCT_NOT_SELLABLE: "Este producto es un insumo o de uso interno: no se vende.",
-  PRODUCT_IS_VARIANT_PARENT: "Elegí una variante del producto.",
+  PRODUCT_IS_VARIANT_PARENT: "Elige una variante del producto.",
   PRODUCT_UOM_LOCKED: "No se puede cambiar la unidad: el producto ya tiene movimientos.",
   VARIANTS_AND_PRESENTATIONS: "Un producto no puede tener variantes y presentaciones a la vez.",
   SKU_TAKEN: "Ese SKU ya está en uso.",
-  BARCODE_SCIENTIFIC: "El código de barras está en notación científica. Revisá el archivo.",
-  OPTION_INVALID: "Revisá las opciones elegidas.",
+  BARCODE_SCIENTIFIC: "El código de barras está en notación científica. Revisa el archivo.",
+  OPTION_INVALID: "Revisa las opciones elegidas.",
   OPTION_SELECTION_INVALID: "Falta elegir opciones obligatorias.",
   PRODUCT_HAS_RESERVATIONS: "El producto tiene reservas activas.",
-  ARCHIVE_NEEDS_CONFIRM: "El producto tiene stock. Confirmá la baja.",
-  IMPORT_HAS_ERRORS: "Corregí los errores del archivo antes de importar.",
-  IMPORT_EXPIRED: "La importación venció. Subí el archivo otra vez.",
-  LOCATION_INVALID: "Revisá los datos de la bodega.",
+  ARCHIVE_NEEDS_CONFIRM: "El producto tiene stock. Confirma la baja.",
+  IMPORT_HAS_ERRORS: "Corrige los errores del archivo antes de importar.",
+  IMPORT_EXPIRED: "La importación venció. Sube el archivo otra vez.",
+  LOCATION_INVALID: "Revisa los datos de la bodega.",
   LOCATION_HAS_STOCK: "La bodega tiene stock. Trasladalo antes de desactivarla.",
   STOCK_DELTA_ZERO: "La cantidad no puede ser cero.",
   STOCK_INSUFFICIENT: "No hay stock suficiente.",
   NIT_DV_INVALID: "El dígito de verificación no corresponde al NIT.",
   SUPPLIER_HAS_OPEN_DOCS: "El proveedor tiene órdenes o deudas abiertas.",
-  PURCHASE_INVALID: "Revisá la orden de compra.",
+  PURCHASE_INVALID: "Revisa la orden de compra.",
   PURCHASE_INVALID_STATE: "La orden no admite esa acción en su estado actual.",
-  RECEIVE_EXCEEDS_PENDING: "No podés recibir más de lo pendiente.",
+  RECEIVE_EXCEEDS_PENDING: "No puedes recibir más de lo pendiente.",
   LOT_REQUIRED: "Este producto exige lote y vencimiento.",
   LOT_EXPIRY_MISMATCH: "Ese lote ya existe con otra fecha de vencimiento.",
   LOT_ONLY_EXPIRED: "Solo quedan lotes vencidos de este producto.",
   PAYABLE_CLOSED: "La cuenta ya está pagada o castigada.",
   PAYMENT_EXCEEDS_BALANCE: "El abono supera el saldo de la cuenta.",
-  PAYMENT_REFERENCE_REQUIRED: "Escribí la referencia del pago.",
-  PAYMENT_NEEDS_OPEN_SESSION: "Para recibir un abono en efectivo, abrí la caja.",
+  PAYMENT_REFERENCE_REQUIRED: "Escribe la referencia del pago.",
+  PAYMENT_NEEDS_OPEN_SESSION: "Para recibir un abono en efectivo, abre la caja.",
   EXPENSE_INVALID_STATE: "El gasto no admite esa acción en su estado actual.",
-  ADJUST_INVALID: "Revisá el motivo y la cantidad del ajuste.",
+  ADJUST_INVALID: "Revisa el motivo y la cantidad del ajuste.",
   ADJUST_NOT_PENDING: "El ajuste ya fue decidido.",
 };
 
@@ -4501,7 +4508,7 @@ export const COUPON_ERROR_MESSAGES: Record<string, string> = {
 
 /** Mensajes del backend traducidos para el cajero. */
 export function friendlyError(error: unknown): string {
-  if (!(error instanceof ApiError)) return "No se pudo conectar con el servidor. Intentá de nuevo.";
+  if (!(error instanceof ApiError)) return "No se pudo conectar con el servidor. Intenta de nuevo.";
   if (error.code && ERROR_MESSAGES[error.code]) {
     return ERROR_MESSAGES[error.code];
   }
@@ -4509,36 +4516,36 @@ export function friendlyError(error: unknown): string {
   if (error.status === 429 || m.includes("too many requests") || m.includes("intentos fallidos")) {
     return "Demasiados intentos fallidos. Tu cuenta está bloqueada temporalmente (15 minutos).";
   }
-  if (m.includes("no open cash session")) return "No hay un turno de caja abierto. Abrí la caja para vender.";
+  if (m.includes("no open cash session")) return "No hay un turno de caja abierto. Abre la caja para vender.";
   if (m.includes("insufficient stock")) return "No hay stock suficiente de uno de los productos.";
   if (m.includes("do not cover the total")) return "El pago no cubre el total.";
   if (m.includes("non-cash payments exceed")) return "Los pagos con tarjeta o QR no pueden superar el total.";
-  if (m.includes("already used with a different request")) return "Esta venta ya se registró con otros datos. Iniciá una venta nueva.";
+  if (m.includes("already used with a different request")) return "Esta venta ya se registró con otros datos. Inicia una venta nueva.";
   if (m.includes("numbering range is exhausted")) return "Se agotó la numeración autorizada por la DIAN.";
   if (m.includes("resolution has expired")) return "La resolución de numeración DIAN está vencida.";
-  if (m.includes("already an open cash session")) return "Ya tenés un turno de caja abierto en esta sucursal.";
+  if (m.includes("already an open cash session")) return "Ya tienes un turno de caja abierto en esta sucursal.";
   if (m.includes("cash session is already closed")) return "Este turno de caja ya está cerrado.";
   if (m.includes("withdrawal exceeds")) return "No hay tanto efectivo en la gaveta para ese retiro.";
-  if (m.includes("reason is required")) return "Escribí el motivo del movimiento.";
+  if (m.includes("reason is required")) return "Escribe el motivo del movimiento.";
   if (m.includes("insufficient stock for transfer")) return "No hay stock disponible suficiente para trasladar.";
-  if (m.includes("branches must differ")) return "Elegí una sucursal de destino distinta.";
+  if (m.includes("branches must differ")) return "Elige una sucursal de destino distinta.";
   if (m.includes("adjustment violates stock")) return "El ajuste dejaría el stock en negativo o por debajo de lo reservado.";
-  if (m.includes("name must not be empty")) return "Escribí el nombre del proveedor.";
+  if (m.includes("name must not be empty")) return "Escribe el nombre del proveedor.";
   if (m.includes("conflict: duplicated record")) return "Ya existe un registro con ese documento o NIT en este negocio.";
-  if (m.includes("purchase has no items")) return "Agregá al menos un producto a la compra.";
+  if (m.includes("purchase has no items")) return "Agrega al menos un producto a la compra.";
   if (m.includes("purchase is already received")) return "Esta compra ya fue recibida.";
   if (m.includes("cannot cancel an already received purchase")) return "No se puede anular una compra ya recibida.";
   if (m.includes("purchase is already cancelled")) return "Esta compra ya está anulada.";
   if (m.includes("composed product")) return "Los productos compuestos (recetas) no se pueden comprar directamente.";
-  if (m.includes("cannot modify owner role")) return "No podés quitarte tu propio rol de dueño.";
+  if (m.includes("cannot modify owner role")) return "No puedes quitarte tu propio rol de dueño.";
   if (m.includes("cannot modify DUENO permissions")) return "Los permisos del Dueño no se pueden modificar.";
   if (m.includes("price override is not allowed")) return "No está permitido cambiar el precio manualmente en esta sucursal.";
   if (m.includes("discount exceeds maximum allowed")) return "El descuento supera el máximo permitido para esta sucursal.";
-  if (m.includes("notes are required when cash difference exceeds tolerance") || m.includes("CASH_NOTES_REQUIRED") || m.includes("diferencia en la caja")) return "Hay una diferencia en la caja. Escribí una nota y volvé a cerrar.";
-  if (m.includes("one session per user")) return "Ya tenés un turno de caja abierto en esta sucursal.";
+  if (m.includes("notes are required when cash difference exceeds tolerance") || m.includes("CASH_NOTES_REQUIRED") || m.includes("diferencia en la caja")) return "Hay una diferencia en la caja. Escribe una nota y vuelve a cerrar.";
+  if (m.includes("one session per user")) return "Ya tienes un turno de caja abierto en esta sucursal.";
   if (m.includes("negative stock")) return "No se permite dejar el stock en negativo en esta sucursal.";
   if (m.includes("refund requires approval")) return "Se requiere autorización de un administrador para cancelar esta orden.";
-  if (error.status === 401) return "Tu sesión expiró. Iniciá sesión de nuevo.";
-  if (error.status === 403) return "No tenés permiso para esta operación.";
+  if (error.status === 401) return "Tu sesión expiró. Inicia sesión de nuevo.";
+  if (error.status === 403) return "No tienes permiso para esta operación.";
   return m;
 }

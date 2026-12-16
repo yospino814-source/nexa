@@ -180,7 +180,7 @@ export function StockDialog({
 
       <label>
         {mode === "CONTEO" && "Unidades contadas en estante"}
-        {mode === "DELTA" && "Unidades a sumar (usá − para restar)"}
+        {mode === "DELTA" && "Unidades a sumar (usa − para restar)"}
         {mode === "ENTRADA" && "Unidades que entran"}
         {mode === "MINIMO" && "Avisar cuando queden (unidades)"}
         <input
@@ -234,7 +234,7 @@ export function StockDialog({
               <label>
                 Lote del producto (obligatorio)
                 <select name="lot" value={selectedLotId} onChange={(e) => setSelectedLotId(e.target.value)}>
-                  <option value="">Elegí un lote…</option>
+                  <option value="">Elige un lote…</option>
                   {productLots.map((l) => (
                     <option key={l.id} value={l.id}>
                       {l.code} (vence: {l.expires_at} · disp.: {formatQty(l.qty)})

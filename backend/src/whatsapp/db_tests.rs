@@ -1,6 +1,6 @@
 //! Prueba de punta a punta contra la BD real: un cliente pide por WhatsApp,
 //! el pedido queda en la bandeja de la sede y el equipo lo despacha.
-//! Se salta sin `DATABASE_URL`.
+//! Se salta sin `NEXA_TEST_DATABASE_URL`.
 
 use rust_decimal::Decimal;
 use uuid::Uuid;
@@ -27,7 +27,7 @@ fn msg(id: &str, input: Input) -> Inbound {
 #[tokio::test]
 async fn whatsapp_order_end_to_end() {
     let (Some(admin), Some(app)) = (admin_pool().await, app_pool().await) else {
-        eprintln!("sin DATABASE_URL: se salta la prueba de WhatsApp");
+        eprintln!("sin NEXA_TEST_DATABASE_URL: se salta la prueba de WhatsApp");
         return;
     };
     let tenant = seed_tenant(&admin).await;
@@ -197,6 +197,4 @@ async fn whatsapp_order_end_to_end() {
                 .unwrap();
         }
     }
-    cleanup(&admin, tenant, &[owner]).await;
-    cleanup(&admin, other, &[stranger]).await;
 }

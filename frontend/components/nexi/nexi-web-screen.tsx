@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Archive,
   MessageSquarePlus,
@@ -52,6 +52,14 @@ const nextIdempotencyKey = (prefix: string) =>
 
 export function NexiWebScreen() {
   const branch = useCurrentBranch();
+  return <BranchChat key={branch.id} branch={branch} />;
+}
+
+type Retry = { text: string; id: string | null; key?: string };
+
+function BranchChat({ branch }: { branch: ReturnType<typeof useCurrentBranch> }) {
+  const generation = useRef(0);
+  const busy = useRef(false);
   const [conversations, setConversations] = useState<NexiConversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<NexiMessage[]>([]);
@@ -67,17 +75,15 @@ export function NexiWebScreen() {
   const [text, setText] = useState("");
   const [thinking, setThinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [retryPrompt, setRetryPrompt] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
+  const [retryPrompt, setRetryPrompt] = useState<Retry | null>(null);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
 
   const storageKey = `nexa.nexi.conv.${branch.id}`;
 
-  const triggerReload = useCallback(() => {
-    setReloadKey((k) => k + 1);
-  }, []);
-
   useEffect(() => {
+    const navigation = generation;
+    const current = navigation.current;
     let cancelled = false;
     Promise.all([
       nexiApi.listConversations(branch.id),
@@ -86,7 +92,7 @@ export function NexiWebScreen() {
       nexiApi.getGraph(branch.id).catch(() => null),
     ])
       .then(async ([list, u, links, g]) => {
-        if (cancelled) return;
+        if (cancelled || generation.current !== current) return;
         setConversations(list);
         setUsage(u);
         setWaLinks(links);
@@ -95,56 +101,107 @@ export function NexiWebScreen() {
         const target = list.find((c) => c.id === saved)?.id ?? list[0]?.id ?? null;
         setActiveId(target);
         if (target) {
+          busy.current = true;
+          setThinking(true);
           const msgs = await nexiApi.listMessages(target, 100);
-          if (!cancelled) setMessages(msgs);
+          if (!cancelled && current === generation.current) setMessages(msgs);
         } else {
           setMessages([]);
         }
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : "No se pudo cargar NEXI");
+        if (!cancelled && current === generation.current) setError(e instanceof Error ? e.message : "No se pudo cargar NEXI");
+      })
+      .finally(() => {
+        if (!cancelled && current === navigation.current) {
+          busy.current = false;
+          setThinking(false);
+        }
       });
     return () => {
       cancelled = true;
+      navigation.current++;
     };
-  }, [branch.id, reloadKey, storageKey]);
+  }, [branch.id, storageKey]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, thinking]);
 
+  function resetChat() {
+    generation.current++;
+    busy.current = false;
+    setText("");
+    setThinking(false);
+    setRetryPrompt(null);
+    setRefreshFailed(false);
+    setMessages([]);
+    setError(null);
+    return generation.current;
+  }
+
   async function selectConv(id: string) {
+    const current = resetChat();
+    busy.current = true;
+    setThinking(true);
     setActiveId(id);
     if (typeof window !== "undefined") localStorage.setItem(storageKey, id);
-    setError(null);
     try {
       const msgs = await nexiApi.listMessages(id, 100);
-      setMessages(msgs);
+      if (current === generation.current) setMessages(msgs);
     } catch (e) {
+      if (current !== generation.current) return;
       setError(e instanceof Error ? e.message : "No se pudieron cargar los mensajes");
+    } finally {
+      if (current === generation.current) {
+        busy.current = false;
+        setThinking(false);
+      }
     }
   }
 
   function startNew() {
+    resetChat();
     setActiveId(null);
-    setMessages([]);
-    setError(null);
     if (typeof window !== "undefined") localStorage.removeItem(storageKey);
   }
 
   async function handleArchive(id: string) {
+    const current = generation.current;
     try {
       await nexiApi.archiveConversation(id);
+      setConversations(prev => prev.filter(c => c.id !== id));
+      if (current !== generation.current) return;
       if (activeId === id) startNew();
-      triggerReload();
     } catch (e) {
+      if (current !== generation.current) return;
       setError(e instanceof Error ? e.message : "No se pudo archivar la conversación");
     }
   }
 
-  async function send(promptText: string) {
+  async function refreshList(current: number) {
+    try {
+      const [list, u] = await Promise.all([
+        nexiApi.listConversations(branch.id),
+        nexiApi.getUsage().catch(() => null),
+      ]);
+      if (current !== generation.current) return;
+      setConversations(list);
+      if (u) setUsage(u);
+      setRefreshFailed(false);
+    } catch {
+      if (current === generation.current) setRefreshFailed(true);
+    }
+  }
+
+  async function send(promptText: string, retry?: Retry) {
     const clean = promptText.trim();
-    if (!clean || thinking) return;
+    if (!clean || thinking || busy.current) return;
+    if (retry && (retry.id !== activeId || retry.text !== clean)) return;
+    busy.current = true;
+    const current = ++generation.current;
+    let convId = activeId;
+    let key = retry?.key;
 
     setError(null);
     setRetryPrompt(null);
@@ -152,42 +209,44 @@ export function NexiWebScreen() {
     setThinking(true);
 
     try {
-      let convId = activeId;
       if (!convId) {
         const created = await nexiApi.createConversation({
           branch_id: branch.id,
           channel: "WEB",
         });
+        if (current !== generation.current) return;
         convId = created.id;
         setActiveId(convId);
         setConversations((prev) => [created, ...prev]);
         if (typeof window !== "undefined") localStorage.setItem(storageKey, convId);
       }
 
+      key ??= nextIdempotencyKey(convId);
       const res = await nexiApi.sendMessage(convId, {
         content: clean,
         branch_id: branch.id,
-        idempotency_key: nextIdempotencyKey(convId),
+        idempotency_key: key,
       });
+      if (current !== generation.current) return;
       setMessages((prev) => [...prev, res.user_message, res.assistant_message]);
-      // Refrescar lista de títulos y métricas de uso
-      const [list, u] = await Promise.all([
-        nexiApi.listConversations(branch.id),
-        nexiApi.getUsage().catch(() => null),
-      ]);
-      setConversations(list);
-      if (u) setUsage(u);
+      void refreshList(current);
     } catch (e) {
-      setRetryPrompt(clean);
-      if (e instanceof ApiError && e.status === 503) {
-        setError(
-          "NEXI requiere configurar al menos un proveedor en el backend (GEMINI_API_KEY, GROQ_API_KEY u OPENROUTER_API_KEY).",
-        );
+      if (current !== generation.current) return;
+      setRetryPrompt({ text: clean, id: convId, key });
+      if (e instanceof ApiError && e.code === "NEXI_PROVIDER_UNAVAILABLE") {
+        setError("Los proveedores de Nexi no están disponibles. Inténtalo más tarde.");
+      } else if (e instanceof ApiError && (e.code === "NEXI_PROVIDER_TIMEOUT" || e.status === 504)) {
+        setError("Nexi agotó el tiempo de espera. Puedes reintentar la consulta.");
+      } else if (e instanceof ApiError && e.status === 503) {
+        setError("Nexi está temporalmente fuera de servicio.");
       } else {
-        setError(e instanceof Error ? e.message : "No se pudo completar la consulta.");
+        setError("No se pudo completar la consulta.");
       }
     } finally {
-      setThinking(false);
+      if (current === generation.current) {
+        busy.current = false;
+        setThinking(false);
+      }
     }
   }
 
@@ -435,6 +494,11 @@ export function NexiWebScreen() {
                 </div>
               )}
 
+              {refreshFailed && (
+                <Button variant="outline" size="sm" onClick={() => void refreshList(generation.current)}>
+                  Volver a actualizar la lista de chats
+                </Button>
+              )}
               {error && (
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
                   <span>{error}</span>
@@ -442,7 +506,7 @@ export function NexiWebScreen() {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => void send(retryPrompt)}
+                      onClick={() => void send(retryPrompt.text, retryPrompt)}
                       className="shrink-0 border-rose-300 text-rose-800"
                     >
                       <RotateCcw className="mr-1.5 size-3.5" />

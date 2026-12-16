@@ -214,9 +214,9 @@ pub async fn resumen_domicilios(
         .await?;
         let (cod_expected, cod_collected): (Decimal, Decimal) = sqlx::query_as(
             "select coalesce(sum(j.cod_expected),0),
-              coalesce(sum((select coalesce(sum(m.amount),0) from public.delivery_cash_movements m
+              coalesce(sum((select coalesce(sum(case when m.movement_type = 'CHANGE_GIVEN' then -m.amount else m.amount end),0) from public.delivery_cash_movements m
                 where m.tenant_id = j.tenant_id and m.delivery_job_id = j.id
-                and m.movement_type = 'COLLECTED_FROM_CUSTOMER')),0)
+                and m.movement_type in ('COLLECTED_FROM_CUSTOMER','CHANGE_GIVEN'))),0)
              from public.delivery_jobs j where j.tenant_id = $1
                and ($2::uuid is null or j.branch_id = $2)
                and (j.created_at at time zone 'America/Bogota')::date = $3",
@@ -287,6 +287,31 @@ pub async fn estado_facturacion_dian(
     }
     match run(pool, claims, branch_id, from, to).await {
         Ok(v) => ok(S, v),
+        Err(e) => map_api_error(&e, S),
+    }
+}
+
+pub async fn flota_y_zonas(pool: &PgPool, claims: &Claims, branch: Option<Uuid>) -> ToolExecOutcome {
+    const S: &str = "operaciones";
+    let result: Result<Value, ApiError> = async {
+        let id = branch.ok_or_else(|| crate::error::validation("Selecciona una sede"))?;
+        let (_, mut tx) = begin(pool, claims, Some(id), "delivery:read").await?;
+        let data = sqlx::query_scalar::<_, Value>(
+            "select jsonb_build_object(
+                'domiciliarios', coalesce((select jsonb_agg(jsonb_build_object(
+                    'nombre', c.display_name, 'vehiculo', c.vehicle_type, 'turno', s.status) order by c.display_name)
+                    from public.delivery_couriers c left join public.delivery_courier_shifts s
+                    on s.courier_id=c.id and s.branch_id=$1 and s.status in ('ACTIVE','PAUSED')
+                    where c.active and (cardinality(c.allowed_branch_ids)=0 or $1=any(c.allowed_branch_ids))), '[]'),
+                'zonas', coalesce((select jsonb_agg(jsonb_build_object(
+                    'zona', name, 'tarifa', fee, 'barrios', neighborhoods, 'gratis_desde', free_from) order by name)
+                    from public.delivery_zones where branch_id=$1 and active), '[]'))"
+        ).bind(id).fetch_one(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(data)
+    }.await;
+    match result {
+        Ok(data) => ok(S, data),
         Err(e) => map_api_error(&e, S),
     }
 }

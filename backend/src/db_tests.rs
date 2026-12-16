@@ -94,9 +94,6 @@ async fn resolve_membership_checks(app: &PgPool, admin: &PgPool) {
             .unwrap(),
         (tenant, "MESERO".to_string())
     );
-
-    cleanup(admin, tenant, &[user]).await;
-    cleanup(admin, other, &[]).await;
 }
 
 async fn ensure_branch_checks(app: &PgPool, admin: &PgPool) {
@@ -119,9 +116,6 @@ async fn ensure_branch_checks(app: &PgPool, admin: &PgPool) {
             .await
             .is_err()
     );
-
-    cleanup(admin, tenant, &[user]).await;
-    cleanup(admin, other, &[]).await;
 }
 
 async fn rls_isolation_checks(app: &PgPool, admin: &PgPool) {
@@ -159,9 +153,6 @@ async fn rls_isolation_checks(app: &PgPool, admin: &PgPool) {
         .await
         .unwrap();
     assert_eq!(name, "cat");
-
-    cleanup(admin, tenant_a, &[user]).await;
-    cleanup(admin, tenant_b, &[]).await;
 }
 
 async fn catalog_checks(app: &PgPool, admin: &PgPool) {
@@ -239,8 +230,6 @@ async fn catalog_checks(app: &PgPool, admin: &PgPool) {
     assert_eq!(lim_b.available.unwrap().normalize(), Decimal::ZERO);
     let arroz_b = items_b.iter().find(|i| i.product_id == dish).unwrap();
     assert_eq!(arroz_b.available.unwrap().normalize(), Decimal::ZERO);
-
-    cleanup(admin, tenant, &[user]).await;
 }
 
 async fn recipe_checks(app: &PgPool, admin: &PgPool) {
@@ -262,8 +251,6 @@ async fn recipe_checks(app: &PgPool, admin: &PgPool) {
     // Producto visible pero sin receta -> lista vacia.
     let plain = seed_product(admin, tenant, "Suelto", "UND", None, false).await;
     assert!(catalog::recipe(app, &c, plain).await.unwrap().is_empty());
-
-    cleanup(admin, tenant, &[user]).await;
 }
 
 async fn inventory_checks(app: &PgPool, admin: &PgPool) {
@@ -425,8 +412,6 @@ async fn inventory_checks(app: &PgPool, admin: &PgPool) {
             .normalize(),
         dec(1)
     );
-
-    cleanup(admin, tenant, &[user]).await;
 }
 
 async fn table_status(pool: &PgPool, table: Uuid) -> String {
@@ -604,8 +589,6 @@ async fn order_checks(app: &PgPool, admin: &PgPool) {
     assert_eq!(stock_row(admin, branch, p).await, (dec(7), dec(1)));
     orders::cancel(app, &c, o4.id).await.unwrap();
     assert_eq!(stock_row(admin, branch, p).await, (dec(7), dec(0)));
-
-    cleanup(admin, tenant, &[user]).await;
 }
 
 async fn stock_row(pool: &PgPool, branch: Uuid, product: Uuid) -> (Decimal, Decimal) {
@@ -708,8 +691,6 @@ async fn order_totals_and_atomic_confirm_checks(app: &PgPool, admin: &PgPool) {
             .await
             .is_err()
     );
-
-    cleanup(admin, tenant, &[user]).await;
 }
 
 async fn hook_checks(admin: &PgPool) {
@@ -765,16 +746,14 @@ async fn hook_checks(admin: &PgPool) {
         out["claims"]["app_metadata"]["branch_id"],
         serde_json::json!(branch.to_string())
     );
-
-    cleanup(admin, tenant, &[user, outsider]).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn database_integration() {
-    // Sin DATABASE_URL se omite (p. ej. cargo test sin Docker). Con ella, no
+    // Sin NEXA_TEST_DATABASE_URL se omite (p. ej. cargo test sin Docker). Con ella, no
     // conectar es un error: antes se omitia en silencio y parecia que pasaba.
-    if std::env::var("DATABASE_URL").is_err() {
-        eprintln!("database_integration omitido: falta DATABASE_URL");
+    if std::env::var("NEXA_TEST_DATABASE_URL").is_err() {
+        eprintln!("database_integration omitido: falta NEXA_TEST_DATABASE_URL");
         return;
     }
     let admin = admin_pool()
@@ -949,8 +928,6 @@ async fn stock_levels_and_transfer_checks(app: &PgPool, admin: &PgPool) {
     assert_eq!(annex_kx.len(), 1);
     assert_eq!(annex_kx[0].movement_type, "TRASLADO_ENTRADA");
     assert_eq!(annex_kx[0].ref_id, kx[0].ref_id);
-
-    cleanup(admin, tenant, &[owner, clerk]).await;
 }
 
 fn is_forbidden<T: std::fmt::Debug>(r: &Result<T, ApiError>) -> bool {
@@ -1057,8 +1034,6 @@ async fn branch_access_checks(app: &PgPool, admin: &PgPool) {
     let (scope_b, tx) = tenancy::begin_in_branch(app, &m, branch_b).await.unwrap();
     tx.rollback().await.unwrap();
     assert_eq!(scope_b.role, "ADMIN_CAJA");
-
-    cleanup(admin, tenant, &[cashier, owner, mixed]).await;
 }
 
 fn owner_claims(user: Uuid, tenant: Uuid) -> crate::auth::Claims {
@@ -1117,8 +1092,6 @@ async fn role_checks(app: &PgPool, admin: &PgPool) {
     assert!(is_forbidden(
         &cash::open(app, &w, branch, def_reg, dec(0)).await
     ));
-
-    cleanup(admin, tenant, &[waiter, cook]).await;
 }
 
 fn sale(
@@ -1494,8 +1467,6 @@ async fn sales_and_cash_checks(app: &PgPool, admin: &PgPool) {
     assert_eq!(history[0].difference.map(|d| d.normalize()), Some(dec(-25)));
     let log = cash::activity(app, &c, session.id).await.unwrap();
     assert_eq!(log.first().unwrap().kind, "CIERRE");
-
-    cleanup(admin, tenant, &[cashier, waiter]).await;
 }
 
 /// Proveedores: crear, NIT duplicado (409), RLS por tenant y permisos (cajero 403).
@@ -1597,9 +1568,6 @@ async fn supplier_checks(app: &PgPool, admin: &PgPool) {
         .await
         .unwrap();
     assert_eq!(list_all.len(), 1);
-
-    cleanup(admin, tenant_a, &[owner_a, cashier_a]).await;
-    cleanup(admin, tenant_b, &[owner_b]).await;
 }
 
 /// Compras: creacion, impuestos, kardex, regla de ultimo costo, idempotencia y estados.
@@ -1811,8 +1779,6 @@ async fn purchase_checks(app: &PgPool, admin: &PgPool) {
         .unwrap();
     assert_eq!(summary.total_purchased_month.normalize(), dec(43800));
     assert_eq!(summary.active_suppliers, 1);
-
-    cleanup(admin, tenant, &[owner, cashier]).await;
 }
 
 async fn platform_checks(app: &PgPool, admin: &PgPool) {
@@ -2417,8 +2383,6 @@ async fn platform_checks(app: &PgPool, admin: &PgPool) {
     )
     .await;
     assert!(is_too_many_requests(&blocked_pre_check));
-
-    cleanup(admin, tenant, &[owner, cashier, admin_user]).await;
 }
 
 /// F1.0: Permisos en el contexto
@@ -2482,8 +2446,6 @@ async fn context_returns_permissions(app: &PgPool, admin: &PgPool) {
     base_cajero_perms.sort();
 
     assert_eq!(cashier_perms, base_cajero_perms);
-
-    cleanup(admin, tenant, &[owner, cashier]).await;
 }
 
 /// F1.1 Cajas registradoras
@@ -2628,8 +2590,6 @@ async fn f1_registers(app: &PgPool, admin: &PgPool) {
     .await
     .expect("deactivating register succeeds when closed");
     assert!(!deactivated.active);
-
-    cleanup(admin, tenant, &[owner, cashier1, cashier2]).await;
 }
 
 /// F1.2 Tipos de movimiento de caja y esperado
@@ -2835,8 +2795,6 @@ async fn f1_cash_kinds(app: &PgPool, admin: &PgPool) {
     )
     .await;
     assert!(is_validation(&try_no_rc));
-
-    cleanup(admin, tenant, &[owner]).await;
 }
 
 async fn f1_cash_state(app: &PgPool, admin: &PgPool) {
@@ -2925,8 +2883,6 @@ async fn f1_cash_state(app: &PgPool, admin: &PgPool) {
     .expect("close with updated token should succeed");
 
     assert!(closed.session.closed_at.is_some());
-
-    cleanup(admin, tenant, &[owner, cashier]).await;
 }
 
 async fn f1_sale_customer(app: &PgPool, admin: &PgPool) {
@@ -3064,8 +3020,6 @@ async fn f1_sale_customer(app: &PgPool, admin: &PgPool) {
         }
         _ => panic!("Expected Created"),
     }
-
-    cleanup(admin, tenant, &[owner, cashier]).await;
 }
 
 async fn f1_pricing_db(app: &PgPool, admin: &PgPool) {
@@ -3266,8 +3220,6 @@ async fn f1_pricing_db(app: &PgPool, admin: &PgPool) {
     };
     let disc_err = sales::checkout(app, &c_cashier, try_forbidden_disc).await;
     assert!(is_forbidden(&disc_err));
-
-    cleanup(admin, tenant, &[cashier, owner]).await;
 }
 
 async fn f1_tiers(app: &PgPool, admin: &PgPool) {
@@ -3532,8 +3484,6 @@ async fn f1_tiers(app: &PgPool, admin: &PgPool) {
     };
     let allowed_res = sales::checkout(app, &c_cashier, sale_allowed_tier).await;
     assert!(allowed_res.is_ok());
-
-    cleanup(admin, tenant, &[cashier, owner]).await;
 }
 
 async fn f1_promotions(app: &PgPool, admin: &PgPool) {
@@ -4015,8 +3965,6 @@ async fn f1_promotions(app: &PgPool, admin: &PgPool) {
     .await
     .unwrap();
     assert_eq!(q_c2.total, dec(8000));
-
-    cleanup(admin, tenant, &[cashier, owner]).await;
 }
 
 async fn f1_coupons(app: &PgPool, admin: &PgPool) {
@@ -4754,8 +4702,6 @@ async fn f1_coupons(app: &PgPool, admin: &PgPool) {
     assert_eq!(line.tax_amount, expected_tax);
     assert_eq!(line.tax_amount, dec(1539));
     assert_eq!(q_combo.total, dec(8100) + dec(1539));
-
-    cleanup(admin, tenant, &[cashier, owner]).await;
 }
 
 /// Código de un error `Coded`, o `None` si es otro tipo de error.
@@ -5008,8 +4954,6 @@ async fn f1_override(app: &PgPool, admin: &PgPool) {
     assert_eq!(resp.order.total_amount.normalize(), dec(5950));
     let (on_hand_after, _) = stock_row(admin, branch, prod).await;
     assert_eq!(on_hand_before, on_hand_after);
-
-    cleanup(admin, tenant, &[owner, cashier]).await;
 }
 
 /// F1.10: propinas.
@@ -5111,8 +5055,6 @@ async fn f1_tips(app: &PgPool, admin: &PgPool) {
         .expect("turno abierto");
     assert_eq!(summary.tips_total.normalize(), dec(1000));
     assert_eq!(summary.tips_pending.normalize(), dec(1000));
-
-    cleanup(admin, tenant, &[owner, cashier, waiter, stranger]).await;
 }
 
 fn d(s: &str) -> Decimal {
@@ -5390,8 +5332,6 @@ async fn f1_refunds(app: &PgPool, admin: &PgPool) {
     )
     .await;
     assert_eq!(err_code(&r), Some("REFUND_ORIGINAL_MIXED"), "{:?}", r.err());
-
-    cleanup(admin, tenant, &[owner, cashier]).await;
 }
 
 /// F1.12: anulación de ventas.
@@ -5585,8 +5525,6 @@ async fn f1_void(app: &PgPool, admin: &PgPool) {
     .unwrap();
     let r = sales::void(app, &c_owner, s5.order.id, reason()).await;
     assert_void_why(&r, "SESSION_CLOSED");
-
-    cleanup(admin, tenant, &[owner, cashier]).await;
 }
 
 fn assert_void_why<T: std::fmt::Debug>(r: &Result<T, ApiError>, why: &str) {
@@ -5701,8 +5639,6 @@ async fn f1_sales_history(app: &PgPool, admin: &PgPool) {
     // Datos del negocio para la tirilla: cualquier miembro los lee.
     let biz = settings::business_info(app, &c_a).await.unwrap();
     assert_eq!(biz.name, "itest");
-
-    cleanup(admin, tenant, &[owner, cashier_a, cashier_b]).await;
 }
 
 /// F2.3 CRUD de productos y variantes
@@ -6064,8 +6000,6 @@ async fn f2_products(app: &PgPool, admin: &PgPool) {
         mov_count, 0,
         "Servicio no debe generar movimientos de stock"
     );
-
-    cleanup(admin, tenant, &[owner, cashier]).await;
 }
 
 async fn f2_options(app: &PgPool, admin: &PgPool) {
@@ -6371,8 +6305,6 @@ async fn f2_options(app: &PgPool, admin: &PgPool) {
         order_options_count, 2,
         "deben guardarse 2 opciones en order_item_options"
     );
-
-    cleanup(admin, tenant, &[owner, cashier]).await;
 }
 
 async fn f2_archive(app: &PgPool, admin: &PgPool) {
@@ -6542,8 +6474,6 @@ async fn f2_archive(app: &PgPool, admin: &PgPool) {
         !is_still_archived,
         "producto no debe estar archivado tras unarchive"
     );
-
-    cleanup(admin, tenant, &[owner]).await;
 }
 
 async fn f2_import(app: &PgPool, admin: &PgPool) {
@@ -6815,8 +6745,6 @@ async fn f2_import(app: &PgPool, admin: &PgPool) {
     .await
     .unwrap();
     assert_eq!(mov_unit_cost, dec(0));
-
-    cleanup(admin, tenant, &[owner]).await;
 }
 
 async fn f2_locations(app: &PgPool, admin: &PgPool) {
@@ -7069,8 +6997,6 @@ async fn f2_locations(app: &PgPool, admin: &PgPool) {
     )
     .await;
     assert!(is_conflict(&err_deact));
-
-    cleanup(admin, tenant, &[owner]).await;
 }
 
 async fn f2_pipeline(app: &PgPool, admin: &PgPool) {
@@ -7229,8 +7155,6 @@ async fn f2_pipeline(app: &PgPool, admin: &PgPool) {
             .any(|a| a.product_id == prod_id && a.kind == "NEGATIVO" && a.resolved_at.is_none()),
         "debe existir una alerta NEGATIVO abierta"
     );
-
-    cleanup(admin, tenant, &[owner]).await;
 }
 
 /// Costeo promedio y PEPS (F2.10).
@@ -7603,8 +7527,6 @@ async fn f2_costing(app: &PgPool, admin: &PgPool) {
         dec(120),
         "destino debe conservar costo unitario del origen (120)"
     );
-
-    cleanup(admin, tenant, &[owner]).await;
 }
 
 async fn f2_suppliers(app: &PgPool, admin: &PgPool) {
@@ -7795,8 +7717,6 @@ async fn f2_suppliers(app: &PgPool, admin: &PgPool) {
         .unwrap();
     assert_eq!(det2.products.len(), 1);
     assert!(det2.products[0].preferred);
-
-    cleanup(admin, tenant, &[owner]).await;
 }
 
 async fn f2_purchases(app: &PgPool, admin: &PgPool) {
@@ -8188,9 +8108,6 @@ async fn f2_purchases(app: &PgPool, admin: &PgPool) {
         created_no_iva.items[0].landed_unit_cost,
         Some(Decimal::from_str("119.0000").unwrap())
     );
-
-    cleanup(admin, tenant, &[owner]).await;
-    cleanup(admin, tenant_no_iva, &[owner_no_iva]).await;
 }
 
 /// F2.13 Cuentas por pagar y aging
@@ -8652,8 +8569,6 @@ async fn f2_payables(app: &PgPool, admin: &PgPool) {
         }
         other => panic!("esperaba 409 PAYABLE_CLOSED pero obtuve {:?}", other),
     }
-
-    cleanup(admin, tenant, &[owner, cashier]).await;
 }
 
 async fn f2_expenses(app: &PgPool, admin: &PgPool) {
@@ -8853,8 +8768,6 @@ async fn f2_expenses(app: &PgPool, admin: &PgPool) {
         }
         other => panic!("esperaba 409 EXPENSE_INVALID_STATE pero obtuve {:?}", other),
     }
-
-    cleanup(admin, tenant, &[owner]).await;
 }
 
 /// F2.15: Lotes, vencimientos y FEFO.
@@ -9280,8 +9193,6 @@ async fn f2_lots(app: &PgPool, admin: &PgPool) {
             .iter()
             .any(|l| l.code == "LOTE-SOONER" && !l.is_expired)
     );
-
-    cleanup(admin, tenant, &[owner]).await;
 }
 
 async fn f2_adjustments(app: &PgPool, admin: &PgPool) {
@@ -9495,8 +9406,6 @@ async fn f2_adjustments(app: &PgPool, admin: &PgPool) {
         rejected.reject_reason.as_deref(),
         Some("Rechazado por inconsistencia")
     );
-
-    cleanup(admin, tenant, &[owner, supervisor]).await;
 }
 
 async fn f2_suggestions(app: &PgPool, admin: &PgPool) {
@@ -9663,8 +9572,6 @@ async fn f2_suggestions(app: &PgPool, admin: &PgPool) {
     assert_eq!(order_detail.items[0].product_id, prod.row.id);
     assert_eq!(order_detail.items[0].qty, dec(4));
     assert_eq!(order_detail.items[0].unit_cost, Some(dec(12000)));
-
-    cleanup(admin, tenant, &[owner, cashier]).await;
 }
 
 /// F3.1 Clientes completos: normalización, DV, upsert, límites de crédito y archivo.
@@ -10373,9 +10280,6 @@ async fn f3_customers(app: &PgPool, admin: &PgPool) {
     assert_eq!(purchases.items[0].customer_label, cust_y.customer.name);
     assert_eq!(purchases.items[0].status, "COBRADA");
 
-    cleanup(admin, t_up, &[u_up]).await;
-
-    cleanup(admin, tenant, &[owner, cashier]).await;
 }
 
 /// F3.2 Venta a crédito y cuentas por cobrar: validaciones, cupo, mora, caja y cuotas.
@@ -11536,8 +11440,6 @@ async fn f3_credit_sale(app: &PgPool, admin: &PgPool) {
     )
     .await;
     assert_void_why(&void_res, "HAS_PAYMENTS");
-
-    cleanup(admin, tenant, &[owner, cashier, cashier_b]).await;
 }
 
 /// F3.3 Abonos y cuotas: validaciones, aplicación a cuotas, caja, idempotencia y estados.
@@ -11970,8 +11872,6 @@ async fn f3_payments(app: &PgPool, admin: &PgPool) {
     .await
     .unwrap();
     assert!(list_all.is_empty());
-
-    cleanup(admin, tenant, &[owner, cashier]).await;
 }
 
 #[test]
@@ -12202,8 +12102,6 @@ async fn f3_aging(app: &PgPool, admin: &PgPool) {
     assert!(dev_entry.is_some(), "debe existir una fila DEVOLUCION");
     let dev = dev_entry.unwrap();
     assert_eq!(dev.credit, dec(50000));
-
-    cleanup(admin, tenant, &[owner, cashier]).await;
 }
 
 async fn s1_onboarding(app: &PgPool, admin: &PgPool) {
@@ -12460,9 +12358,6 @@ async fn s1_onboarding(app: &PgPool, admin: &PgPool) {
         0,
         "el negocio nuevo debe ver 0 clientes"
     );
-
-    cleanup(admin, resp.tenant_id, &[user1]).await;
-    cleanup(admin, other_tenant, &[other_user, other_owner]).await;
 }
 
 async fn s2_invitations(app: &PgPool, admin: &PgPool) {
@@ -12708,6 +12603,11 @@ async fn s2_invitations(app: &PgPool, admin: &PgPool) {
         }
         other => panic!("esperaba 404 INVITATION_NOT_FOUND, obtuve: {:?}", other),
     }
+    let redeemed = crate::invitations::redeem_code(app, &unconf_c, inv3.access_code)
+        .await.unwrap();
+    assert_eq!(redeemed.tenant_id, accept_res.tenant_id);
+    assert!(crate::invitations::redeem_code(app, &unconf_c, inv3.access_code).await.is_err());
+
 
     // [P] Una invitación revocada no se puede aceptar: 409 INVITATION_NOT_PENDING.
     let user_for_revoked = seed_user(admin).await;
@@ -12775,20 +12675,6 @@ async fn s2_invitations(app: &PgPool, admin: &PgPool) {
         crate::error::ApiError::Domain(crate::error::DomainError::Forbidden) => {}
         other => panic!("esperaba 403 Forbidden, obtuve: {:?}", other),
     }
-
-    cleanup(
-        admin,
-        tenant,
-        &[
-            owner,
-            invitee,
-            stranger,
-            unconfirmed_user,
-            user_for_revoked,
-            admin_caja_user,
-        ],
-    )
-    .await;
 }
 
 async fn s3_business(app: &PgPool, admin: &PgPool) {
@@ -13024,8 +12910,6 @@ async fn s3_business(app: &PgPool, admin: &PgPool) {
         rows_inactive.is_empty(),
         "con membresia desactivada select name from tenants devuelve 0 filas"
     );
-
-    cleanup(admin, tenant, &[owner, admin_caja_user, user_m]).await;
 }
 
 async fn s4_permissions(app: &PgPool, admin: &PgPool) {
@@ -13320,13 +13204,6 @@ async fn s4_permissions(app: &PgPool, admin: &PgPool) {
     let owner_summary = cash::current(app, &c_owner, branch).await.unwrap().unwrap();
     assert_eq!(owner_summary.session.id, owner_session.id);
     assert_eq!(owner_summary.expected_cash.normalize(), dec(50000));
-
-    cleanup(
-        admin,
-        tenant,
-        &[owner, admin_caja, supervisor, bodega, cashier],
-    )
-    .await;
 }
 
 /// S5 Vista `v_sales`: columnas calculadas en zona horaria local, exclusiones,
@@ -13736,9 +13613,6 @@ async fn s5_sales_view(app: &PgPool, admin: &PgPool) {
         .unwrap();
     assert_eq!(other_count, 0);
     tx_other.rollback().await.unwrap();
-
-    cleanup(admin, tenant, &[owner, cashier]).await;
-    cleanup(admin, other_tenant, &[other_owner]).await;
 }
 
 /// S6 Panel principal (`GET /v1/reports/dashboard`): KPIs exactos, exclusión de
@@ -14338,9 +14212,6 @@ async fn f7_dashboard(app: &PgPool, admin: &PgPool) {
     .await
     .unwrap();
     assert!(dash_resolved.low_stock.is_empty());
-
-    cleanup(admin, tenant, &[owner, cashier, supervisor_b1]).await;
-    cleanup(admin, other_tenant, &[other_owner]).await;
 }
 
 /// S7 Reportes analíticos y exportación CSV (`GET /v1/reports/*`):
@@ -15277,9 +15148,6 @@ async fn f7_reports(app: &PgPool, admin: &PgPool) {
     .await
     .unwrap();
     assert!(other_prod.rows.is_empty());
-
-    cleanup(admin, tenant, &[owner, cashier, supervisor_b1]).await;
-    cleanup(admin, other_tenant, &[other_owner]).await;
 }
 
 /// M21: Pruebas completas de roles y permisos, cierre ciego y costos ocultos.
@@ -15888,8 +15756,6 @@ async fn m21_roles(app: &PgPool, admin: &PgPool) {
         "CAJERO con cierre ciego debe recibir session.difference = null: {:?}",
         closed_summary.session.difference
     );
-
-    cleanup(admin, tenant, &[owner, admin_user, supervisor, cashier, bodega]).await;
 }
 
 /// M23: Pruebas de cuentas abiertas, cobro compartido, no pagó y mesas.
@@ -16887,9 +16753,6 @@ async fn m23_cuentas(app: &PgPool, admin: &PgPool) {
 
     let get_b2 = accounts::get_account(app, &c_user_b2, acc3_id).await;
     assert!(is_forbidden(&get_b2) || get_b2.is_err(), "Usuario de sucursal 2 no debe ver cuenta de sucursal 1");
-
-    cleanup(admin, tenant, &[owner, admin_user, supervisor, cashier, mesero, bodega, user_b2]).await;
-    cleanup(admin, other_tenant, &[other_owner]).await;
 }
 
 async fn m24_negocio(app: &PgPool, admin: &PgPool) {
@@ -17159,11 +17022,6 @@ async fn m24_negocio(app: &PgPool, admin: &PgPool) {
     assert!(s_default.features.uses_warehouses, "por defecto uses_warehouses = true");
     assert!(s_default.features.uses_alcohol, "por defecto uses_alcohol = true");
     assert_eq!(s_default.features.business_type, "OTRO");
-
-    cleanup(admin, resp1.tenant_id, &[u1, cashier1]).await;
-    cleanup(admin, resp2.tenant_id, &[u2]).await;
-    cleanup(admin, resp3.tenant_id, &[u3]).await;
-    cleanup(admin, leg_tenant, &[leg_owner]).await;
 }
 
 /// M22: Descuentos y promociones aprobados por el dueño (PIN y fecha de fin).
@@ -17565,9 +17423,6 @@ async fn m22_descuentos(app: &PgPool, admin: &PgPool) {
         assert_eq!(cnt, 0, "user_pins no debe exponer filas a authenticated");
     }
     let _ = rls_tx.rollback().await;
-
-    cleanup(admin, other_tenant, &[other_owner]).await;
-    cleanup(admin, tenant, &[owner, admin_user, supervisor, cashier]).await;
 }
 
 /// M20.2: Prueba de devolución aprobada por otro usuario sin turno abierto.
@@ -17671,8 +17526,6 @@ async fn s4_refund_remote_approval() {
     .unwrap();
     assert_eq!(audit_decider, Some(owner));
     assert_eq!(session.id, after.session.id);
-
-    cleanup(&admin, tenant, &[owner, cashier]).await;
 }
 
 /// M20.2: Si el cajero cerró su turno, aprobar sin turno abierto devuelve 409 REFUND_NEEDS_OPEN_SESSION.
@@ -17764,8 +17617,6 @@ async fn s4_refund_remote_approval_closed_shift() {
     .await
     .unwrap();
     assert_eq!(no_refund_movs, 0);
-
-    cleanup(&admin, tenant, &[owner, cashier]).await;
 }
 
 

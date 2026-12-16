@@ -619,7 +619,7 @@ export function HomeScreen() {
                   <div className="my-auto flex flex-col items-center py-3 text-center">
                     <TableIllustration />
                     <p className="mt-3 text-sm font-semibold text-slate-900">Salón libre</p>
-                    <p className="mt-0.5 text-xs text-slate-500">Abrí una mesa desde el salón.</p>
+                    <p className="mt-0.5 text-xs text-slate-500">Abre una mesa desde el salón.</p>
                     <Link
                       href="/salon"
                       className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"

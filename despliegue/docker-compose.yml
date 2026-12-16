@@ -35,6 +35,7 @@ services:
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?falta AUTH_JWT_SECRET}
       APP_URL: https://${DOMINIO:?falta DOMINIO}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
+      AUTH_PASSWORD_ONLY: ${AUTH_PASSWORD_ONLY:-false}
       MAIL_FROM: ${MAIL_FROM:-Nexa POS <no-responder@nexa.local>}
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       TRUST_PROXY: "true"
@@ -56,6 +57,10 @@ services:
       NEXI_MODEL_OPENROUTER: ${NEXI_MODEL_OPENROUTER:-}
       NEXI_MODEL_DEEPSEEK: ${NEXI_MODEL_DEEPSEEK:-}
       NEXI_MODEL_OPENAI: ${NEXI_MODEL_OPENAI:-}
+      FISCAL_VAULT_KEY: ${FISCAL_VAULT_KEY:-}
+      FISCAL_ARTIFACTS_DIR: ${FISCAL_ARTIFACTS_DIR:-/var/lib/nexa/fiscal}
+    volumes:
+      - fiscal_artifacts:/var/lib/nexa/fiscal
     depends_on:
       db:
         condition: service_healthy
@@ -140,5 +145,6 @@ services:
 
 volumes:
   pg_data:
+  fiscal_artifacts:
   caddy_data:
   caddy_config:

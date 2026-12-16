@@ -245,7 +245,7 @@ export function mockReceivablePay(id: string, body: PayReceivableInput): Receiva
   // 11. Efectivo: exige turno abierto
   if (method === "EFECTIVO") {
     if (!cashContext.isOpen()) {
-      throw new ApiError(409, "Para recibir un abono en efectivo, abrí la caja.", "PAYMENT_NEEDS_OPEN_SESSION");
+      throw new ApiError(409, "Para recibir un abono en efectivo, abre la caja.", "PAYMENT_NEEDS_OPEN_SESSION");
     }
     cashContext.recordMovement(amount, `Abono ${rec.customer_name}`);
   }
@@ -574,8 +574,8 @@ export async function mockReceivableWhatsappLink(receivableId: string): Promise<
 
   const text =
     rec.days_overdue > 0
-      ? `Hola ${rec.customer_name}, te escribimos de ${tenantName}. Tenés un saldo de $${saldoStr} vencido desde el ${dueDMY}. Podés pagar en ${branchName}. ¡Gracias!`
-      : `Hola ${rec.customer_name}, te escribimos de ${tenantName}. Tenés un saldo de $${saldoStr} que vence el ${dueDMY}. Podés pagar en ${branchName}. ¡Gracias!`;
+      ? `Hola ${rec.customer_name}, te escribimos de ${tenantName}. Tienes un saldo de $${saldoStr} vencido desde el ${dueDMY}. Puedes pagar en ${branchName}. ¡Gracias!`
+      : `Hola ${rec.customer_name}, te escribimos de ${tenantName}. Tienes un saldo de $${saldoStr} que vence el ${dueDMY}. Puedes pagar en ${branchName}. ¡Gracias!`;
 
   return {
     url: `https://wa.me/57${cell}?text=${encodeURIComponent(text)}`,

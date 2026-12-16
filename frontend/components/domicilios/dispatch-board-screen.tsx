@@ -32,6 +32,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { CashSummary, difference, movementCash } from "./cash";
 import { formatCop, JOB_STATUS_BADGE, JOB_STATUS_LABEL, VEHICLE_LABEL } from "./status";
 
 type TabKey = "ALL" | "PENDING" | "ACTIVE" | "DONE" | "ISSUES";
@@ -67,7 +68,7 @@ function matchesTab(status: DeliveryJobStatus, tab: TabKey): boolean {
 }
 
 export function DispatchBoardScreen() {
-  const { branchId } = useSession();
+  const { branchId, can } = useSession();
   const [jobs, setJobs] = useState<DeliveryJob[]>([]);
   const [zones, setZones] = useState<DeliveryZone[]>([]);
   const [recs, setRecs] = useState<CourierRecommendation[]>([]);
@@ -223,18 +224,20 @@ export function DispatchBoardScreen() {
     }
   }
 
-  async function handleQuickTransition(job: DeliveryJob, toStatus: DeliveryJobStatus) {
+  const selectedZone = zones.find(zone => zone.id === form.zone_id);
+  const estimatedFee = selectedZone && selectedZone.free_from !== null &&
+    Number(form.order_total) >= Number(selectedZone.free_from) ? 0 : Number(selectedZone?.fee ?? 0);
+  const [saleError, setSaleError] = useState("");
+  const [reason, setReason] = useState<{job: DeliveryJob; status: DeliveryJobStatus} | null>(null);
+  async function handleQuickTransition(job: DeliveryJob, toStatus: DeliveryJobStatus, note?: string) {
     if (!branchId) return;
     setError(null);
+    if (!note && (toStatus === "CANCELLED" || toStatus === "DELIVERY_FAILED")) {
+      setReason({job, status: toStatus});
+      return;
+    }
+    setSaving(true);
     try {
-      let note: string | undefined;
-      if (toStatus === "CANCELLED" || toStatus === "DELIVERY_FAILED") {
-        const promptText =
-          toStatus === "CANCELLED" ? "Motivo de la cancelación:" : "Motivo de la incidencia:";
-        const input = window.prompt(promptText);
-        if (!input?.trim()) return;
-        note = input.trim();
-      }
       await deliveryApi.transitionJob(job.id, {
         branch_id: branchId,
         to_status: toStatus,
@@ -242,13 +245,14 @@ export function DispatchBoardScreen() {
         expected_version: job.version,
       });
       await loadAll();
+      setReason(null);
       if (detail?.job.id === job.id) {
         const refreshed = await deliveryApi.getJob(job.id, branchId);
         setDetail(refreshed);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cambiar el estado");
-    }
+    } finally { setSaving(false); }
   }
 
   async function handleDeliverSubmit(e: React.FormEvent) {
@@ -287,12 +291,35 @@ export function DispatchBoardScreen() {
   }
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6 p-4 sm:p-6">
+      <Dialog open={!!reason} onOpenChange={open => !open && setReason(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{reason?.status === "CANCELLED" ? "Cancelar domicilio" : "Reportar incidencia"} · {reason?.job.code}</DialogTitle>
+            <DialogDescription>{reason?.job.customer_name} · {reason?.job.address_text}</DialogDescription>
+          </DialogHeader>
+          <form className="space-y-4" onSubmit={e => {
+            e.preventDefault();
+            const note = String(new FormData(e.currentTarget).get("note")).trim();
+            if (reason && note) void handleQuickTransition(reason.job, reason.status, note);
+            else setError("Escribe el motivo.");
+          }}>
+            <label className="block text-sm">Motivo
+              <textarea required name="note" maxLength={500} rows={3} className="mt-2 w-full rounded-xl border p-3" />
+            </label>
+            {error && <p role="alert" className="text-rose-700">{error}</p>}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setReason(null)}>Volver</Button>
+              <Button type="submit" disabled={saving} className="bg-rose-700 text-white">Confirmar</Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Tablero de despacho</h1>
           <p className="text-sm text-slate-500">
-            Creá entregas, asigná domiciliarios disponibles y seguí cada pedido hasta su recaudo.
+            Crea entregas, asigna domiciliarios disponibles y sigue cada pedido hasta su recaudo.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -366,7 +393,7 @@ export function DispatchBoardScreen() {
         <Card className="p-8 text-center text-sm text-slate-500">Cargando domicilios...</Card>
       ) : filtered.length === 0 ? (
         <Card className="p-8 text-center text-sm text-slate-500">
-          No hay domicilios en esta vista. Creá uno nuevo con el botón superior.
+          No hay domicilios en esta vista. Crea uno nuevo con el botón superior.
         </Card>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -504,10 +531,10 @@ export function DispatchBoardScreen() {
                   size="sm"
                   variant="ghost"
                   className="ml-auto"
-                  onClick={() => void openDetail(job)}
+                  onClick={() => { setSaleError(""); void openDetail(job); }}
                 >
                   <Clock className="mr-1 size-3.5" />
-                  Detalle
+                  {job.status === "DELIVERED" && !job.source_order_id ? "Detalle y venta" : "Detalle"}
                 </Button>
               </div>
             </Card>
@@ -517,7 +544,7 @@ export function DispatchBoardScreen() {
 
       {/* Modal crear domicilio */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Nuevo domicilio</DialogTitle>
             <DialogDescription>
@@ -525,6 +552,8 @@ export function DispatchBoardScreen() {
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreate} className="space-y-3">
+            {error && <p className="text-rose-700" role="alert">{error}</p>}
+
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">Cliente *</label>
@@ -586,7 +615,7 @@ export function DispatchBoardScreen() {
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Valor pedido
+                  Pedido sin envío
                 </label>
                 <Input
                   type="number"
@@ -598,12 +627,12 @@ export function DispatchBoardScreen() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Contraentrega (COD)
+                  Total por cobrar *
                 </label>
                 <Input
                   type="number"
                   min="0"
-                  value={form.cod_expected}
+                  required value={form.cod_expected}
                   onChange={(e) => setForm({ ...form, cod_expected: e.target.value })}
                   placeholder="0 si ya pagó"
                 />
@@ -624,6 +653,16 @@ export function DispatchBoardScreen() {
               </div>
             </div>
 
+            <div className="rounded-xl bg-indigo-50 p-3 text-sm text-indigo-950">
+              <p>Incluye el envío en el saldo por cobrar. Si ya pagaron todo, escribe 0.</p>
+              {selectedZone && form.order_total && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <span>Envío {formatCop(estimatedFee)} · Total <strong>{formatCop(Number(form.order_total) + estimatedFee)}</strong></span>
+                  <Button type="button" size="sm" variant="outline" onClick={() =>
+                    setForm({...form, cod_expected: (Number(form.order_total) + estimatedFee).toFixed(2)})}>Usar total</Button>
+                </div>
+              )}
+            </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
                 Referencia / instrucciones
@@ -649,7 +688,7 @@ export function DispatchBoardScreen() {
 
       {/* Modal asignar domiciliario */}
       <Dialog open={Boolean(assignJob)} onOpenChange={(o) => !o && setAssignJob(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Asignar domiciliario · {assignJob?.code}</DialogTitle>
             <DialogDescription>
@@ -658,7 +697,7 @@ export function DispatchBoardScreen() {
           </DialogHeader>
           {recs.length === 0 ? (
             <p className="py-4 text-sm text-slate-500">
-              No hay domiciliarios con turno activo en esta sede. Abrí un turno en{" "}
+              No hay domiciliarios con turno activo en esta sede. Abre un turno en{" "}
               <strong>Domiciliarios y recaudos</strong>.
             </p>
           ) : (
@@ -701,13 +740,15 @@ export function DispatchBoardScreen() {
 
       {/* Modal confirmar entrega + recaudo COD */}
       <Dialog open={Boolean(deliverModal)} onOpenChange={(o) => !o && setDeliverModal(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Confirmar entrega · {deliverModal?.code}</DialogTitle>
             <DialogDescription>
-              Registrá quién recibió y el dinero contraentrega cobrado (si aplica).
+              Registra quién recibió y el dinero contraentrega cobrado (si aplica).
             </DialogDescription>
           </DialogHeader>
+          {deliverModal && <CashSummary expected={deliverModal.cod_expected} cash={deliverForm} />}
+          {error && <p role="alert" className="text-rose-700">{error}</p>}
           <form onSubmit={handleDeliverSubmit} className="space-y-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
@@ -772,7 +813,7 @@ export function DispatchBoardScreen() {
               <Button type="button" variant="outline" onClick={() => setDeliverModal(null)}>
                 Cancelar
               </Button>
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" disabled={saving || !deliverModal || difference(deliverModal.cod_expected, deliverForm) !== 0}>
                 {saving ? "Guardando..." : "Marcar entregado"}
               </Button>
             </div>
@@ -782,7 +823,7 @@ export function DispatchBoardScreen() {
 
       {/* Modal detalle y timeline */}
       <Dialog open={Boolean(detail)} onOpenChange={(o) => !o && setDetail(null)}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>
               {detail?.job.code} · {detail?.job.customer_name}
@@ -791,6 +832,54 @@ export function DispatchBoardScreen() {
           </DialogHeader>
           {detail && (
             <div className="space-y-4">
+              <p>Pedido {formatCop(detail.job.order_total)} · Envío {formatCop(detail.job.delivery_fee)}</p>
+              {detail.job.source_order_id ? (
+                <p className="text-sm font-semibold text-emerald-700">Pedido vinculado al POS</p>
+              ) : detail.job.status === "DELIVERED" && (
+                <section className="rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-sm">
+                  <strong>Sin venta vinculada en el POS</strong>
+                  {Number(detail.job.order_total) > 0 &&
+                    Number(detail.job.cod_expected) === Number(detail.job.order_total) + Number(detail.job.delivery_fee) &&
+                    can("pos:sell") && can("pos:custom_item") ? (
+                    <form className="mt-2 space-y-3" onSubmit={async event => {
+                      event.preventDefault();
+                      if (!branchId || saving) return;
+                      const data = new FormData(event.currentTarget);
+                      setSaving(true);
+                      setSaleError("");
+                      try {
+                        const job = await deliveryApi.registerSale(detail.job.id, branchId,
+                          String(data.get("order_tax")), data.get("fee_tax")?.toString());
+                        setDetail(current => current?.job.id === job.id ? {...current, job} : current);
+                        await loadAll();
+                      } catch (err) {
+                        setSaleError(err instanceof Error ? err.message : "No se pudo registrar la venta.");
+                      } finally { setSaving(false); }
+                    }}>
+                      <p>Registra el efectivo recibido en la caja abierta. Las líneas libres no descuentan inventario. Si vendiste productos del catálogo, usa el POS.</p>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {["order_tax", ...(Number(detail.job.delivery_fee) > 0 ? ["fee_tax"] : [])].map(field => (
+                          <label key={field}>Impuesto del {field === "order_tax" ? "pedido" : "envío"}
+                            <select required name={field} defaultValue="" className="block w-full rounded-lg border bg-white p-2">
+                              <option value="">Selecciona</option>
+                              <option value="IVA19">IVA 19 %</option>
+                              <option value="IVA5">IVA 5 %</option>
+                              <option value="INC8">INC 8 %</option>
+                              <option value="EXENTO">Exento</option>
+                            </select>
+                          </label>
+                        ))}
+                      </div>
+                      <label className="block"><input type="checkbox" required /> Confirmo que esta venta aún no está registrada.</label>
+                      {saleError && <p role="alert" className="text-rose-700">{saleError}</p>}
+                      <Button type="submit" disabled={saving}>Registrar venta · {formatCop(detail.job.cod_expected)}</Button>
+                    </form>
+                  ) : <p>Verifica el pago en el POS con el encargado de caja. El registro desde aquí requiere permisos de venta y cobro completo en efectivo.</p>}
+                </section>
+              )}
+              {detail.job.status === "DELIVERED" ?
+                <CashSummary expected={detail.job.cod_expected} cash={movementCash(detail.cash_movements)} /> :
+                <p>Por cobrar {formatCop(detail.job.cod_expected)}</p>}
               <div>
                 <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
                   Bitácora de estados

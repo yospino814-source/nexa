@@ -249,7 +249,7 @@ export function SalonAdminScreen() {
 
       <p className="text-sm text-slate-500">
         Una mesa con cuenta abierta no se puede quitar hasta que se cobre o se transfiera.
-        {!canEdit && " Para cambiar mesas y puestos pedile permiso al dueño."}
+        {!canEdit && " Para cambiar mesas y puestos pídele permiso al dueño."}
       </p>
     </div>
   );

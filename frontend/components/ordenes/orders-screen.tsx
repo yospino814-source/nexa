@@ -660,7 +660,7 @@ export function OrdersScreen() {
           <AlertCircle className="size-10 text-slate-300" />
           <h3 className="mt-3 text-sm font-bold text-slate-800">No se encontraron órdenes</h3>
           <p className="mt-1 text-xs text-slate-500">
-            Probá ajustando los filtros de estado, canal o el texto de búsqueda.
+            Prueba ajustando los filtros de estado, canal o el texto de búsqueda.
           </p>
         </div>
       ) : (

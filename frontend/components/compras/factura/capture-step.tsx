@@ -60,7 +60,7 @@ export function CaptureStep({
     const next = [...files, ...ready];
     if (next.reduce((s, f) => s + f.bytes, 0) > MAX_TOTAL_BYTES) {
       ready.forEach((f) => f.previewUrl && URL.revokeObjectURL(f.previewUrl));
-      setLocalError("Entre todos pasan de 20 MB. Quitá alguno.");
+      setLocalError("Entre todos pasan de 20 MB. Quita alguno.");
       return;
     }
     setFiles(next);

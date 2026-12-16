@@ -174,11 +174,11 @@ export function PromotionsScreen() {
       return;
     }
     if (scope === "PRODUCTO" && selectedProductIds.length === 0) {
-      setFormError("Debés seleccionar al menos un producto");
+      setFormError("Debes seleccionar al menos un producto");
       return;
     }
     if (scope === "CATEGORIA" && selectedCategoryNames.length === 0) {
-      setFormError("Debés seleccionar al menos una categoría");
+      setFormError("Debes seleccionar al menos una categoría");
       return;
     }
 
@@ -411,7 +411,7 @@ export function PromotionsScreen() {
           <div className="flex flex-col items-center justify-center py-16 text-center text-slate-400">
             <Sparkles className="size-12 stroke-1 text-slate-300" />
             <p className="mt-3 text-base font-semibold text-slate-700">No hay promociones en esta vista</p>
-            <p className="text-sm text-slate-400">Creá promociones para premiar a tus clientes o liquidar inventario.</p>
+            <p className="text-sm text-slate-400">Crea promociones para premiar a tus clientes o liquidar inventario.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -553,7 +553,7 @@ export function PromotionsScreen() {
             {editingPromo ? "Editar promoción" : "Nueva promoción"}
           </DialogTitle>
           <p className="text-xs text-slate-500">
-            Configurá las condiciones y descuentos que se aplicarán automáticamente en el POS.
+            Configura las condiciones y descuentos que se aplicarán automáticamente en el POS.
           </p>
 
           <form onSubmit={handleSubmit} className="mt-4 space-y-4">

@@ -202,7 +202,7 @@ export function PurchaseDetailDialog({
       });
 
     if (itemsToSubmit.length === 0) {
-      setError("Tenés que ingresar una cantidad a recibir mayor a cero.");
+      setError("Tienes que ingresar una cantidad a recibir mayor a cero.");
       setBusy(false);
       return;
     }
@@ -341,7 +341,7 @@ export function PurchaseDetailDialog({
                   </button>
                 </div>
                 <p className="text-xs text-slate-600">
-                  Ingresá las cantidades a recibir para cada línea. Para productos con control de lotes, completá el lote y vencimiento.
+                  Ingresa las cantidades a recibir para cada línea. Para productos con control de lotes, completa el lote y vencimiento.
                 </p>
 
                 <div className="space-y-3">

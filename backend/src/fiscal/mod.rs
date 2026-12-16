@@ -2,19 +2,23 @@
 //! crédito POS.
 //!
 //! La venta (y la devolución aprobada) deja su documento en `fiscal_documents`
-//! como PENDIENTE, en la misma transacción. Un proceso de fondo
-//! ([`spawn_worker`]) lo toma, lo arma con los datos de la venta, lo envía al
-//! proveedor de la sede y guarda el CUDE, el QR y el PDF. Si el proveedor no
-//! responde, reintenta con espera creciente; si la DIAN lo rechaza, queda
-//! RECHAZADO con el motivo y se puede reintentar desde la API.
+//! como PENDIENTE, en la misma transacción.
 //!
-//! Proveedores: `SIMULADO` (no sale a internet, para desarrollo y demos) y
-//! `MATIAS` (MATIAS API, sandbox o producción según `MATIAS_API_URL`).
-
-pub mod matias;
+//! NEXA conserva la cola sin emitir. El simulador se limita a pruebas.
 
 #[cfg(test)]
 mod db_tests;
+
+mod cufe;
+#[allow(dead_code)]
+pub(crate) mod dian_client;
+pub(crate) mod dian_worker;
+#[allow(dead_code)]
+pub(crate) mod representation;
+#[allow(dead_code)]
+pub(crate) mod signer;
+#[allow(dead_code)]
+pub(crate) mod ubl;
 
 use std::time::Duration;
 
@@ -130,20 +134,6 @@ pub enum Outcome {
     Retry { error: String },
 }
 
-/// Proveedores disponibles en este backend.
-#[derive(Clone, Default)]
-pub struct Providers {
-    pub matias: Option<matias::Client>,
-}
-
-impl Providers {
-    pub fn from_env() -> Self {
-        Self {
-            matias: matias::Client::from_env(),
-        }
-    }
-}
-
 /// CUDE de mentira para el modo SIMULADO (SHA-384, mismo largo que el real).
 fn simulated_cude(tenant: Uuid, prefix: &str, number: i64, total: Decimal) -> String {
     let digest = Sha384::digest(format!("SIMULADO|{tenant}|{prefix}{number}|{total}").as_bytes());
@@ -168,7 +158,6 @@ struct DocRow {
 #[derive(sqlx::FromRow)]
 struct SettingsRow {
     provider: String,
-    provider_client_id: Option<String>,
     pos_address: Option<String>,
 }
 
@@ -179,7 +168,7 @@ async fn load_lines_for_order(tx: &mut Tx<'_>, order: Uuid) -> Result<Vec<Line>,
                 oi.qty, oi.line_total, oi.tax_rate, oi.tax_amount
            from order_items oi
            left join products p on p.id = oi.product_id
-          where oi.order_id = $1 and oi.line_total > 0
+          where oi.order_id = $1 and oi.line_total >= 0
           order by oi.created_at, oi.id",
     )
     .bind(order)
@@ -311,10 +300,8 @@ async fn build(
     let Some(refund) = d.refund_id else {
         return Ok(Err("nota crédito sin devolución".into()));
     };
+    // T-12: la DIAN no exige resolución de numeración para Notas Crédito (Res. 000165/2023 Art. 42).
     let res = resolution(tx, d.branch_id, "DEVOLUCION").await?;
-    if needs_resolution && res.is_none() {
-        return Ok(Err("falta cargar la numeración de notas crédito POS".into()));
-    }
     let original: Option<OriginalRow> = sqlx::query_as(
         "select f.prefix, f.number, f.created_at, f.cude, t.tima_codigo
            from fiscal_documents f join tbl_tipos_maestra t on t.tima_id = f.status_id
@@ -371,7 +358,7 @@ async fn build(
         reason: reason.unwrap_or_else(|| "Devolución".into()),
         ref_prefix,
         ref_number,
-        ref_date: ref_at.date_naive(),
+        ref_date: bogota_date(ref_at),
         ref_cude,
         full: refund_total >= order_total,
         customer,
@@ -392,7 +379,6 @@ fn backoff(attempts: i32) -> chrono::Duration {
 /// Envía o consulta un documento. Devuelve el estado en que quedó.
 pub async fn process_one(
     pool: &PgPool,
-    providers: &Providers,
     id: Uuid,
     tenant: Uuid,
     branch: Uuid,
@@ -407,22 +393,26 @@ pub async fn process_one(
     .bind(id)
     .fetch_one(&mut *tx)
     .await?;
-    let s: SettingsRow = sqlx::query_as("select provider, provider_client_id, pos_address from fiscal_settings where branch_id = $1")
+    let s: SettingsRow = sqlx::query_as("select provider, pos_address from fiscal_settings where branch_id = $1")
         .bind(d.branch_id)
         .fetch_one(&mut *tx)
         .await?;
+    if !(s.provider == "SIMULADO" && cfg!(test)) {
+        // Si el negocio habilitó emisión directa DIAN en fiscal_issuers, despachar por SOAP real
+        let mode: Option<String> = sqlx::query_scalar(
+            "select emission_mode from fiscal_issuers where tenant_id = $1",
+        )
+        .bind(tenant)
+        .fetch_optional(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        if let Some(m) = mode.filter(|m| m == "HABILITACION" || m == "PRODUCCION") {
+            return Ok(dian_worker::transmit_real_dian_document(pool, tenant, branch, id, &m).await?);
+        }
+        return Ok(d.status);
+    }
     let built = build(&mut tx, id, &d, &s).await?;
-    let res_type = if d.doc_type == "POS" {
-        "POS"
-    } else {
-        "DEVOLUCION"
-    };
-    let resolution_number = resolution(&mut tx, d.branch_id, res_type)
-        .await?
-        .unwrap_or_default();
     tx.commit().await?;
-
-    let client = s.provider_client_id.as_deref().filter(|c| !c.is_empty());
     let outcome = match (&built, s.provider.as_str()) {
         (Err(why), _) => Outcome::Retry { error: why.clone() },
         (Ok(b), "SIMULADO") => {
@@ -437,31 +427,7 @@ pub async fn process_one(
                 pdf_url: None,
             }
         }
-        (Ok(b), _) => match &providers.matias {
-            None => Outcome::Retry {
-                error: "el backend no tiene MATIAS_API_TOKEN configurado".into(),
-            },
-            Some(m) if d.status == "EN_PROCESO" => {
-                m.status(&d.prefix, d.number, &resolution_number, client)
-                    .await
-            }
-            Some(m) => {
-                let out = match b {
-                    Built::Pos(p) => m.send_pos(&matias::pos_json(p), client).await,
-                    Built::Note(n) => {
-                        m.send_credit_note(&matias::credit_note_json(n), client)
-                            .await
-                    }
-                };
-                match out {
-                    Outcome::CheckStatus { .. } => {
-                        m.status(&d.prefix, d.number, &resolution_number, client)
-                            .await
-                    }
-                    other => other,
-                }
-            }
-        },
+        _ => return Ok(d.status),
     };
 
     let mut tx = db::begin_system_tx(pool, tenant, Some(branch)).await?;
@@ -541,29 +507,24 @@ pub async fn process_one(
 /// Procesa los documentos que tocan. Devuelve cuántos tomó.
 pub async fn process_due(
     pool: &PgPool,
-    providers: &Providers,
     limit: i32,
 ) -> anyhow::Result<usize> {
+    if !cfg!(test) { return Ok(0); }
     let due: Vec<(Uuid, Uuid, Uuid)> =
         sqlx::query_as("select id, tenant_id, branch_id from private.fiscal_claim_due($1)")
             .bind(limit)
             .fetch_all(pool)
             .await?;
     for (id, tenant, branch) in &due {
-        if let Err(e) = process_one(pool, providers, *id, *tenant, *branch).await {
+        if let Err(e) = process_one(pool, *id, *tenant, *branch).await {
             tracing::error!(%id, error = %e, "falló el envío de un documento fiscal");
         }
     }
     Ok(due.len())
 }
 
-fn env_providers() -> &'static Providers {
-    static P: std::sync::OnceLock<Providers> = std::sync::OnceLock::new();
-    P.get_or_init(Providers::from_env)
-}
-
 fn worker_enabled() -> bool {
-    !matches!(std::env::var("FISCAL_WORKER").as_deref(), Ok("0" | "false"))
+    cfg!(test) && !matches!(std::env::var("FISCAL_WORKER").as_deref(), Ok("0" | "false"))
 }
 
 /// Envía ya lo pendiente, sin esperar el ciclo: se llama al terminar una
@@ -574,7 +535,7 @@ pub fn kick(pool: &PgPool) {
     }
     let pool = pool.clone();
     tokio::spawn(async move {
-        if let Err(e) = process_due(&pool, env_providers(), 20).await {
+        if let Err(e) = process_due(&pool, 20).await {
             tracing::error!(error = %e, "falló el envío inmediato de documentos fiscales");
         }
     });
@@ -585,12 +546,11 @@ pub fn spawn_worker(pool: PgPool) {
     if !worker_enabled() {
         return;
     }
-    let providers = env_providers().clone();
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(10));
         loop {
             tick.tick().await;
-            if let Err(e) = process_due(&pool, &providers, 20).await {
+            if let Err(e) = process_due(&pool, 20).await {
                 tracing::error!(error = %e, "falló el ciclo de facturación electrónica");
             }
         }
@@ -605,7 +565,11 @@ pub fn router() -> Router<AppState> {
         .route("/v1/fiscal/documents", get(list_documents))
         .route("/v1/fiscal/documents/{id}/retry", post(retry_document))
         .route("/v1/fiscal/orders/{order_id}", get(order_document))
+        .route("/v1/fiscal/preview", post(preview))
         .route("/v1/fiscal/test", post(test_connection))
+        .route("/v1/fiscal/issuer", get(dian_worker::get_issuer).put(dian_worker::put_issuer))
+        .route("/v1/fiscal/resolutions", get(dian_worker::list_resolutions).post(dian_worker::create_resolution))
+        .route("/v1/fiscal/certificates", get(dian_worker::list_certificates).post(dian_worker::upload_certificate))
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
@@ -624,7 +588,6 @@ pub struct FiscalSettings {
     pub branch_id: Uuid,
     pub provider: String,
     pub enabled: bool,
-    pub provider_client_id: Option<String>,
     pub pos_address: Option<String>,
     pub pos: Option<Numbering>,
     pub credit_notes: Option<Numbering>,
@@ -667,21 +630,22 @@ pub async fn settings(
 ) -> ApiResult<FiscalSettings> {
     let (scope, mut tx) = tenancy::begin_in_branch(pool, claims, branch).await?;
     scope.require(Action::Read)?;
-    let s: Option<(String, bool, Option<String>, Option<String>)> =
-        sqlx::query_as("select provider, enabled, provider_client_id, pos_address from fiscal_settings where branch_id = $1")
+    let s: Option<(String, bool, Option<String>)> =
+        sqlx::query_as("select provider, enabled, pos_address from fiscal_settings where branch_id = $1")
             .bind(branch)
             .fetch_optional(&mut *tx)
             .await?;
     let pos = numbering(&mut tx, branch, "POS").await?;
     let credit_notes = numbering(&mut tx, branch, "DEVOLUCION").await?;
     tx.commit().await?;
-    let (provider, enabled, provider_client_id, pos_address) =
-        s.unwrap_or(("SIMULADO".into(), false, None, None));
+    let (provider, enabled, pos_address) = s.unwrap_or(("NEXA".into(), false, None));
+    let simulation = cfg!(test) && provider == "SIMULADO";
+    let provider = if simulation { provider } else { "NEXA".into() };
+    let enabled = simulation && enabled;
     Ok(FiscalSettings {
         branch_id: branch,
         provider,
         enabled,
-        provider_client_id,
         pos_address,
         pos,
         credit_notes,
@@ -689,8 +653,8 @@ pub async fn settings(
 }
 
 fn validate(s: &FiscalSettings) -> ApiResult<()> {
-    if !matches!(s.provider.as_str(), "SIMULADO" | "MATIAS") {
-        return Err(error::validation("provider debe ser SIMULADO o MATIAS"));
+    if !(cfg!(test) && s.provider == "SIMULADO") && (s.provider != "NEXA" || s.enabled) {
+        return Err(error::validation("La emisión electrónica de NEXA aún no está habilitada"));
     }
     for (name, n) in [("pos", &s.pos), ("credit_notes", &s.credit_notes)] {
         let Some(n) = n else { continue };
@@ -718,17 +682,6 @@ fn validate(s: &FiscalSettings) -> ApiResult<()> {
                 "{name}: el próximo número está fuera del rango autorizado"
             )));
         }
-    }
-    if s.enabled
-        && s.provider == "MATIAS"
-        && s.pos
-            .as_ref()
-            .and_then(|p| p.resolution_number.as_ref())
-            .is_none()
-    {
-        return Err(error::validation(
-            "para enviar a MATIAS falta la resolución de numeración POS",
-        ));
     }
     Ok(())
 }
@@ -773,16 +726,15 @@ pub async fn save_settings(
         return Err(ApiError::Domain(DomainError::Forbidden));
     }
     sqlx::query(
-        "insert into fiscal_settings (tenant_id, branch_id, provider, enabled, provider_client_id, pos_address)
-         values ($1, $2, $3, $4, $5, $6)
+        "insert into fiscal_settings (tenant_id, branch_id, provider, enabled, pos_address)
+         values ($1, $2, $3, $4, $5)
          on conflict (branch_id) do update set provider = excluded.provider, enabled = excluded.enabled,
-            provider_client_id = excluded.provider_client_id, pos_address = excluded.pos_address, updated_at = now()",
+            pos_address = excluded.pos_address, updated_at = now()",
     )
     .bind(scope.tenant)
     .bind(s.branch_id)
     .bind(&s.provider)
     .bind(s.enabled)
-    .bind(s.provider_client_id.as_deref().map(str::trim).filter(|c| !c.is_empty()))
     .bind(s.pos_address.as_deref().map(str::trim).filter(|c| !c.is_empty()))
     .execute(&mut *tx)
     .await?;
@@ -881,6 +833,15 @@ pub async fn retry(pool: &PgPool, claims: &crate::auth::Claims, id: Uuid) -> Api
     if !scope.is_admin() {
         return Err(ApiError::Domain(DomainError::Forbidden));
     }
+    // T-32 (PERM-02): Evaluar existencia bajo RLS (404) antes de responder 409 por emisión desactivada.
+    let exists: bool = sqlx::query_scalar("select exists(select 1 from fiscal_documents where id = $1)")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    if !exists {
+        return Err(ApiError::Domain(DomainError::NotFound));
+    }
+    if !cfg!(test) { return Err(error::state("Emisión electrónica desactivada")); }
     let n = sqlx::query(
         "update fiscal_documents
             set status_id = public.tipo_id('DOCF', 'PENDIENTE'), attempts = 0, next_attempt_at = now(), updated_at = now()
@@ -979,24 +940,274 @@ async fn order_document(
     ))
 }
 
+/// T-02 + T-17: Congela un snapshot fiscal inmutable de la venta dentro de la misma transacción SQL
+/// que confirma el pago: emisor, adquirente, líneas (con tax_code y free_of_charge), propina voluntaria
+/// (excluida del valor fiscal a pagar), pagos y verificación de la tolerancia DIAN por grupo.
+pub(crate) async fn snapshot_order_tx(
+    tx: &mut Tx<'_>,
+    order_id: Uuid,
+    prefix: &str,
+    number: i64,
+    dian_doc_code: &str,
+) -> Result<serde_json::Value, sqlx::Error> {
+    let issuer: Option<(String, Option<String>, Option<String>, Option<String>, Option<bool>)> =
+        sqlx::query_as(
+            "select t.name, t.business_name, t.nit, t.dv::text, t.iva_responsible
+               from orders o
+               join tenants t on t.id = o.tenant_id
+              where o.id = $1",
+        )
+        .bind(order_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+
+    let order_totals: (Decimal, Decimal, Decimal, Decimal, Decimal) = sqlx::query_as(
+        "select o.subtotal,
+                coalesce((select sum(oi.discount_manual + oi.discount_promotion + oi.discount_order + oi.discount_coupon)
+                            from order_items oi where oi.order_id = o.id), 0),
+                coalesce((select sum(oi.tax_amount) from order_items oi where oi.order_id = o.id), 0),
+                coalesce(o.tip_amount, 0),
+                o.total_amount
+           from orders o
+          where o.id = $1",
+    )
+    .bind(order_id)
+    .fetch_one(&mut **tx)
+    .await?;
+
+    let customer = load_customer(tx, order_id).await?;
+
+    let item_rows: Vec<(String, String, Decimal, Decimal, Decimal, String, Decimal, Decimal)> =
+        sqlx::query_as(
+            "select coalesce(p.sku, left(coalesce(oi.product_id::text, 'LIBRE'), 8)),
+                    coalesce(oi.custom_name, p.name, 'Producto'),
+                    oi.qty, oi.unit_price, oi.line_total,
+                    coalesce(oi.tax_code, '01'), oi.tax_rate, oi.tax_amount
+               from order_items oi
+               left join products p on p.id = oi.product_id
+              where oi.order_id = $1 and oi.line_total >= 0
+              order by oi.created_at, oi.id",
+        )
+        .bind(order_id)
+        .fetch_all(&mut **tx)
+        .await?;
+
+    let payment_rows: Vec<(String, Decimal)> = sqlx::query_as(
+        "select t.tima_codigo, p.amount
+           from payments p
+           join tbl_tipos_maestra t on t.tima_id = p.method_id
+          where p.order_id = $1
+          order by p.created_at",
+    )
+    .bind(order_id)
+    .fetch_all(&mut **tx)
+    .await?;
+
+    let (subtotal, discount_amount, tax_amount, tip_amount, total_amount) = order_totals;
+    let fiscal_payable = (total_amount - tip_amount).max(Decimal::ZERO);
+    let now_bogota = chrono::Utc::now().with_timezone(&bogota_offset());
+
+    // Tolerancia DIAN (FEV 1.9 sec. 13.3) por grupo (tributo, tarifa).
+    let mut groups: std::collections::BTreeMap<(String, String), (Decimal, Decimal, Decimal)> =
+        Default::default();
+    for (_, _, _, _, lt, code, rate, tax) in &item_rows {
+        let g = groups.entry((code.clone(), rate.to_string())).or_default();
+        g.0 += *lt;
+        g.1 += *tax;
+        g.2 = *rate;
+    }
+    let tolerance_ok = groups.values().all(|(base, sum_tax, rate)| {
+        crate::money::within_dian_tax_tolerance(*sum_tax, *base, *rate)
+    });
+
+    let lines_json: Vec<serde_json::Value> = item_rows
+        .into_iter()
+        .map(
+            |(code, description, qty, unit_price, line_total, tax_code, tax_rate, tax_amount)| {
+                serde_json::json!({
+                    "code": code,
+                    "description": description,
+                    "qty": qty.to_string(),
+                    "unit_price": unit_price.to_string(),
+                    "line_total": line_total.to_string(),
+                    "tax_code": tax_code,
+                    "tax_rate": tax_rate.to_string(),
+                    "tax_amount": tax_amount.to_string(),
+                    "free_of_charge": line_total.is_zero(),
+                })
+            },
+        )
+        .collect();
+
+    let payments_json: Vec<serde_json::Value> = payment_rows
+        .into_iter()
+        .map(|(method, amount)| serde_json::json!({ "method": method, "amount": amount.to_string() }))
+        .collect();
+
+    let issuer_json = issuer.map(|(name, business_name, nit, dv, iva_responsible)| {
+        serde_json::json!({
+            "name": name,
+            "business_name": business_name,
+            "nit": nit,
+            "dv": dv,
+            "iva_responsible": iva_responsible,
+        })
+    });
+
+    let customer_json = customer.map(|c| {
+        serde_json::json!({
+            "name": c.name,
+            "doc_type": c.doc_type,
+            "doc_number": c.doc_number,
+            "email": c.email,
+        })
+    });
+
+    Ok(serde_json::json!({
+        "schema_version": 1,
+        "dian_doc_code": dian_doc_code,
+        "prefix": prefix,
+        "number": number,
+        "issue_date": now_bogota.format("%Y-%m-%d").to_string(),
+        "issue_time": now_bogota.format("%H:%M:%S%:z").to_string(),
+        "issuer": issuer_json,
+        "customer": customer_json,
+        "lines": lines_json,
+        "payments": payments_json,
+        "tax_tolerance_ok": tolerance_ok,
+        "totals": {
+            "subtotal": subtotal.to_string(),
+            "discount_amount": discount_amount.to_string(),
+            "tax_amount": tax_amount.to_string(),
+            "tip_amount": tip_amount.to_string(),
+            "fiscal_payable_amount": fiscal_payable.to_string(),
+            "order_total_with_tip": total_amount.to_string(),
+        }
+    }))
+}
+
+/// T-02: Congela el snapshot inmutable de una Nota Crédito / Devolución al crearla.
+pub(crate) async fn snapshot_refund_tx(
+    tx: &mut Tx<'_>,
+    refund_id: Uuid,
+    order_id: Uuid,
+    prefix: &str,
+    number: i64,
+) -> Result<serde_json::Value, sqlx::Error> {
+    let ref_row: (Option<String>, Option<String>, Decimal, Decimal, Decimal) = sqlx::query_as(
+        "select reason, method, subtotal, tax_amount, total from refunds where id = $1",
+    )
+    .bind(refund_id)
+    .fetch_one(&mut **tx)
+    .await?;
+
+    let customer = load_customer(tx, order_id).await?;
+    let rows: Vec<(String, String, Decimal, Decimal, String, Decimal, Decimal)> = sqlx::query_as(
+        "select coalesce(p.sku, left(coalesce(oi.product_id::text, 'LIBRE'), 8)),
+                coalesce(oi.custom_name, p.name, 'Producto'),
+                ri.qty, ri.line_total, coalesce(oi.tax_code, '01'), oi.tax_rate, ri.tax_amount
+           from refund_items ri
+           join order_items oi on oi.id = ri.order_item_id
+           left join products p on p.id = oi.product_id
+          where ri.refund_id = $1 and ri.line_total >= 0",
+    )
+    .bind(refund_id)
+    .fetch_all(&mut **tx)
+    .await?;
+
+    let (reason, method, subtotal, tax_amount, total) = ref_row;
+    let now_bogota = chrono::Utc::now().with_timezone(&bogota_offset());
+
+    let lines_json: Vec<serde_json::Value> = rows
+        .into_iter()
+        .map(|(code, description, qty, line_total, tax_code, tax_rate, tax_amount)| {
+            serde_json::json!({
+                "code": code,
+                "description": description,
+                "qty": qty.to_string(),
+                "line_total": line_total.to_string(),
+                "tax_code": tax_code,
+                "tax_rate": tax_rate.to_string(),
+                "tax_amount": tax_amount.to_string(),
+                "free_of_charge": line_total.is_zero(),
+            })
+        })
+        .collect();
+
+    Ok(serde_json::json!({
+        "schema_version": 1,
+        "dian_doc_code": "91",
+        "prefix": prefix,
+        "number": number,
+        "issue_date": now_bogota.format("%Y-%m-%d").to_string(),
+        "issue_time": now_bogota.format("%H:%M:%S%:z").to_string(),
+        "reason": reason.unwrap_or_else(|| "Devolución".into()),
+        "method": method.unwrap_or_else(|| "EFECTIVO".into()),
+        "customer": customer.map(|c| serde_json::json!({
+            "name": c.name,
+            "doc_type": c.doc_type,
+            "doc_number": c.doc_number,
+            "email": c.email,
+        })),
+        "lines": lines_json,
+        "totals": {
+            "subtotal": subtotal.to_string(),
+            "tax_amount": tax_amount.to_string(),
+            "total": total.to_string(),
+        }
+    }))
+}
+
+/// Zona horaria oficial de Colombia (UTC-5, sin horario de verano).
+pub(crate) fn bogota_offset() -> chrono::FixedOffset {
+    chrono::FixedOffset::west_opt(5 * 3600).expect("UTC-5 offset is valid")
+}
+
+/// Fecha calendario en hora oficial colombiana (America/Bogota).
+pub(crate) fn bogota_date(ts: DateTime<Utc>) -> NaiveDate {
+    ts.with_timezone(&bogota_offset()).date_naive()
+}
+
 /// Comprueba que el proveedor de la sede responde con las credenciales del backend.
 async fn test_connection(
     State(state): State<AppState>,
     user: AuthUser,
     Query(q): Query<BranchQuery>,
 ) -> ApiResult<Json<serde_json::Value>> {
+    // T-24: diagnóstico fiscal solo para administradores del negocio.
+    {
+        let (scope, tx) = tenancy::begin_in_branch(&state.pool, &user.claims, q.branch_id).await?;
+        if !scope.is_admin() {
+            return Err(ApiError::Domain(DomainError::Forbidden));
+        }
+        tx.commit().await?;
+    }
     let s = settings(&state.pool, &user.claims, q.branch_id).await?;
     let (ok, message) = match s.provider.as_str() {
         "SIMULADO" => (
             true,
             "Modo simulado: no se envía nada a la DIAN.".to_string(),
         ),
-        _ => match &env_providers().matias {
-            None => (false, "Falta MATIAS_API_TOKEN en el backend.".to_string()),
-            Some(m) => m.ping(s.provider_client_id.as_deref()).await,
-        },
+        _ => (false, "Emisión directa aún no habilitada.".to_string()),
     };
     Ok(Json(
         serde_json::json!({ "ok": ok, "provider": s.provider, "message": message }),
     ))
+}
+
+async fn preview(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Query(q): Query<BranchQuery>,
+    Body(input): Body<cufe::invoice_xml::Preview>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let (scope, mut tx) = tenancy::begin_in_branch(&state.pool, &user.claims, q.branch_id).await?;
+    if !scope.is_admin() {
+        return Err(ApiError::Domain(DomainError::Forbidden));
+    }
+    let issuer = sqlx::query_as::<_, crate::settings::BusinessInfo>(
+        "select name, business_name, nit, dv::text as dv, iva_responsible from tenants where id = $1"
+    ).bind(scope.tenant).fetch_one(&mut *tx).await?;
+    tx.commit().await?;
+    cufe::invoice_xml::preview(&issuer, &input).map(Json).map_err(error::validation)
 }

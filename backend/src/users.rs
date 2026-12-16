@@ -28,6 +28,7 @@ pub struct TenantUser {
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct Invitation {
+    pub access_code: Uuid,
     pub id: Uuid,
     pub email: String,
     pub full_name: String,
@@ -85,7 +86,7 @@ pub async fn list_users(pool: &PgPool, claims: &Claims) -> Result<UsersListRespo
 
     let invitations = sqlx::query_as::<_, Invitation>(
         "select i.id, i.email, i.full_name, i.branch_id, b.name as branch_name,
-                t.tima_codigo as role, t.tima_nombre as role_name, i.status, i.created_at
+                t.tima_codigo as role, t.tima_nombre as role_name, i.status, i.created_at, i.access_code
            from invitations i
            left join branches b on b.id = i.branch_id
            join tbl_tipos_maestra t on t.tima_id = i.role_id
@@ -172,7 +173,7 @@ pub async fn invite_user(
          values ($1, $2, $3, $4, $5, 'PENDIENTE', $6, now())
          on conflict (tenant_id, email)
          do update set branch_id = excluded.branch_id, full_name = excluded.full_name,
-                       role_id = excluded.role_id, status = 'PENDIENTE', created_at = now()
+                       role_id = excluded.role_id, access_code = gen_random_uuid(), status = 'PENDIENTE', created_at = now()
          returning id",
     )
     .bind(scope.tenant)
@@ -202,7 +203,7 @@ pub async fn invite_user(
 
     let inv = sqlx::query_as::<_, Invitation>(
         "select i.id, i.email, i.full_name, i.branch_id, b.name as branch_name,
-                t.tima_codigo as role, t.tima_nombre as role_name, i.status, i.created_at
+                t.tima_codigo as role, t.tima_nombre as role_name, i.status, i.created_at, i.access_code
            from invitations i
            left join branches b on b.id = i.branch_id
            join tbl_tipos_maestra t on t.tima_id = i.role_id

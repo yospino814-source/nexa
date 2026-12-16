@@ -1,0 +1,288 @@
+{
+  "name": "NEXA Redis · prueba manual aislada",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "data message extraction",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const sender = $json.sender ?? 'demo';\nif (typeof sender !== 'string' || !sender.trim()) throw new Error('Remitente vacío');\nreturn {json: {sender: 'nexa:test:' + $execution.id + ':' + sender, message_id:'demo-1', final_message:'hola', data_time:new Date().toISOString()}};"
+      },
+      "position": [
+        235,
+        0
+      ]
+    },
+    {
+      "name": "Buffer",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "parameters": {
+        "operation": "push",
+        "list": "={{ $('data message extraction').item.json.sender }}",
+        "messageData": "={{ JSON.stringify(\n{\n\"message\": $json.final_message ,\n\"message_id\":  $json.message_id ,\n\"data_time\": $json.data_time ,\n}\n) }}",
+        "tail": true
+      },
+      "position": [
+        470,
+        0
+      ]
+    },
+    {
+      "name": "Get Buffer Data",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "parameters": {
+        "operation": "get",
+        "propertyName": "message",
+        "key": "={{ $('data message extraction').item.json.sender }}",
+        "options": {}
+      },
+      "position": [
+        705,
+        0
+      ]
+    },
+    {
+      "name": "Validar lote",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "if (!Array.isArray($json.message) || !$json.message.length) return null;\nreturn {json:$json};"
+      },
+      "position": [
+        940,
+        0
+      ]
+    },
+    {
+      "name": "Switch",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ JSON.parse(\n$json.message.last()\n).message_id }}",
+                    "rightValue": "={{ $('data message extraction').item.json.message_id }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEquals"
+                    },
+                    "id": "a5f9e03f-ad10-425d-8a6a-e53840fc1eb9"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ignorar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "93228822-cf43-45e0-bcc6-34cc16435748",
+                    "leftValue": "={{ JSON.parse( $json.message.last() ).data_time }}",
+                    "rightValue": "={{ $now.minus({seconds:7}).toISO() }}",
+                    "operator": {
+                      "type": "dateTime",
+                      "operation": "before"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "continuar"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Esperar"
+        }
+      },
+      "position": [
+        1175,
+        0
+      ]
+    },
+    {
+      "name": "Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.2,
+      "parameters": {
+        "amount": 7,
+        "unit": "seconds"
+      },
+      "position": [
+        1410,
+        230
+      ]
+    },
+    {
+      "name": "concatenar",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a94d6b1c-b705-49c0-ad2d-b2a0c8df7873",
+              "name": "concat_message",
+              "value": "={{ $json.message.map(m=> JSON.parse(m).message).join('\\n') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "position": [
+        1645,
+        0
+      ]
+    },
+    {
+      "name": "Entrega simulada",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return {json:{respuestas:1, texto:$json.concat_message}};"
+      },
+      "position": [
+        1880,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Manual": {
+      "main": [
+        [
+          {
+            "node": "data message extraction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "data message extraction": {
+      "main": [
+        [
+          {
+            "node": "Buffer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buffer": {
+      "main": [
+        [
+          {
+            "node": "Get Buffer Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Buffer Data": {
+      "main": [
+        [
+          {
+            "node": "Validar lote",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar lote": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [],
+        [
+          {
+            "node": "concatenar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Get Buffer Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "concatenar": {
+      "main": [
+        [
+          {
+            "node": "Entrega simulada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

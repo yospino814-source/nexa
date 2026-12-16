@@ -26,13 +26,13 @@ function safeNext(next: string | null): string | null {
 
 function loginErrorMessage(err: unknown): string {
   if (err instanceof ApiError) {
-    if (err.code === "EMAIL_NOT_VERIFIED") return "Confirmá tu correo antes de entrar (revisá tu bandeja).";
+    if (err.code === "EMAIL_NOT_VERIFIED") return "Confirma tu correo antes de entrar (revisa tu bandeja).";
     if (err.code === "CAPTCHA_REQUIRED" || err.code === "CAPTCHA_FAILED") return err.message;
     if (err.status === 429) return "Demasiados intentos fallidos. Tu cuenta está bloqueada temporalmente (15 minutos).";
     if (err.status === 401) return "Email o contraseña incorrectos";
     return err.message || "No se pudo iniciar sesión.";
   }
-  return "No se pudo conectar. Revisá tu conexión.";
+  return "No se pudo conectar. Revisa tu conexión.";
 }
 
 /** Pantalla 11: iniciar sesión (+ elegir sucursal si trabaja en varias). */
@@ -70,7 +70,7 @@ export function LoginScreen() {
     let active = true;
     authVerifyEmail(verifyToken)
       .then(() => {
-        if (active) setVerifiedNotice("Correo confirmado. Ya podés iniciar sesión.");
+        if (active) setVerifiedNotice("Correo confirmado. Ya puedes iniciar sesión.");
       })
       .catch((err: unknown) => {
         if (active) setError(loginErrorMessage(err));
@@ -98,7 +98,7 @@ export function LoginScreen() {
 
     const trimmedEmail = email.trim();
     if (CAPTCHA_ENABLED && !captchaToken) {
-      setError("Esperá un momento: estamos verificando que no seas un robot.");
+      setError("Espera un momento: estamos verificando que no seas un robot.");
       setSubmitting(false);
       return;
     }
@@ -148,11 +148,11 @@ export function LoginScreen() {
   async function forgotPassword() {
     if (!AUTH_ENABLED) return;
     if (!email.trim()) {
-      setError("Escribí tu email y tocá de nuevo “¿Olvidaste tu contraseña?”.");
+      setError("Escribe tu email y toca de nuevo “¿Olvidaste tu contraseña?”.");
       return;
     }
     if (CAPTCHA_ENABLED && !captchaToken) {
-      setError("Esperá un momento: estamos verificando que no seas un robot.");
+      setError("Espera un momento: estamos verificando que no seas un robot.");
       return;
     }
     setError(null);
@@ -178,7 +178,7 @@ export function LoginScreen() {
             Entrar al demo
           </Link>
           <p className="text-center text-sm text-slate-500">
-            ¿No tenés cuenta?{" "}
+            ¿No tienes cuenta?{" "}
             <Link href="/registro" className="font-semibold text-brand hover:underline">
               Crear cuenta
             </Link>
@@ -190,7 +190,7 @@ export function LoginScreen() {
 
   if (signedIn && status === "choose-branch") {
     return (
-      <AuthShell title="¿Dónde vas a trabajar hoy?" subtitle="Elegí la sucursal para esta sesión">
+      <AuthShell title="¿Dónde vas a trabajar hoy?" subtitle="Elige la sucursal para esta sesión">
         <BranchPicker onChosen={(id) => goHome(id)} />
       </AuthShell>
     );
@@ -198,7 +198,7 @@ export function LoginScreen() {
 
   if (resetSent) {
     return (
-      <AuthShell title="Revisá tu correo">
+      <AuthShell title="Revisa tu correo">
         <div className="space-y-5 text-center">
           <MailCheck className="mx-auto size-12 rounded-2xl bg-teal-50 p-2.5 text-brand" />
           <p className="text-slate-600">
@@ -213,7 +213,7 @@ export function LoginScreen() {
   }
 
   return (
-    <AuthShell title="Bienvenido de nuevo" subtitle="Entrá para seguir vendiendo">
+    <AuthShell title="Bienvenido de nuevo" subtitle="Entra para seguir vendiendo">
       <form onSubmit={submit} className="space-y-5" noValidate>
         {verifiedNotice && (
           <p className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
@@ -236,7 +236,7 @@ export function LoginScreen() {
             )}
             {resendDone && (
               <p className="text-xs font-normal text-rose-800">
-                Te enviamos un correo nuevo. Revisá tu bandeja y la carpeta de spam.
+                Te enviamos un correo nuevo. Revisa tu bandeja y la carpeta de spam.
               </p>
             )}
           </div>
@@ -310,7 +310,7 @@ export function LoginScreen() {
         </button>
 
         <p className="text-center text-sm text-slate-500">
-          ¿No tenés cuenta?{" "}
+          ¿No tienes cuenta?{" "}
           <Link href="/registro" className="font-semibold text-brand hover:underline">
             Crear cuenta
           </Link>

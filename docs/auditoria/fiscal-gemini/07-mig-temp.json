@@ -1,0 +1,21 @@
+{
+  "emptyDb": {
+    "migrationsApplied": 36,
+    "status": "PASS",
+    "rls": [
+      "branches=true",
+      "customers=true",
+      "document_sequences=true",
+      "fiscal_documents=true",
+      "fiscal_settings=true",
+      "orders=true",
+      "tenants=true"
+    ]
+  },
+  "historicalDb": {
+    "status": "PASS",
+    "afterSettings": "NEXA|false|NULL",
+    "preservedHistoricalDoc": "HIST-42|ACEPTADO|MATIAS|96",
+    "checkConstraintBlocksNexaEnabled": true
+  }
+}

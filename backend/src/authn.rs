@@ -56,6 +56,8 @@ pub struct AuthnConfig {
     turnstile_secret: Option<String>,
     /// Solo desarrollo: confirma el correo al registrarse (sin enviar nada).
     pub auto_verify_email: bool,
+    // Permite entrar sin acreditar la propiedad del correo.
+    password_only: bool,
     /// Solo desarrollo: escribe los enlaces en el log si no hay servicio de correo.
     log_links: bool,
     cookie_secure: bool,
@@ -72,6 +74,10 @@ fn env_opt(name: &str) -> Option<String> {
 }
 
 impl AuthnConfig {
+    fn verification_required(&self) -> bool {
+        !self.password_only && !self.auto_verify_email
+    }
+
     pub fn from_env() -> Self {
         let http = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(8))
@@ -86,6 +92,7 @@ impl AuthnConfig {
             mail_from: env_opt("MAIL_FROM").unwrap_or_else(|| "Nexa POS <no-responder@localhost>".into()),
             turnstile_secret: env_opt("TURNSTILE_SECRET_KEY"),
             auto_verify_email: env_flag("AUTH_AUTO_VERIFY_EMAIL"),
+            password_only: env_flag("AUTH_PASSWORD_ONLY"),
             log_links: env_flag("AUTH_LOG_LINKS"),
             // Seguro por defecto: solo se apaga en desarrollo sin HTTPS.
             cookie_secure: std::env::var("AUTH_COOKIE_SECURE").map_or(true, |v| v != "0"),
@@ -112,6 +119,7 @@ impl AuthnConfig {
             mail_from: "Nexa <test@localhost>".into(),
             turnstile_secret: None,
             auto_verify_email: false,
+            password_only: false,
             log_links: false,
             cookie_secure: false,
             cookie_path: "/api/v1/auth".into(),
@@ -431,7 +439,7 @@ pub async fn register(
         .bind(&email)
         .bind(name)
         .bind(&hash)
-        .bind(cfg.auto_verify_email)
+        .bind(cfg.auto_verify_email && !cfg.password_only)
         .fetch_one(pool)
         .await
         .map_err(|err| match &err {
@@ -444,7 +452,7 @@ pub async fn register(
             _ => ApiError::from(err),
         })?;
 
-    let verify_token = if cfg.auto_verify_email {
+    let verify_token = if !cfg.verification_required() {
         None
     } else {
         let token = random_token();
@@ -552,7 +560,7 @@ pub async fn login(
         return Err(bad_credentials());
     }
     let row = row.expect("cuenta conocida");
-    if !row.out_confirmed {
+    if !row.out_confirmed && !cfg.password_only {
         return Err(coded(
             StatusCode::FORBIDDEN,
             "EMAIL_NOT_VERIFIED",
@@ -675,7 +683,7 @@ pub async fn resend_verification(
     let Some(user) = user_by_email(pool, &email).await? else {
         return Ok(None);
     };
-    if user.out_confirmed {
+    if user.out_confirmed || cfg.password_only {
         return Ok(None);
     }
     let token = random_token();
@@ -763,7 +771,7 @@ async fn register_handler(
     register(&state.pool, &state.authn, req, ip.as_deref()).await?;
     Ok((
         StatusCode::CREATED,
-        Json(json!({ "status": "ok", "verification_required": !state.authn.auto_verify_email })),
+        Json(json!({ "status": "ok", "verification_required": state.authn.verification_required() })),
     ))
 }
 
@@ -851,6 +859,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn password_only_does_not_assert_mailbox_ownership() {
+        crate::auth::init_crypto();
+        let mut cfg = AuthnConfig::for_tests();
+        assert!(cfg.verification_required());
+        cfg.password_only = true;
+        assert!(!cfg.verification_required());
+        assert!(!cfg.auto_verify_email);
+    }
+
+    #[test]
     fn tokens_are_random_and_hashed() {
         let a = random_token();
         let b = random_token();
@@ -915,9 +933,6 @@ mod tests {
     #[tokio::test]
     async fn authn_end_to_end() {
         crate::auth::init_crypto();
-        let Some(admin) = crate::test_support::admin_pool().await else {
-            return;
-        };
         let Some(app) = crate::test_support::app_pool().await else {
             return;
         };
@@ -971,6 +986,26 @@ mod tests {
         )
         .await;
         assert!(unverified.is_err());
+        let mut direct = cfg.clone();
+        direct.password_only = true;
+        for (password, expected) in [("incorrecta", false), ("clave-inicial-1", true)] {
+            let result = login(
+                &app,
+                &direct,
+                &jwt,
+                LoginRequest {
+                    email: email.clone(),
+                    password: password.into(),
+                    remember: Some(false),
+                    captcha_token: None,
+                },
+                Some("10.0.0.2"),
+                Some("test-agent"),
+            )
+            .await;
+            assert_eq!(result.is_ok(), expected);
+        }
+        assert!(!user_by_email(&app, &email).await.unwrap().unwrap().out_confirmed);
 
         // 3. Verificar correo (y un segundo uso del mismo enlace falla).
         verify_email(&app, &verify_tok).await.expect("verify_email");
@@ -1079,17 +1114,5 @@ mod tests {
         .expect("login nueva clave");
         logout(&app, &s4.refresh_token).await.expect("logout");
         assert!(refresh(&app, &jwt, &s4.refresh_token).await.is_err());
-
-        // Limpieza del usuario de prueba.
-        sqlx::query("delete from public.login_attempts where email = $1")
-            .bind(&email)
-            .execute(&admin)
-            .await
-            .ok();
-        sqlx::query("delete from auth.users where id = $1")
-            .bind(reg.user_id)
-            .execute(&admin)
-            .await
-            .ok();
     }
 }

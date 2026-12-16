@@ -89,7 +89,7 @@ export function ReviewStep({
   const blockers: string[] = [];
   if (missing > 0) blockers.push(missing === 1 ? "Falta elegir 1 producto." : `Faltan elegir ${missing} productos.`);
   if (kept.length === 0) blockers.push("Quitaste todas las líneas.");
-  if (!supplierOk) blockers.push("Elegí el proveedor.");
+  if (!supplierOk) blockers.push("Elige el proveedor.");
   if (duplicatePurchase) blockers.push("Esta factura ya entró antes.");
   if (kept.some((d) => !(Number(d.qty) > 0))) blockers.push("Hay cantidades en cero.");
 
@@ -183,7 +183,7 @@ export function ReviewStep({
               </span>
             )}
             {squared === false && invoiceTotal != null && (
-              <small>No cuadra por {formatCOP(Math.abs(sum - invoiceTotal))}. Revisá cantidades.</small>
+              <small>No cuadra por {formatCOP(Math.abs(sum - invoiceTotal))}. Revisa cantidades.</small>
             )}
             {squared && <small>Cuadra con la factura.</small>}
           </div>
@@ -192,7 +192,7 @@ export function ReviewStep({
 
       {/* Avisos */}
       {doc.duplicate_of && (
-        <p className="mxnotice warn">Esta factura ya se había subido. Seguís con la misma, no se crea otra.</p>
+        <p className="mxnotice warn">Esta factura ya se había subido. Sigues con la misma, no se crea otra.</p>
       )}
       {duplicatePurchase && (
         <p className="mxnotice bad">
@@ -291,7 +291,7 @@ export function ReviewStep({
                   value={supplier.supplierId}
                   onChange={(e) => setSupplier({ mode: "existing", supplierId: e.target.value })}
                 >
-                  <option value="">Elegí un proveedor…</option>
+                  <option value="">Elige un proveedor…</option>
                   {(suppliers ?? [])
                     .filter((s) => s.active)
                     .map((s) => (

@@ -209,7 +209,7 @@ export function NxTable({
   isEmpty,
   cols,
 }: {
-  /** Celdas `<th>`; si van en un fragmento, pasá `cols`. */
+  /** Celdas `<th>`; si van en un fragmento, pasa `cols`. */
   head: ReactNode;
   cols?: number;
   children?: ReactNode;

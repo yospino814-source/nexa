@@ -1,5 +1,19 @@
 # Automatizaciones NEXI en n8n
 
+## Prueba de segunda lectura y recuperación
+
+El archivo `soporte-redis.json` reproduce únicamente el tramo de agrupación de la versión `1ccc9c73-9ec1-4ec2-ae2d-b5ce9552c518` en un flujo manual. No tiene webhook, credenciales, agente ni entrega real. Importarlo solo en un entorno aislado con Redis desechable. Usa una clave por ejecución y deja los datos sintéticos en esa instancia. Desde la raíz de NEXA, ejecutar `node --test despliegue/n8n/soporte-redis.test.mjs`.
+
+En la copia, Buffer y Get Buffer Data usan la referencia al remitente original. Validar que haya dos lecturas con la misma clave tras Wait y que la salida sea una única entrega simulada. Si falla con la clave presente, revisar el tipo de dato y el error del nodo antes de aplicar cambios al flujo activo. Una lista vacía detiene la rama.
+
+El nodo Redis v1 disponible no permite reservar atómicamente una lista condicionada al último identificador. No trasladar el borrado completo del flujo activo a la copia. Para evaluar el piloto PostgreSQL, usar `node despliegue/n8n/probar-lotes.mjs` con Docker local y PostgreSQL 17. La consulta de solo lectura `revisar-lotes.sql` devuelve el número de secuencia de cabecera, estado y tamaño de los lotes sin confirmar. Excluye los ya confirmados, incluidos sus mensajes agrupados.
+
+- `pendiente` puede estar aún dentro de la espera. Comprobar la ejecución antes de intervenir.
+- `reservado_sin_respuesta` requiere comprobar que el trabajador terminó. No liberar una reserva activa.
+- `conciliar_entrega` exige verificar primero el resultado en el proveedor por identificador. Si la entrega sigue siendo incierta, mantener el lote en revisión sin reenviarlo.
+
+Antes de publicar cualquier versión, conservar la anterior y comprobar que solo un consumidor recibe cada evento. Si aparecen duplicados, detener la entrega, conservar los pendientes y reconciliarlos antes de restaurar el consumidor anterior.
+
 El [piloto de soporte por WhatsApp](PILOTO.md) está separado del flujo activo. Los subflujos de envío y errores ya están activos. Los cuatro flujos programados de la tabla siguen sin publicarse.
 
 Instancia: https://n8n.uniguajiranfc.tech. Antes de publicar las automatizaciones pendientes, configure una identidad de integración autorizada para NEXA, un destinatario por negocio y sede, y las credenciales de Evolution. Ningún secreto se guarda en este repositorio.

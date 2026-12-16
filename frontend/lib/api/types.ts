@@ -1190,6 +1190,7 @@ export type TenantUser = {
 };
 
 export type Invitation = {
+  access_code?: string;
   id: Uuid;
   email: string;
   full_name?: string | null;
@@ -2329,7 +2330,7 @@ export type StoreWhatsappQr = {
 };
 
 /** Proveedor tecnológico de facturación electrónica de la sede. */
-export type FiscalProvider = "SIMULADO" | "MATIAS";
+export type FiscalProvider = "SIMULADO" | "NEXA";
 
 /** Resolución de numeración DIAN (POS electrónico o notas crédito). */
 export type FiscalNumbering = {
@@ -2346,8 +2347,6 @@ export type FiscalSettings = {
   branch_id: Uuid;
   provider: FiscalProvider;
   enabled: boolean;
-  /** UUID de la empresa en MATIAS (solo para casas de software). */
-  provider_client_id: string | null;
   /** Dirección del punto de venta que va en el documento. */
   pos_address: string | null;
   pos: FiscalNumbering | null;
@@ -2359,7 +2358,7 @@ export type FiscalDocument = {
   id: Uuid;
   order_id: Uuid;
   refund_id: Uuid | null;
-  doc_type: "POS" | "DEVOLUCION" | string;
+  doc_type: "POS" | "FEV_01" | "DEE_POS_20" | "NOTA_CREDITO" | "DEVOLUCION" | string;
   prefix: string;
   number: number;
   status: FiscalStatus;

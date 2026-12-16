@@ -194,7 +194,7 @@ export function CustomerDialog({
                 Asignar cliente o mesa
               </DialogTitle>
               <DialogDescription className="text-xs text-slate-500">
-                Identificá la venta con un cliente registrado o un alias temporal.
+                Identifica la venta con un cliente registrado o un alias temporal.
               </DialogDescription>
             </div>
           </div>
@@ -264,7 +264,7 @@ export function CustomerDialog({
                   <p className="text-xs">
                     {searchQuery
                       ? "No se encontraron clientes con ese criterio"
-                      : "Escribí para buscar o elegí de la lista"}
+                      : "Escribe para buscar o elige de la lista"}
                   </p>
                 </div>
               ) : (
@@ -490,7 +490,7 @@ export function CustomerDialog({
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
               />
               <p className="mt-1 text-[11px] text-slate-400">
-                Usá un alias cuando la venta no tenga un cliente con cédula o NIT registrado.
+                Usa un alias cuando la venta no tenga un cliente con cédula o NIT registrado.
               </p>
             </div>
 

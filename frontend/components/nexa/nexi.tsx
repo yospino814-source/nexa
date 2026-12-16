@@ -31,7 +31,7 @@ const BODY = "M80 30C118 30 140 50 140 78C140 106 118 124 80 124H62L40 146L46 12
 /**
  * Nexi 2.0, la asistente de Nexa: una burbuja de chat violeta con visor oscuro
  * y ojos cian. Solo cambian ojos, boca y un detalle alrededor según la
- * expresión. Desde 32 px va completa; más chica usá `simple`.
+ * expresión. Desde 32 px va completa; más chica usa `simple`.
  */
 export function Nexi({
   expr = "idle",
