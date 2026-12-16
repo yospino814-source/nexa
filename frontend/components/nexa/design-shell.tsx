@@ -359,6 +359,9 @@ export function DesignShell({ children }: { children: React.ReactNode }) {
           {nav.flatMap((section) => section.items).filter(i => i.id === "nexi" || i.id === "settings").map(i => {
             const href = i.href ?? i.children?.[0]?.href;
             if (!href) return null;
+            if (i.id === "nexi" && pathname !== "/nexi" && pathname !== "/pos") {
+              return <NexiFloat key={branchId + pathname} />;
+            }
             return <Link key={i.id} href={href} title={i.label} aria-label={i.label}
               className={`navparent${active === href ? " active" : ""}`} aria-current={active === href ? "page" : undefined}>
               {i.id === "nexi" ? <Nexi size={26} simple /> : <NavIcon name={i.icon} />}
@@ -380,7 +383,6 @@ export function DesignShell({ children }: { children: React.ReactNode }) {
         </div>
         {children}
       </div>
-      <NexiFloat />
     </div>
   );
 }

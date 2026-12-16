@@ -347,6 +347,21 @@
 }
 @media(max-height:560px){#side .sidebarfoot .navparent,#side .profilelink {min-height:32px;padding-block:4px}}
 
+/* El chat ocupa la columna de navegación, nunca la superficie de trabajo. */
+#side:has(.nexi-docked) {padding:0}
+#side:has(.nexi-docked) > :not(.sidebarfoot),
+#side .sidebarfoot:has(.nexi-docked) > :not(.nexi-docked) {display:none}
+#side .sidebarfoot:has(.nexi-docked) {height:100%;padding:0;border:0}
+.nexi-docked {overflow-wrap:anywhere}
+@media screen and (min-width:901px) {
+  #appShell[data-compact]:has(.nexi-docked) {grid-template-columns:clamp(280px,24vw,360px) minmax(0,1fr)}
+  #appShell[data-compact] #side:has(.nexi-docked) {padding:0}
+}
+@media (max-width:900px) {
+  #side:has(.nexi-docked) {width:min(360px,90vw)}
+  #side:not(.open) {visibility:hidden}
+}
+
 .nexacor-topbar>button:first-child {min-width:0;flex:1}
 .nexacor-topbar>button:first-child>span {min-width:0}
 .nexacor-topbar kbd {flex:none;white-space:nowrap}

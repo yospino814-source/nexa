@@ -66,6 +66,12 @@ export function NexiFloat() {
   const [lastFailedText, setLastFailedText] = useState<string | null>(null);
   const [navHint, setNavHint] = useState<Destino | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  function closeChat() {
+    setOpen(false);
+    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
+  }
 
   const canUseNexi = can("nexi:use") || can("reports:read");
   const storageKey = branchId ? `nexa.nexi.conv.${branchId}` : "nexa.nexi.conv.global";
@@ -171,18 +177,26 @@ export function NexiFloat() {
         <button
           type="button"
           onClick={() => setOpen(true)}
+          ref={trigger}
           aria-label="Abrir asistente NEXI"
-          className="fixed right-5 bottom-5 z-40 flex items-center gap-2 rounded-full border border-indigo-200 bg-white py-1.5 pr-4 pl-2 shadow-lg transition hover:-translate-y-0.5 hover:shadow-xl"
+          title="Asistente NEXI"
+          className="navparent"
         >
-          <Nexi expr="happy" size={34} />
-          <span className="text-xs font-bold text-slate-900">Pregúntele a NEXI</span>
+          <Nexi size={26} simple />
+          <span>Asistente NEXI</span>
         </button>
       )}
 
       {open && (
         <aside
           aria-label="Asistente NEXI"
-          className="fixed right-4 bottom-4 z-50 flex h-[540px] max-h-[82vh] w-[380px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.stopPropagation();
+              closeChat();
+            }
+          }}
+          className="nexi-docked flex h-full min-w-0 flex-col overflow-hidden bg-white text-sm text-slate-900"
         >
           {/* Encabezado */}
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-900 px-3.5 py-2.5 text-white">
@@ -215,7 +229,8 @@ export function NexiFloat() {
               <button
                 type="button"
                 aria-label="Cerrar NEXI"
-                onClick={() => setOpen(false)}
+                onClick={closeChat}
+                autoFocus
                 className="grid size-7 place-items-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white"
               >
                 <X className="size-4" />
@@ -346,7 +361,7 @@ export function NexiFloat() {
               placeholder="Pregúntele a NEXI sobre su negocio…"
               maxLength={2000}
               disabled={thinking}
-              className="h-9 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
+              className="h-9 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
             />
             <button
               type="submit"
