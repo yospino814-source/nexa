@@ -236,11 +236,11 @@ function ProductCard({ item, onAdd }: { item: CatalogItem; onAdd: (item: Catalog
             alt=""
             loading="lazy"
             decoding="async"
-            style={soldOut ? { filter: "grayscale(1)" } : undefined}
           />
         ) : (
           <ProductArt name={item.name} category={item.category} muted={soldOut} height={96} bare />
         )}
+        {soldOut && <span className="pv-sold">Agotado</span>}
         {inCart > 0 && <span className="pvbadge">{inCart}</span>}
       </span>
       <span className="pvname">{item.name}{!soldOut && <span aria-hidden="true" className="pv-add">+</span>}</span>
@@ -249,9 +249,9 @@ function ProductCard({ item, onAdd }: { item: CatalogItem; onAdd: (item: Catalog
           {formatCOP(price)}
           {weighed && <small style={{ fontWeight: 600 }}>/kg</small>}
         </b>
-        {available != null && (
-          <small className={soldOut ? "out" : low ? "low" : ""}>
-            {soldOut ? "Agotado" : weighed ? formatKg(available) : `${formatQty(available)} und`}
+        {available != null && !soldOut && (
+          <small className={low ? "low" : ""}>
+            {weighed ? formatKg(available) : `${formatQty(available)} und`}
           </small>
         )}
       </span>

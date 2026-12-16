@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { menuPhoto } from "./menu-photo";
 
 /**
  * Ilustración del producto en el POS cuando no tiene foto: la silueta del
@@ -102,6 +103,12 @@ export function ProductArt({
   bare?: boolean;
 }) {
   const id = useId().replace(/:/g, "");
+  const menu = menuPhoto(name, category);
+  if (menu) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img className="pv-menu-photo" src={menu} alt="" loading="lazy" decoding="async"
+      width={height} height={height} style={bare ? undefined : { height, objectFit: "contain", borderRadius: 12 }} />;
+  }
   const { shape, tone } = productArt(name, category);
   const [base, tileBg] = muted ? ["#A9AEBA", "#EEF0F4"] : TONES[tone];
   const [body, label] = SHAPES[shape];

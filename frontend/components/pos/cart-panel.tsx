@@ -228,9 +228,9 @@ export function CartPanel({
         </div>
         {empty ? (
           <div className="pvempty" data-cart-target>
-            <NxIcon name="bag" size={28} />
-            <b>Agrega productos</b>
-            <span>Escanea o toca un producto del catálogo.</span>
+            <NxIcon name="bag" size={38} />
+            <b>Tu carrito está vacío</b>
+            <span>Selecciona un producto o escanea su código.</span>
           </div>
         ) : (
           <ul className="pvlines" data-cart-target>
@@ -280,7 +280,7 @@ export function CartPanel({
                         {promoName ?? "Promoción"} −{formatCOP(promoAmount)}
                       </div>
                     )}
-                    {line.note && <div className="pvlsub pvlnote">“{line.note}”</div>}
+                    {line.note && <div className="pvlsub pvlnote"><NxIcon name="pencil" size={14} />{line.note}</div>}
                   </div>
                   {weighed ? (
                     <button
