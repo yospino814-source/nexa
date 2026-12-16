@@ -8,7 +8,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Nexa POS",
+  title: "NEXACOR",
   description: "Sistema de punto de venta omnicanal para Colombia",
 };
 
