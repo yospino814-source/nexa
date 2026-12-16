@@ -64,7 +64,7 @@ function ProductFormContent({
   const [alcoholDegrees, setAlcoholDegrees] = useState("");
   const [volumeMl, setVolumeMl] = useState("750");
   const [unitMeasureCode, setUnitMeasureCode] = useState("UND");
-  const [available, setAvailable] = useState(() => (product?.available ? String(Number(product.available)) : "10"));
+  const [available, setAvailable] = useState(() => String(Number(product?.available ?? 0)));
   const [minQty, setMinQty] = useState(() => (product?.min_qty ? String(Number(product.min_qty)) : "5"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

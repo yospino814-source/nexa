@@ -20,6 +20,7 @@ import {
   ReceiptText,
   TrendingUp,
   Truck,
+  Upload,
   User,
   UtensilsCrossed,
 } from "lucide-react";
@@ -365,10 +366,21 @@ export function HomeScreen() {
             </p>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">Inicio</h1>
             <p className="text-xs text-slate-500">
-              {branch.name} · {fullDate}
+              {fullDate}
             </p>
           </div>
 
+          <div className="flex flex-wrap items-center gap-2">
+          {may("/inventario") && (
+            <Link href="/inventario" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              <Package className="size-4" /> Productos
+            </Link>
+          )}
+          {may("/inventario/importar") && (
+            <Link href="/inventario/importar" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-indigo-50 px-3 text-sm font-semibold text-indigo-700 hover:bg-indigo-100">
+              <Upload className="size-4" /> Importar Excel o CSV
+            </Link>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 shadow-2xs transition hover:bg-slate-50">
               <Calendar className="size-4 text-slate-500" />
@@ -381,6 +393,7 @@ export function HomeScreen() {
               <DropdownMenuItem onClick={() => setRange("week")}>Últimos 7 días</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          </div>
         </div>
 
         {!usesTables ? (
