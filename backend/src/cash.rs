@@ -11,7 +11,7 @@ use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::auth::Claims;
-use crate::error::{self, ApiError, DomainError, state, validation};
+use crate::error::{self, ApiError, DomainError, validation};
 use crate::tenancy::{self, Action, Scope};
 
 type Tx<'a> = Transaction<'a, Postgres>;
@@ -302,6 +302,31 @@ pub async fn open_session_of_tx(
     Ok(id)
 }
 
+/// Turno abierto del usuario en la sucursal con bloqueo exclusivo (`FOR UPDATE`).
+/// Usar en operaciones que registran egresos/ingresos en `cash_movements` para
+/// evitar deadlocks por escalamiento `FOR SHARE -> FOR UPDATE` bajo concurrencia.
+pub async fn open_session_for_update_tx(
+    tx: &mut Tx<'_>,
+    scope: &Scope,
+    branch_id: Uuid,
+) -> Result<Option<Uuid>, ApiError> {
+    let id = sqlx::query_scalar(
+        "select id from cash_sessions
+          where branch_id = $1 and opened_by = $2 and closed_at is null
+          for update",
+    )
+    .bind(branch_id)
+    .bind(scope.user)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(id)
+}
+
+/// Fuente única del efectivo disponible del turno: delega en `summary_tx`.
+pub async fn available_cash_tx(tx: &mut Tx<'_>, session_id: Uuid) -> Result<Decimal, ApiError> {
+    Ok(summary_tx(tx, session_id).await?.expected_cash)
+}
+
 // ------------------------------------------------------------------- resumen
 
 /// Oculta al cajero lo que le permitiría ver el efectivo esperado.
@@ -514,7 +539,12 @@ async fn lock_open_session_inner_tx(
         return Err(ApiError::Domain(DomainError::Forbidden));
     }
     if closed {
-        return Err(state("cash session is already closed"));
+        return Err(error::coded(
+            StatusCode::CONFLICT,
+            "CASH_SESSION_CLOSED",
+            "El turno de caja ya está cerrado",
+            None,
+        ));
     }
     Ok(branch_id)
 }
@@ -550,7 +580,7 @@ pub async fn record_movement_tx(
         lock_open_session_inner_tx(tx, scope, session_id, allow_refund_approver).await?;
 
     if !kind.is_inflow() {
-        let available = summary_tx(tx, session_id).await?.expected_cash;
+        let available = available_cash_tx(tx, session_id).await?;
         if amount > available {
             let settings = crate::settings::load_tx(tx, branch_id).await?;
             let data = if settings.cash.blind_close && !scope.has_permission("cash:see_expected") {
@@ -591,9 +621,10 @@ pub async fn record_movement_tx(
         scope,
         "MOVIMIENTO_CAJA",
         "cash_movements",
-        session_id,
+        mov_id,
         None,
         Some(serde_json::json!({
+            "cash_session_id": session_id,
             "kind": kind.code(),
             "amount": amount,
             "reason": reason,

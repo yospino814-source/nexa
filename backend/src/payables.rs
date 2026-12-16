@@ -42,6 +42,7 @@ pub struct PayablePaymentRow {
     pub method: String,
     pub reference: Option<String>,
     pub cash_session_id: Option<Uuid>,
+    pub cash_movement_id: Option<Uuid>,
     pub paid_at: chrono::DateTime<chrono::Utc>,
     pub created_by: Uuid,
     pub created_by_name: Option<String>,
@@ -354,6 +355,7 @@ pub async fn get_payable_detail_tx(
             pp.method,
             pp.reference,
             pp.cash_session_id,
+            pp.cash_movement_id,
             pp.paid_at,
             pp.created_by,
             u.full_name as created_by_name
@@ -413,14 +415,23 @@ pub async fn create_payment_tx(
 
     let current_body = serde_json::to_value(&payload).map_err(|e| ApiError::Internal(e.into()))?;
 
-    // 1. Idempotencia por id
+    // 0. Serializar solicitudes concurrentes con el mismo payment id (doble clic / reintento HTTP).
+    let (hi, lo) = payload.id.as_u64_pair();
+    let lock_key = (hi ^ lo) as i64;
+    sqlx::query("select pg_advisory_xact_lock($1)")
+        .bind(lock_key)
+        .execute(&mut **tx)
+        .await?;
+
+    // 1. Idempotencia estricta por (id, payable_id, client_request).
     #[derive(sqlx::FromRow)]
     struct ExistingPayment {
+        payable_id: Uuid,
         client_request: serde_json::Value,
     }
 
     let existing = sqlx::query_as::<_, ExistingPayment>(
-        "select client_request from payable_payments where id = $1 and tenant_id = $2",
+        "select payable_id, client_request from payable_payments where id = $1 and tenant_id = $2",
     )
     .bind(payload.id)
     .bind(scope.tenant)
@@ -428,13 +439,13 @@ pub async fn create_payment_tx(
     .await?;
 
     if let Some(r) = existing {
-        if r.client_request == current_body {
+        if r.payable_id == payable_id && r.client_request == current_body {
             return get_payable_detail_tx(tx, scope, payable_id).await;
         } else {
             return Err(error::coded(
                 StatusCode::CONFLICT,
                 "IDEMPOTENCY_CONFLICT",
-                "El id del pago ya fue utilizado con un cuerpo diferente",
+                "El id del pago ya fue utilizado en otra obligación o con datos diferentes",
                 None,
             ));
         }
@@ -517,9 +528,9 @@ pub async fn create_payment_tx(
         ));
     }
 
-    // 5. En EFECTIVO: turno abierto y movimiento en caja
-    let session_id = if method == "EFECTIVO" {
-        let open_session = cash::open_session_tx(tx, scope, payable.branch_id).await?;
+    // 5. En EFECTIVO: bloqueo exclusivo del turno abierto + movimiento de caja atómico
+    let (session_id, cash_movement_id) = if method == "EFECTIVO" {
+        let open_session = cash::open_session_for_update_tx(tx, scope, payable.branch_id).await?;
         let sid = match open_session {
             Some(s) => s,
             None => {
@@ -532,14 +543,19 @@ pub async fn create_payment_tx(
             }
         };
 
-        let movement_kind = if payable.source_type == "GASTO" {
-            cash::CashMovementKind::Gasto
+        let (movement_kind, reason_desc) = if payable.source_type == "GASTO" {
+            (
+                cash::CashMovementKind::Gasto,
+                format!("Pago de gasto CxP {}", payable.id),
+            )
         } else {
-            cash::CashMovementKind::PagoProveedor
+            (
+                cash::CashMovementKind::PagoProveedor,
+                format!("Pago a proveedor CxP {}", payable.id),
+            )
         };
 
-        let reason_desc = format!("Pago a proveedor CxP {}", payable.id);
-        cash::record_movement_tx(
+        let mov_id = cash::record_movement_tx(
             tx,
             scope,
             sid,
@@ -547,25 +563,25 @@ pub async fn create_payment_tx(
             amount,
             &reason_desc,
             None,
-            Some("PAYABLE"),
-            Some(payable.id),
+            Some("PAYABLE_PAYMENT"),
+            Some(payload.id),
         )
         .await?;
 
-        Some(sid)
+        (Some(sid), Some(mov_id))
     } else {
-        None
+        (None, None)
     };
 
-    // 6. Inserta payable_payments
+    // 6. Inserta payable_payments vinculado 1-a-1 con cash_movement_id
     sqlx::query(
         r#"
         insert into payable_payments (
             id, tenant_id, payable_id, amount, method, reference,
-            cash_session_id, paid_at, created_by, client_request
+            cash_session_id, cash_movement_id, paid_at, created_by, client_request
         ) values (
             $1, $2, $3, $4, $5, $6,
-            $7, now(), $8, $9
+            $7, $8, now(), $9, $10
         )
         "#,
     )
@@ -580,6 +596,7 @@ pub async fn create_payment_tx(
         Some(ref_trimmed)
     })
     .bind(session_id)
+    .bind(cash_movement_id)
     .bind(scope.user)
     .bind(current_body)
     .execute(&mut **tx)
@@ -626,6 +643,8 @@ pub async fn create_payment_tx(
             "payment_id": payload.id,
             "method": method,
             "amount": amount,
+            "cash_session_id": session_id,
+            "cash_movement_id": cash_movement_id,
         })),
         None,
     )

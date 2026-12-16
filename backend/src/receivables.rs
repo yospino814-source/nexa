@@ -448,9 +448,9 @@ pub async fn record_payment(
         .await?;
     }
 
-    // 11. Efectivo: turno abierto, movimiento ABONO_CARTERA y cash_session_id
+    // 11. Efectivo: turno abierto (FOR UPDATE), movimiento ABONO_CARTERA y cash_session_id
     let cash_session_id = if method == "EFECTIVO" {
-        let open_session = cash::open_session_tx(&mut tx, &scope, branch_id).await?;
+        let open_session = cash::open_session_for_update_tx(&mut tx, &scope, branch_id).await?;
         let sid = match open_session {
             Some(s) => s,
             None => {
