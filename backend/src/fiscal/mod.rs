@@ -9,6 +9,7 @@
 #[cfg(test)]
 mod db_tests;
 
+pub(crate) mod c14n;
 mod cufe;
 #[allow(dead_code)]
 pub(crate) mod dian_client;

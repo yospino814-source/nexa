@@ -7,6 +7,7 @@ use std::time::Duration;
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
 use zip::write::SimpleFileOptions;
 
+use crate::fiscal::c14n::escape_xml_text;
 use crate::fiscal::cufe::Environment;
 
 pub(crate) const DIAN_ENDPOINT_HAB: &str =
@@ -74,15 +75,17 @@ pub(crate) fn build_soap_envelope(
     body_xml: &str,
 ) -> String {
     let to_attr = to_id
-        .map(|id| format!(r#" wsu:Id="{id}""#))
+        .map(|id| format!(r#" wsu:Id="{}""#, escape_xml_text(id)))
         .unwrap_or_default();
+    let action_esc = escape_xml_text(action);
+    let to_esc = escape_xml_text(to);
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:wcf="http://wcf.dian.colombia" xmlns:wsa="http://www.w3.org/2005/08/addressing" xmlns:wsse="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd" xmlns:wsu="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd">
 <soap:Header>
 <wsse:Security soap:mustUnderstand="true">{wsse_security_inner}</wsse:Security>
-<wsa:Action>{action}</wsa:Action>
-<wsa:To{to_attr}>{to}</wsa:To>
+<wsa:Action>{action_esc}</wsa:Action>
+<wsa:To{to_attr}>{to_esc}</wsa:To>
 </soap:Header>
 <soap:Body>{body_xml}</soap:Body>
 </soap:Envelope>"#
@@ -91,24 +94,29 @@ pub(crate) fn build_soap_envelope(
 
 pub(crate) fn body_send_test_set_async(zip_name: &str, zip_bytes: &[u8], test_set_id: &str) -> String {
     let b64 = B64.encode(zip_bytes);
+    let zip_esc = escape_xml_text(zip_name);
+    let ts_esc = escape_xml_text(test_set_id);
     format!(
-        "<wcf:SendTestSetAsync><wcf:fileName>{zip_name}</wcf:fileName><wcf:contentFile>{b64}</wcf:contentFile><wcf:testSetId>{test_set_id}</wcf:testSetId></wcf:SendTestSetAsync>"
+        "<wcf:SendTestSetAsync><wcf:fileName>{zip_esc}</wcf:fileName><wcf:contentFile>{b64}</wcf:contentFile><wcf:testSetId>{ts_esc}</wcf:testSetId></wcf:SendTestSetAsync>"
     )
 }
 
 pub(crate) fn body_send_bill_sync(zip_name: &str, zip_bytes: &[u8]) -> String {
     let b64 = B64.encode(zip_bytes);
+    let zip_esc = escape_xml_text(zip_name);
     format!(
-        "<wcf:SendBillSync><wcf:fileName>{zip_name}</wcf:fileName><wcf:contentFile>{b64}</wcf:contentFile></wcf:SendBillSync>"
+        "<wcf:SendBillSync><wcf:fileName>{zip_esc}</wcf:fileName><wcf:contentFile>{b64}</wcf:contentFile></wcf:SendBillSync>"
     )
 }
 
 pub(crate) fn body_get_status_zip(track_id: &str) -> String {
-    format!("<wcf:GetStatusZip><wcf:trackId>{track_id}</wcf:trackId></wcf:GetStatusZip>")
+    let tid_esc = escape_xml_text(track_id);
+    format!("<wcf:GetStatusZip><wcf:trackId>{tid_esc}</wcf:trackId></wcf:GetStatusZip>")
 }
 
 pub(crate) fn body_get_status(track_id: &str) -> String {
-    format!("<wcf:GetStatus><wcf:trackId>{track_id}</wcf:trackId></wcf:GetStatus>")
+    let tid_esc = escape_xml_text(track_id);
+    format!("<wcf:GetStatus><wcf:trackId>{tid_esc}</wcf:trackId></wcf:GetStatus>")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -162,15 +170,25 @@ pub(crate) fn parse_soap_response(soap_xml: &str) -> Result<DianSoapResponse, St
 
     let mut errors = Vec::new();
     for node in doc.descendants().filter(|n| n.has_tag_name("ErrorMessage")) {
+        let mut found_children = false;
         for child in node.descendants().filter(|c| c.has_tag_name("string")) {
             if let Some(t) = child.text().map(str::trim).filter(|s| !s.is_empty()) {
                 errors.push(t.to_string());
+                found_children = true;
             }
         }
-        if errors.is_empty()
+        if !found_children
             && let Some(t) = node.text().map(str::trim).filter(|s| !s.is_empty())
         {
             errors.push(t.to_string());
+        }
+    }
+    // SendTestSetAsync reporta errores de validación en ErrorMessageList/XmlParamsResponseTrackId/ProcessedMessage
+    for node in doc.descendants().filter(|n| n.has_tag_name("ErrorMessageList")) {
+        for msg in node.descendants().filter(|c| c.has_tag_name("ProcessedMessage")) {
+            if let Some(t) = msg.text().map(str::trim).filter(|s| !s.is_empty()) {
+                errors.push(t.to_string());
+            }
         }
     }
 

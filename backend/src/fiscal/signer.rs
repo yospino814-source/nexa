@@ -6,6 +6,19 @@ use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
+use crate::fiscal::c14n::{
+    C14nMode, c14n_document, c14n_element_by_id, c14n_element_by_tag, escape_xml_text,
+};
+
+const XMLDSIG_NS: &str = "http://www.w3.org/2000/09/xmldsig#";
+
+struct TempDirGuard(std::path::PathBuf);
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 type HmacSha256 = Hmac<Sha256>;
 
 /// URL oficial de la Política de Firma DIAN v2 (Anexo Técnico FEV 1.9 sec. 14).
@@ -33,8 +46,8 @@ pub(crate) fn sha256_hex(data: &[u8]) -> String {
     format!("{:x}", Sha256::digest(data))
 }
 
-/// Construye el bloque `<ds:Signature>` conforme a XAdES-EPES (DIAN v2) y lo inserta en el segundo
-/// `<ext:ExtensionContent/>` del XML UBL 2.1.
+/// Construye el bloque `<ds:Signature>` conforme a XAdES-EPES (DIAN v2) con C14N 1.0 real
+/// (heredando todos los namespaces del documento UBL raíz) y lo inserta en `<ext:ExtensionContent/>`.
 pub(crate) fn sign_ubl_xades_epes(
     unsigned_xml: &str,
     signing_time_iso: &str,
@@ -45,43 +58,62 @@ pub(crate) fn sign_ubl_xades_epes(
     let cert_digest_b64 = sha256_b64(cert_der);
     let cert_b64 = B64.encode(cert_der);
 
-    // 1. Digest del documento sin firma (enveloped-signature transform)
-    let doc_digest_b64 = sha256_b64(unsigned_xml.as_bytes());
+    // 1. Digest del documento sin firma bajo W3C C14N 1.0 (excluye <?xml ...?>, expande tags vacíos y ordena atributos/namespaces).
+    let doc_c14n = c14n_document(unsigned_xml, true)?;
+    let doc_digest_b64 = sha256_b64(doc_c14n.as_bytes());
 
     let key_info_id = format!("xmldsig-{sig_id}-keyinfo");
     let signed_props_id = format!("xmldsig-{sig_id}-signedprops");
     let sig_value_id = format!("xmldsig-{sig_id}-sigvalue");
 
-    // 2. KeyInfo canónico
-    let key_info_xml = format!(
-        r#"<ds:KeyInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#" Id="{key_info_id}"><ds:X509Data><ds:X509Certificate>{cert_b64}</ds:X509Certificate></ds:X509Data></ds:KeyInfo>"#
-    );
-    let key_info_digest_b64 = sha256_b64(key_info_xml.as_bytes());
+    let issuer_escaped = escape_xml_text(signer.issuer_dn());
+    let serial_escaped = escape_xml_text(signer.serial_decimal());
+    let signing_time_escaped = escape_xml_text(signing_time_iso);
 
-    // 3. xades:SignedProperties canónico con Política de Firma DIAN v2
+    let key_info_xml = format!(
+        r#"<ds:KeyInfo Id="{key_info_id}"><ds:X509Data><ds:X509Certificate>{cert_b64}</ds:X509Certificate></ds:X509Data></ds:KeyInfo>"#
+    );
     let signed_props_xml = format!(
-        r#"<xades:SignedProperties xmlns:ds="http://www.w3.org/2000/09/xmldsig#" xmlns:xades="http://uri.etsi.org/01903/v1.3.2#" Id="{signed_props_id}"><xades:SignedSignatureProperties><xades:SigningTime>{signing_time_iso}</xades:SigningTime><xades:SigningCertificate><xades:Cert><xades:CertDigest><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod><ds:DigestValue>{cert_digest_b64}</ds:DigestValue></xades:CertDigest><xades:IssuerSerial><ds:X509IssuerName>{issuer}</ds:X509IssuerName><ds:X509SerialNumber>{serial}</ds:X509SerialNumber></xades:IssuerSerial></xades:Cert></xades:SigningCertificate><xades:SignaturePolicyIdentifier><xades:SignaturePolicyId><xades:SigPolicyId><xades:Identifier>{policy_url}</xades:Identifier><xades:Description>{policy_desc}</xades:Description></xades:SigPolicyId><xades:SigPolicyHash><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod><ds:DigestValue>{policy_hash}</ds:DigestValue></xades:SigPolicyHash></xades:SignaturePolicyId></xades:SignaturePolicyIdentifier><xades:SignerRole><xades:ClaimedRoles><xades:ClaimedRole>supplier</xades:ClaimedRole></xades:ClaimedRoles></xades:SignerRole></xades:SignedSignatureProperties></xades:SignedProperties>"#,
-        issuer = signer.issuer_dn(),
-        serial = signer.serial_decimal(),
+        r#"<xades:SignedProperties Id="{signed_props_id}"><xades:SignedSignatureProperties><xades:SigningTime>{signing_time_escaped}</xades:SigningTime><xades:SigningCertificate><xades:Cert><xades:CertDigest><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod><ds:DigestValue>{cert_digest_b64}</ds:DigestValue></xades:CertDigest><xades:IssuerSerial><ds:X509IssuerName>{issuer_escaped}</ds:X509IssuerName><ds:X509SerialNumber>{serial_escaped}</ds:X509SerialNumber></xades:IssuerSerial></xades:Cert></xades:SigningCertificate><xades:SignaturePolicyIdentifier><xades:SignaturePolicyId><xades:SigPolicyId><xades:Identifier>{policy_url}</xades:Identifier><xades:Description>{policy_desc}</xades:Description></xades:SigPolicyId><xades:SigPolicyHash><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod><ds:DigestValue>{policy_hash}</ds:DigestValue></xades:SigPolicyHash></xades:SignaturePolicyId></xades:SignaturePolicyIdentifier><xades:SignerRole><xades:ClaimedRoles><xades:ClaimedRole>supplier</xades:ClaimedRole></xades:ClaimedRoles></xades:SignerRole></xades:SignedSignatureProperties></xades:SignedProperties>"#,
         policy_url = DIAN_SIGNATURE_POLICY_URL,
         policy_desc = DIAN_SIGNATURE_POLICY_DESC,
         policy_hash = DIAN_SIGNATURE_POLICY_SHA256_B64,
     );
-    let signed_props_digest_b64 = sha256_b64(signed_props_xml.as_bytes());
 
-    // 4. ds:SignedInfo canónico (3 referencias: documento, KeyInfo y SignedProperties)
-    let signed_info_xml = format!(
-        r##"<ds:SignedInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"></ds:CanonicalizationMethod><ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"></ds:SignatureMethod><ds:Reference Id="xmldsig-{sig_id}-ref0" URI=""><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"></ds:Transform></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod><ds:DigestValue>{doc_digest_b64}</ds:DigestValue></ds:Reference><ds:Reference URI="#{key_info_id}"><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod><ds:DigestValue>{key_info_digest_b64}</ds:DigestValue></ds:Reference><ds:Reference Type="http://uri.etsi.org/01903#SignedProperties" URI="#{signed_props_id}"><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod><ds:DigestValue>{signed_props_digest_b64}</ds:DigestValue></ds:Reference></ds:SignedInfo>"##
+    const PH_KEYINFO: &str = "__NEXA_KEYINFO_DIGEST__";
+    const PH_SIGNEDPROPS: &str = "__NEXA_SIGNEDPROPS_DIGEST__";
+    const PH_SIGVAL: &str = "__NEXA_SIG_VALUE__";
+
+    let signed_info_tpl = format!(
+        r##"<ds:SignedInfo><ds:CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"></ds:CanonicalizationMethod><ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"></ds:SignatureMethod><ds:Reference Id="xmldsig-{sig_id}-ref0" URI=""><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"></ds:Transform></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod><ds:DigestValue>{doc_digest_b64}</ds:DigestValue></ds:Reference><ds:Reference URI="#{key_info_id}"><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod><ds:DigestValue>{PH_KEYINFO}</ds:DigestValue></ds:Reference><ds:Reference Type="http://uri.etsi.org/01903#SignedProperties" URI="#{signed_props_id}"><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod><ds:DigestValue>{PH_SIGNEDPROPS}</ds:DigestValue></ds:Reference></ds:SignedInfo>"##
     );
 
-    let sig_bytes = signer.sign_rsa_sha256(signed_info_xml.as_bytes())?;
+    // Inyectamos el borrador en el documento UBL para que C14N 1.0 inclusivo herede exactamente
+    // todos los namespaces del nodo raíz (<Invoice>, <CreditNote>, <DebitNote>, etc.).
+    let draft_sig = format!(
+        r##"<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#" Id="xmldsig-{sig_id}">{signed_info_tpl}<ds:SignatureValue Id="{sig_value_id}">{PH_SIGVAL}</ds:SignatureValue>{key_info_xml}<ds:Object><xades:QualifyingProperties xmlns:xades="http://uri.etsi.org/01903/v1.3.2#" Target="#xmldsig-{sig_id}">{signed_props_xml}</xades:QualifyingProperties></ds:Object></ds:Signature>"##
+    );
+    let draft_doc = inject_signature_into_ubl(unsigned_xml, &draft_sig)?;
+
+    // 2. Digest de KeyInfo y SignedProperties bajo C14N 1.0 inclusivo dentro del documento real.
+    let key_info_c14n = c14n_element_by_id(&draft_doc, &key_info_id, C14nMode::Inclusive)?;
+    let key_info_digest_b64 = sha256_b64(key_info_c14n.as_bytes());
+    let signed_props_c14n = c14n_element_by_id(&draft_doc, &signed_props_id, C14nMode::Inclusive)?;
+    let signed_props_digest_b64 = sha256_b64(signed_props_c14n.as_bytes());
+
+    let pre_sig_doc = draft_doc
+        .replacen(PH_KEYINFO, &key_info_digest_b64, 1)
+        .replacen(PH_SIGNEDPROPS, &signed_props_digest_b64, 1);
+
+    // 3. Canonicalizar ds:SignedInfo bajo C14N 1.0 inclusivo dentro del documento real y firmar RSA-SHA256.
+    let signed_info_c14n =
+        c14n_element_by_tag(&pre_sig_doc, XMLDSIG_NS, "SignedInfo", C14nMode::Inclusive)?;
+    let sig_bytes = signer.sign_rsa_sha256(signed_info_c14n.as_bytes())?;
     let sig_b64 = B64.encode(&sig_bytes);
 
-    let signature_xml = format!(
-        r##"<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#" Id="xmldsig-{sig_id}">{signed_info_xml}<ds:SignatureValue Id="{sig_value_id}">{sig_b64}</ds:SignatureValue>{key_info_xml}<ds:Object><xades:QualifyingProperties xmlns:xades="http://uri.etsi.org/01903/v1.3.2#" Target="#xmldsig-{sig_id}">{signed_props_xml}</xades:QualifyingProperties></ds:Object></ds:Signature>"##
-    );
-
-    inject_signature_into_ubl(unsigned_xml, &signature_xml)
+    let final_xml = pre_sig_doc.replacen(PH_SIGVAL, &sig_b64, 1);
+    roxmltree::Document::parse(&final_xml).map_err(|e| format!("XML firmado mal formado: {e}"))?;
+    Ok(final_xml)
 }
 
 pub(crate) fn inject_signature_into_ubl(
@@ -253,6 +285,7 @@ impl OpensslPkcs12Signer {
         let openssl_bin = find_openssl_bin();
         let tmp_dir = std::env::temp_dir().join(format!("nexa-p12-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&tmp_dir).map_err(|e| format!("tmp_dir: {e}"))?;
+        let _tmp_guard = TempDirGuard(tmp_dir.clone());
         let p12_path = tmp_dir.join("cert.p12");
         let cert_pem_path = tmp_dir.join("cert.pem");
         let key_pem_path = tmp_dir.join("key.pem");
@@ -398,6 +431,7 @@ impl RsaSha256Signer for OpensslPkcs12Signer {
 
         let tmp_dir = std::env::temp_dir().join(format!("nexa-sign-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&tmp_dir).map_err(|e| format!("tmp_dir: {e}"))?;
+        let _tmp_guard = TempDirGuard(tmp_dir.clone());
         let key_path = tmp_dir.join("k.pem");
         std::fs::write(&key_path, &self.key_pem).map_err(|e| format!("write key: {e}"))?;
 
@@ -408,15 +442,11 @@ impl RsaSha256Signer for OpensslPkcs12Signer {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .map_err(|e| {
-                let _ = std::fs::remove_dir_all(&tmp_dir);
-                format!("openssl dgst: {e}")
-            })?;
+            .map_err(|e| format!("openssl dgst: {e}"))?;
         if let Some(mut stdin) = child.stdin.take() {
             stdin.write_all(data).map_err(|e| format!("stdin write: {e}"))?;
         }
         let out = child.wait_with_output().map_err(|e| format!("openssl wait: {e}"))?;
-        let _ = std::fs::remove_dir_all(&tmp_dir);
         if !out.status.success() {
             return Err(format!(
                 "Error firmando RSA-SHA256: {}",
@@ -444,19 +474,28 @@ pub(crate) fn build_wsse_security_header(
     let str_id = format!("STR-{uid}");
 
     let cert_b64 = B64.encode(signer.cert_der());
+    let to_url_escaped = escape_xml_text(to_url);
+    let created_escaped = escape_xml_text(created_iso);
+    let expires_escaped = escape_xml_text(expires_iso);
+
     let ts_xml = format!(
-        r#"<wsu:Timestamp xmlns:wsu="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd" wsu:Id="{ts_id}"><wsu:Created>{created_iso}</wsu:Created><wsu:Expires>{expires_iso}</wsu:Expires></wsu:Timestamp>"#
+        r#"<wsu:Timestamp xmlns:wsu="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd" wsu:Id="{ts_id}"><wsu:Created>{created_escaped}</wsu:Created><wsu:Expires>{expires_escaped}</wsu:Expires></wsu:Timestamp>"#
     );
     let to_xml = format!(
-        r#"<wsa:To xmlns:wsa="http://www.w3.org/2005/08/addressing" xmlns:wsu="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd" wsu:Id="{to_id}">{to_url}</wsa:To>"#
+        r#"<wsa:To xmlns:wsa="http://www.w3.org/2005/08/addressing" xmlns:wsu="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd" wsu:Id="{to_id}">{to_url_escaped}</wsa:To>"#
     );
-    let ts_digest = sha256_b64(ts_xml.as_bytes());
-    let to_digest = sha256_b64(to_xml.as_bytes());
+    // Canonicalizar bajo W3C Exclusive C14N 1.0 (http://www.w3.org/2001/10/xml-exc-c14n#)
+    let ts_c14n = c14n_element_by_id(&ts_xml, &ts_id, C14nMode::Exclusive)?;
+    let to_c14n = c14n_element_by_id(&to_xml, &to_id, C14nMode::Exclusive)?;
+    let ts_digest = sha256_b64(ts_c14n.as_bytes());
+    let to_digest = sha256_b64(to_c14n.as_bytes());
 
     let signed_info = format!(
         r##"<ds:SignedInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></ds:CanonicalizationMethod><ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"></ds:SignatureMethod><ds:Reference URI="#{ts_id}"><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></ds:Transform></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod><ds:DigestValue>{ts_digest}</ds:DigestValue></ds:Reference><ds:Reference URI="#{to_id}"><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></ds:Transform></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod><ds:DigestValue>{to_digest}</ds:DigestValue></ds:Reference></ds:SignedInfo>"##
     );
-    let sig_val = B64.encode(signer.sign_rsa_sha256(signed_info.as_bytes())?);
+    let signed_info_c14n =
+        c14n_element_by_tag(&signed_info, XMLDSIG_NS, "SignedInfo", C14nMode::Exclusive)?;
+    let sig_val = B64.encode(signer.sign_rsa_sha256(signed_info_c14n.as_bytes())?);
 
     let wsse_inner = format!(
         r##"<wsse:BinarySecurityToken EncodingType="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary" ValueType="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-x509-token-profile-1.0#X509v3" wsu:Id="{bst_id}">{cert_b64}</wsse:BinarySecurityToken>{ts_xml}<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#" Id="{sig_id}">{signed_info}<ds:SignatureValue>{sig_val}</ds:SignatureValue><ds:KeyInfo Id="{ki_id}"><wsse:SecurityTokenReference wsu:Id="{str_id}"><wsse:Reference URI="#{bst_id}" ValueType="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-x509-token-profile-1.0#X509v3"/></wsse:SecurityTokenReference></ds:KeyInfo></ds:Signature>"##
@@ -542,6 +581,107 @@ mod tests {
         assert_eq!(signer.metadata.thumbprint_sha256.len(), 64);
         assert!(signer.metadata.valid_until > signer.metadata.valid_from);
 
+        // Extraer llave pública del certificado para verificar firmas criptográficamente con OpenSSL.
+        let verify_rsa = |canonical_bytes: &[u8], sig_b64: &str| {
+            let vdir = std::env::temp_dir().join(format!("nexa-verify-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir_all(&vdir).unwrap();
+            let _g = TempDirGuard(vdir.clone());
+            let cert_der_p = vdir.join("c.der");
+            let pub_p = vdir.join("pub.pem");
+            let sig_p = vdir.join("sig.bin");
+            let data_p = vdir.join("data.xml");
+            std::fs::write(&cert_der_p, signer.cert_der()).unwrap();
+            let pk = Command::new(&openssl)
+                .args(["x509", "-inform", "DER", "-in"])
+                .arg(&cert_der_p)
+                .args(["-pubkey", "-noout", "-out"])
+                .arg(&pub_p)
+                .status()
+                .unwrap();
+            assert!(pk.success());
+            let sig_raw = B64.decode(sig_b64.trim()).unwrap();
+            std::fs::write(&sig_p, sig_raw).unwrap();
+            std::fs::write(&data_p, canonical_bytes).unwrap();
+            let ver = Command::new(&openssl)
+                .args(["dgst", "-sha256", "-verify"])
+                .arg(&pub_p)
+                .arg("-signature")
+                .arg(&sig_p)
+                .arg(&data_p)
+                .output()
+                .unwrap();
+            assert!(
+                ver.status.success(),
+                "Verificación RSA-SHA256 falló: {}",
+                String::from_utf8_lossy(&ver.stderr)
+            );
+        };
+
+        // 1. Verificar XAdES-EPES completo sobre un XML UBL real (con <?xml?>, &apos;, <ext:ExtensionContent/> y múltiples namespaces)
+        let unsigned_ubl = r#"<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" xmlns:ext="urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2" xmlns:sts="dian:gov:co:facturaelectronica:Structures-2-1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><ext:UBLExtensions><ext:UBLExtension><ext:ExtensionContent/></ext:UBLExtension></ext:UBLExtensions><cbc:ID>SETP990000001</cbc:ID><cbc:Note>L&apos;Oreal &amp; Co</cbc:Note></Invoice>"#;
+        let signed_ubl =
+            sign_ubl_xades_epes(unsigned_ubl, "2026-12-16T10:30:00-05:00", "verif1", &signer)
+                .unwrap();
+        let parsed_ubl = roxmltree::Document::parse(&signed_ubl).unwrap();
+        let digests: Vec<String> = parsed_ubl
+            .descendants()
+            .filter(|n| {
+                n.has_tag_name("Reference")
+                    && n.tag_name().namespace() == Some(XMLDSIG_NS)
+            })
+            .map(|r| {
+                r.descendants()
+                    .find(|c| c.has_tag_name("DigestValue"))
+                    .and_then(|c| c.text())
+                    .unwrap()
+                    .to_string()
+            })
+            .collect();
+        assert_eq!(digests.len(), 3);
+        // Verificar los 3 digests sobre el XML FINAL firmado (C14N 1.0 inclusivo con namespaces heredados)
+        assert_eq!(
+            sha256_b64(c14n_document(&signed_ubl, true).unwrap().as_bytes()),
+            digests[0],
+            "Digest ref0 (documento sin firma) debe coincidir bajo C14N 1.0"
+        );
+        assert_eq!(
+            sha256_b64(
+                c14n_element_by_id(&signed_ubl, "xmldsig-verif1-keyinfo", C14nMode::Inclusive)
+                    .unwrap()
+                    .as_bytes()
+            ),
+            digests[1],
+            "Digest KeyInfo debe coincidir bajo C14N 1.0 inclusivo"
+        );
+        assert_eq!(
+            sha256_b64(
+                c14n_element_by_id(&signed_ubl, "xmldsig-verif1-signedprops", C14nMode::Inclusive)
+                    .unwrap()
+                    .as_bytes()
+            ),
+            digests[2],
+            "Digest SignedProperties debe coincidir bajo C14N 1.0 inclusivo"
+        );
+        // Verificar firma RSA-SHA256 sobre ds:SignedInfo canónico del XML final
+        let ubl_sig_val = parsed_ubl
+            .descendants()
+            .find(|n| n.has_tag_name("SignatureValue"))
+            .and_then(|n| n.text())
+            .unwrap();
+        let ubl_si_c14n =
+            c14n_element_by_tag(&signed_ubl, XMLDSIG_NS, "SignedInfo", C14nMode::Inclusive)
+                .unwrap();
+        verify_rsa(ubl_si_c14n.as_bytes(), ubl_sig_val);
+
+        // Alterar 1 byte del documento debe invalidar el digest ref0
+        let tampered = signed_ubl.replace("SETP990000001", "SETP990000002");
+        assert_ne!(
+            sha256_b64(c14n_document(&tampered, true).unwrap().as_bytes()),
+            digests[0]
+        );
+
+        // 2. Verificar WS-Security sobre el sobre SOAP 1.2 FINAL (W3C Exclusive C14N 1.0)
         let (wsse, to_id) = build_wsse_security_header(
             "https://vpfe-hab.dian.gov.co/WcfDianCustomerServices.svc",
             "2026-12-16T15:00:00Z",
@@ -549,7 +689,45 @@ mod tests {
             &signer,
         )
         .unwrap();
-        assert!(wsse.contains("wsse:BinarySecurityToken"));
-        assert!(wsse.contains(&format!("URI=\"#{to_id}\"")));
+        let soap_env = crate::fiscal::dian_client::build_soap_envelope(
+            crate::fiscal::dian_client::SOAP_ACTION_SEND_BILL_SYNC,
+            "https://vpfe-hab.dian.gov.co/WcfDianCustomerServices.svc",
+            Some(&to_id),
+            &wsse,
+            "<wcf:GetStatus><wcf:trackId>abc</wcf:trackId></wcf:GetStatus>",
+        );
+        let parsed_soap = roxmltree::Document::parse(&soap_env).unwrap();
+        let soap_refs: Vec<(String, String)> = parsed_soap
+            .descendants()
+            .filter(|n| n.has_tag_name("Reference") && n.tag_name().namespace() == Some(XMLDSIG_NS))
+            .map(|r| {
+                let uri = r.attribute("URI").unwrap().trim_start_matches('#').to_string();
+                let dv = r
+                    .descendants()
+                    .find(|c| c.has_tag_name("DigestValue"))
+                    .and_then(|c| c.text())
+                    .unwrap()
+                    .to_string();
+                (uri, dv)
+            })
+            .collect();
+        assert_eq!(soap_refs.len(), 2);
+        for (target_id, expected_digest) in &soap_refs {
+            let elem_c14n =
+                c14n_element_by_id(&soap_env, target_id, C14nMode::Exclusive).unwrap();
+            assert_eq!(
+                sha256_b64(elem_c14n.as_bytes()),
+                *expected_digest,
+                "Digest Exc-C14N de #{target_id} en el sobre SOAP final debe coincidir"
+            );
+        }
+        let soap_sig_val = parsed_soap
+            .descendants()
+            .find(|n| n.has_tag_name("SignatureValue"))
+            .and_then(|n| n.text())
+            .unwrap();
+        let soap_si_c14n =
+            c14n_element_by_tag(&soap_env, XMLDSIG_NS, "SignedInfo", C14nMode::Exclusive).unwrap();
+        verify_rsa(soap_si_c14n.as_bytes(), soap_sig_val);
     }
 }
