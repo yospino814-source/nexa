@@ -1094,6 +1094,29 @@ pub(crate) async fn snapshot_refund_tx(
     prefix: &str,
     number: i64,
 ) -> Result<serde_json::Value, sqlx::Error> {
+    let issuer: Option<(String, Option<String>, Option<String>, Option<String>, Option<bool>)> =
+        sqlx::query_as(
+            "select t.name, t.business_name, t.nit, t.dv::text, t.iva_responsible
+               from orders o
+               join tenants t on t.id = o.tenant_id
+              where o.id = $1",
+        )
+        .bind(order_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+
+    let orig_doc: Option<(String, i64, Option<String>, Option<String>, Option<String>)> =
+        sqlx::query_as(
+            "select prefix, number, dian_doc_code, cude,
+                    coalesce(snapshot_json->>'issue_date', to_char(created_at at time zone 'America/Bogota', 'YYYY-MM-DD'))
+               from fiscal_documents
+              where order_id = $1 and doc_type = 'POS' and refund_id is null
+              limit 1",
+        )
+        .bind(order_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+
     let ref_row: (Option<String>, Option<String>, Decimal, Decimal, Decimal) = sqlx::query_as(
         "select reason, method, subtotal, tax_amount, total from refunds where id = $1",
     )
@@ -1102,37 +1125,62 @@ pub(crate) async fn snapshot_refund_tx(
     .await?;
 
     let customer = load_customer(tx, order_id).await?;
-    let rows: Vec<(String, String, Decimal, Decimal, String, Decimal, Decimal)> = sqlx::query_as(
-        "select coalesce(p.sku, left(coalesce(oi.product_id::text, 'LIBRE'), 8)),
-                coalesce(oi.custom_name, p.name, 'Producto'),
-                ri.qty, ri.line_total, coalesce(oi.tax_code, '01'), oi.tax_rate, ri.tax_amount
-           from refund_items ri
-           join order_items oi on oi.id = ri.order_item_id
-           left join products p on p.id = oi.product_id
-          where ri.refund_id = $1 and ri.line_total >= 0",
-    )
-    .bind(refund_id)
-    .fetch_all(&mut **tx)
-    .await?;
+    let rows: Vec<(String, String, Decimal, Decimal, Decimal, String, Decimal, Decimal)> =
+        sqlx::query_as(
+            "select coalesce(p.sku, left(coalesce(oi.product_id::text, 'LIBRE'), 8)),
+                    coalesce(oi.custom_name, p.name, 'Producto'),
+                    ri.qty, oi.unit_price, ri.line_total,
+                    coalesce(oi.tax_code, '01'), oi.tax_rate, ri.tax_amount
+               from refund_items ri
+               join order_items oi on oi.id = ri.order_item_id
+               left join products p on p.id = oi.product_id
+              where ri.refund_id = $1 and ri.line_total >= 0",
+        )
+        .bind(refund_id)
+        .fetch_all(&mut **tx)
+        .await?;
 
     let (reason, method, subtotal, tax_amount, total) = ref_row;
     let now_bogota = chrono::Utc::now().with_timezone(&bogota_offset());
 
     let lines_json: Vec<serde_json::Value> = rows
         .into_iter()
-        .map(|(code, description, qty, line_total, tax_code, tax_rate, tax_amount)| {
-            serde_json::json!({
-                "code": code,
-                "description": description,
-                "qty": qty.to_string(),
-                "line_total": line_total.to_string(),
-                "tax_code": tax_code,
-                "tax_rate": tax_rate.to_string(),
-                "tax_amount": tax_amount.to_string(),
-                "free_of_charge": line_total.is_zero(),
-            })
-        })
+        .map(
+            |(code, description, qty, unit_price, line_total, tax_code, tax_rate, tax_amount)| {
+                serde_json::json!({
+                    "code": code,
+                    "description": description,
+                    "qty": qty.to_string(),
+                    "unit_price": unit_price.to_string(),
+                    "line_total": line_total.to_string(),
+                    "tax_code": tax_code,
+                    "tax_rate": tax_rate.to_string(),
+                    "tax_amount": tax_amount.to_string(),
+                    "free_of_charge": line_total.is_zero(),
+                })
+            },
+        )
         .collect();
+
+    let issuer_json = issuer.map(|(name, business_name, nit, dv, iva_responsible)| {
+        serde_json::json!({
+            "name": name,
+            "business_name": business_name,
+            "nit": nit,
+            "dv": dv,
+            "iva_responsible": iva_responsible,
+        })
+    });
+
+    let billing_ref_json = orig_doc.map(|(op, onum, ocode, ocude, odate)| {
+        serde_json::json!({
+            "invoice_number": format!("{op}{onum}"),
+            "invoice_uuid": ocude,
+            "invoice_dian_doc_code": ocode.unwrap_or_else(|| "20".into()),
+            "invoice_issue_date": odate.unwrap_or_else(|| now_bogota.format("%Y-%m-%d").to_string()),
+            "discrepancy_code": "1",
+        })
+    });
 
     Ok(serde_json::json!({
         "schema_version": 1,
@@ -1143,6 +1191,8 @@ pub(crate) async fn snapshot_refund_tx(
         "issue_time": now_bogota.format("%H:%M:%S%:z").to_string(),
         "reason": reason.unwrap_or_else(|| "Devolución".into()),
         "method": method.unwrap_or_else(|| "EFECTIVO".into()),
+        "issuer": issuer_json,
+        "billing_reference": billing_ref_json,
         "customer": customer.map(|c| serde_json::json!({
             "name": c.name,
             "doc_type": c.doc_type,

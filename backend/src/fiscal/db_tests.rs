@@ -109,7 +109,7 @@ async fn pos_and_credit_note_end_to_end() {
     process_due(&app, 50).await.unwrap();
     let (st, cude, _, _) = status_of(&admin, order1, "POS").await;
     assert_eq!(st, "ACEPTADO");
-    assert_eq!(cude.unwrap().len(), 96);
+    assert_eq!(cude.as_deref().unwrap().len(), 96);
 
     // Devolución de 1 unidad: nota crédito que referencia el POS aceptado.
     let item: Uuid = sqlx::query_scalar("select id from order_items where order_id = $1")
@@ -139,6 +139,24 @@ async fn pos_and_credit_note_end_to_end() {
     assert_eq!(
         status_of(&admin, order1, "NOTA_CREDITO").await.0,
         "ACEPTADO"
+    );
+    // Verificar que el snapshot de la Nota Crédito congeló issuer, billing_reference y unit_price (Tarea 2).
+    let nc_snap: serde_json::Value = sqlx::query_scalar(
+        "select snapshot_json from fiscal_documents where order_id = $1 and doc_type = 'NOTA_CREDITO'",
+    )
+    .bind(order1)
+    .fetch_one(&admin)
+    .await
+    .unwrap();
+    assert!(nc_snap["issuer"]["name"].as_str().is_some(), "snapshot NC debe incluir issuer");
+    assert_eq!(
+        nc_snap["billing_reference"]["invoice_uuid"].as_str(),
+        cude.as_deref(),
+        "snapshot NC debe referenciar el CUFE/CUDE del POS original"
+    );
+    assert!(
+        nc_snap["lines"][0]["unit_price"].as_str().is_some(),
+        "snapshot NC debe incluir unit_price por línea"
     );
 
     cfg.provider = "NEXA".into();

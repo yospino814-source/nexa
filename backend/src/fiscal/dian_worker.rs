@@ -29,8 +29,8 @@ use crate::fiscal::signer::{
     sha256_hex, sign_ubl_xades_epes,
 };
 use crate::fiscal::ubl::{
-    UblCustomer, UblIssuer, UblLine, UblPayment, UblResolution, build_attached_document_xml,
-    build_invoice_xml,
+    UblBillingRef, UblCustomer, UblIssuer, UblLine, UblPayment, UblResolution,
+    build_attached_document_xml, build_credit_note_xml, build_invoice_xml,
 };
 use crate::AppState;
 use crate::routes::{Body, Query};
@@ -460,6 +460,104 @@ fn parse_cents(val: Option<&str>) -> u64 {
         .unwrap_or(0)
 }
 
+fn dane_names(muni_code: &str, dept_code: &str) -> (&'static str, &'static str) {
+    let dept = match dept_code {
+        "05" => "Antioquia",
+        "08" => "Atlántico",
+        "11" => "Bogotá",
+        "13" => "Bolívar",
+        "15" => "Boyacá",
+        "17" => "Caldas",
+        "19" => "Cauca",
+        "20" => "Cesar",
+        "23" => "Córdoba",
+        "25" => "Cundinamarca",
+        "41" => "Huila",
+        "47" => "Magdalena",
+        "50" => "Meta",
+        "52" => "Nariño",
+        "54" => "Norte de Santander",
+        "63" => "Quindío",
+        "66" => "Risaralda",
+        "68" => "Santander",
+        "73" => "Tolima",
+        "76" => "Valle del Cauca",
+        _ => "Bogotá",
+    };
+    let city = match muni_code {
+        "05001" => "Medellín",
+        "08001" => "Barranquilla",
+        "11001" => "Bogotá, D.C.",
+        "13001" => "Cartagena de Indias",
+        "15001" => "Tunja",
+        "17001" => "Manizales",
+        "19001" => "Popayán",
+        "20001" => "Valledupar",
+        "23001" => "Montería",
+        "25754" => "Soacha",
+        "41001" => "Neiva",
+        "47001" => "Santa Marta",
+        "50001" => "Villavicencio",
+        "52001" => "Pasto",
+        "54001" => "Cúcuta",
+        "63001" => "Armenia",
+        "66001" => "Pereira",
+        "68001" => "Bucaramanga",
+        "73001" => "Ibagué",
+        "76001" => "Cali",
+        _ => dept,
+    };
+    (city, dept)
+}
+
+fn dian_payment_means_code(method: &str) -> &'static str {
+    match method.trim().to_uppercase().as_str() {
+        "EFECTIVO" => "10",
+        "TARJETA" | "TARJETA_CREDITO" => "48",
+        "TARJETA_DEBITO" | "DEBITO" => "49",
+        "TRANSFERENCIA" | "NEQUI" | "DAVIPLATA" | "PSE" | "BANCOLOMBIA" | "QR" => "42",
+        "CHEQUE" => "20",
+        "CREDITO" | "FIADO" => "42",
+        _ => "10",
+    }
+}
+
+fn payment_from_snapshot(snap: &serde_json::Value, doc_code: &str, issue_date: &str) -> UblPayment {
+    let primary_method = snap
+        .get("payments")
+        .and_then(|v| v.as_array())
+        .and_then(|arr| arr.first())
+        .and_then(|p| p.get("method"))
+        .and_then(|m| m.as_str())
+        .or_else(|| snap.get("method").and_then(|m| m.as_str()))
+        .unwrap_or("EFECTIVO");
+    let has_credit = snap
+        .get("payments")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter().any(|p| {
+                matches!(
+                    p.get("method").and_then(|m| m.as_str()),
+                    Some("CREDITO" | "FIADO")
+                )
+            })
+        })
+        .unwrap_or(false);
+    let is_credit = doc_code == "01" && has_credit;
+    let due_date = if is_credit {
+        let base = NaiveDate::parse_from_str(issue_date, "%Y-%m-%d")
+            .unwrap_or_else(|_| Utc::now().date_naive());
+        Some((base + chrono::Duration::days(30)).format("%Y-%m-%d").to_string())
+    } else {
+        None
+    };
+    UblPayment {
+        payment_id: if is_credit { "2".into() } else { "1".into() },
+        means_code: dian_payment_means_code(primary_method).into(),
+        due_date,
+    }
+}
+
 pub(super) async fn transmit_real_dian_document(
     pool: &PgPool,
     tenant: Uuid,
@@ -475,7 +573,8 @@ pub(super) async fn transmit_real_dian_document(
     let endpoint = endpoint_for(env);
 
     let mut tx = db::begin_system_tx(pool, tenant, Some(branch)).await?;
-    let (prefix, number, dian_doc_code, existing_track_id, snapshot_opt, attempts): (
+    let (order_id, prefix, number, dian_doc_code, existing_track_id, snapshot_opt, attempts): (
+        Uuid,
         String,
         i64,
         Option<String>,
@@ -483,7 +582,7 @@ pub(super) async fn transmit_real_dian_document(
         Option<serde_json::Value>,
         i32,
     ) = sqlx::query_as(
-        "select prefix, number, dian_doc_code, track_id, snapshot_json, attempts
+        "select order_id, prefix, number, dian_doc_code, track_id, snapshot_json, attempts
            from fiscal_documents where id = $1 for update",
     )
     .bind(doc_id)
@@ -523,16 +622,43 @@ pub(super) async fn transmit_real_dian_document(
     .await?;
 
     let doc_code = dian_doc_code.unwrap_or_else(|| "20".into());
-    let res_type = if doc_code == "01" { "FEV_01" } else { "DEE_POS_20" };
+    let res_type = match doc_code.as_str() {
+        "01" => Some("FEV_01"),
+        "20" => Some("DEE_POS_20"),
+        "03" => Some("CONTINGENCIA_03"),
+        "04" => Some("CONTINGENCIA_04"),
+        _ => None, // Notas crédito (91) / débito (92) no requieren resolución DIAN (T-12)
+    };
     let res_row: Option<(String, String, i64, i64, NaiveDate, NaiveDate, Option<String>)> =
-        sqlx::query_as(
-            "select resolution_number, prefix, range_from, range_to, valid_from, valid_until, technical_key
-               from fiscal_resolutions where branch_id = $1 and doc_type = $2 and active limit 1",
-        )
-        .bind(branch)
-        .bind(res_type)
-        .fetch_optional(&mut *tx)
-        .await?;
+        if let Some(rt) = res_type {
+            sqlx::query_as(
+                "select resolution_number, prefix, range_from, range_to, valid_from, valid_until, technical_key
+                   from fiscal_resolutions where branch_id = $1 and doc_type = $2 and active limit 1",
+            )
+            .bind(branch)
+            .bind(rt)
+            .fetch_optional(&mut *tx)
+            .await?
+        } else {
+            None
+        };
+    // Si es Nota Crédito (91), precargar datos actuales del documento POS referenciado
+    // por si su CUFE/CUDE se asignó después de congelar el snapshot de la devolución.
+    let orig_pos_row: Option<(String, i64, Option<String>, Option<String>, Option<String>)> =
+        if doc_code == "91" {
+            sqlx::query_as(
+                "select prefix, number, dian_doc_code, cude,
+                        coalesce(snapshot_json->>'issue_date', to_char(created_at at time zone 'America/Bogota', 'YYYY-MM-DD'))
+                   from fiscal_documents
+                  where order_id = $1 and doc_type = 'POS' and refund_id is null
+                  limit 1",
+            )
+            .bind(order_id)
+            .fetch_optional(&mut *tx)
+            .await?
+        } else {
+            None
+        };
     tx.commit().await?;
 
     let fail_retry = |msg: String| async move {
@@ -676,9 +802,6 @@ pub(super) async fn transmit_real_dian_document(
     let Some(snap) = snapshot_opt else {
         return fail_retry("El documento no tiene snapshot_json congelado".into()).await;
     };
-    let Some((res_num, res_prefix, r_from, r_to, v_from, v_until, cl_tec)) = res_row else {
-        return fail_retry(format!("Falta resolución activa {res_type} para la sede")).await;
-    };
     let issuer_snap = &snap["issuer"];
     let nit = issuer_snap["nit"].as_str().unwrap_or("").to_string();
     let dv = issuer_snap["dv"].as_str().unwrap_or("").to_string();
@@ -687,6 +810,9 @@ pub(super) async fn transmit_real_dian_document(
         .or_else(|| issuer_snap["name"].as_str())
         .unwrap_or("")
         .to_string();
+    let muni_code = muni.unwrap_or_else(|| "11001".into());
+    let dept_code = dept.unwrap_or_else(|| "11".into());
+    let (city_name, department_name) = dane_names(&muni_code, &dept_code);
     let ubl_issuer = UblIssuer {
         nit: nit.clone(),
         dv,
@@ -695,10 +821,10 @@ pub(super) async fn transmit_real_dian_document(
         person_type_code: "1".into(),
         fiscal_responsibilities: resps.join(";"),
         iva_responsible: issuer_snap["iva_responsible"].as_bool().unwrap_or(false),
-        municipality_code: muni.unwrap_or_else(|| "11001".into()),
-        city_name: "Colombia".into(),
-        department_code: dept.unwrap_or_else(|| "11".into()),
-        department_name: "Colombia".into(),
+        municipality_code: muni_code,
+        city_name: city_name.into(),
+        department_code: dept_code,
+        department_name: department_name.into(),
         address_line: addr.unwrap_or_else(|| "Dirección comercial".into()),
         email: email.unwrap_or_else(|| "facturacion@nexa.local".into()),
         commercial_registry: reg.unwrap_or_default(),
@@ -706,26 +832,28 @@ pub(super) async fn transmit_real_dian_document(
         software_pin,
     };
     let ubl_customer = if let Some(c) = snap.get("customer").and_then(|v| v.as_object()) {
+        let is_nit = c.get("doc_type").and_then(|v| v.as_str()) == Some("NIT");
+        let id_number = c
+            .get("doc_number")
+            .and_then(|v| v.as_str())
+            .unwrap_or("222222222222")
+            .to_string();
+        let customer_dv = if is_nit && id_number.bytes().all(|b| b.is_ascii_digit()) && !id_number.is_empty() {
+            Some(crate::procurement::nit_dv(&id_number).to_string())
+        } else {
+            None
+        };
         UblCustomer {
-            person_type_code: "2".into(),
-            id_scheme: if c.get("doc_type").and_then(|v| v.as_str()) == Some("NIT") { "31".into() } else { "13".into() },
-            id_number: c.get("doc_number").and_then(|v| v.as_str()).unwrap_or("222222222222").into(),
-            dv: None,
+            person_type_code: if is_nit { "1".into() } else { "2".into() },
+            id_scheme: if is_nit { "31".into() } else { "13".into() },
+            id_number,
+            dv: customer_dv,
             name: c.get("name").and_then(|v| v.as_str()).unwrap_or("Consumidor Final").into(),
             email: c.get("email").and_then(|v| v.as_str()).map(str::to_string),
             fiscal_responsibilities: "R-99-PN".into(),
         }
     } else {
         UblCustomer::final_consumer()
-    };
-    let ubl_res = UblResolution {
-        number: res_num.clone(),
-        prefix: res_prefix.clone(),
-        range_from: r_from,
-        range_to: r_to,
-        valid_from: v_from.to_string(),
-        valid_until: v_until.to_string(),
-        technical_key: cl_tec,
     };
     let lines: Vec<UblLine> = snap["lines"]
         .as_array()
@@ -752,28 +880,103 @@ pub(super) async fn transmit_real_dian_document(
             }
         })
         .collect();
-    let payment = UblPayment {
-        payment_id: if doc_code == "01" { "2".into() } else { "1".into() },
-        means_code: "10".into(),
-        due_date: None,
-    };
     let full_number = format!("{prefix}{number}");
     let issue_date = snap["issue_date"].as_str().unwrap_or("2026-12-16");
     let issue_time = snap["issue_time"].as_str().unwrap_or("10:00:00-05:00");
-    let ubl = match build_invoice_xml(
-        env,
-        &doc_code,
-        &full_number,
-        issue_date,
-        issue_time,
-        &ubl_issuer,
-        &ubl_customer,
-        &ubl_res,
-        &payment,
-        &lines,
-    ) {
-        Ok(u) => u,
-        Err(e) => return fail_retry(format!("Error generando UBL 2.1: {e}")).await,
+    let payment = payment_from_snapshot(&snap, &doc_code, issue_date);
+
+    let (ubl, resolution_legend_str) = if doc_code == "91" {
+        let bref_snap = &snap["billing_reference"];
+        let orig_num = bref_snap["invoice_number"]
+            .as_str()
+            .map(str::to_string)
+            .or_else(|| orig_pos_row.as_ref().map(|(op, on, _, _, _)| format!("{op}{on}")))
+            .unwrap_or_default();
+        let orig_uuid = bref_snap["invoice_uuid"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_string)
+            .or_else(|| orig_pos_row.as_ref().and_then(|(_, _, _, c, _)| c.clone()));
+        let Some(orig_uuid) = orig_uuid else {
+            return fail_retry("La factura original aún no tiene CUFE/CUDE para emitir Nota Crédito".into()).await;
+        };
+        let orig_code = bref_snap["invoice_dian_doc_code"]
+            .as_str()
+            .map(str::to_string)
+            .or_else(|| orig_pos_row.as_ref().and_then(|(_, _, dc, _, _)| dc.clone()))
+            .unwrap_or_else(|| "20".into());
+        let orig_date = bref_snap["invoice_issue_date"]
+            .as_str()
+            .map(str::to_string)
+            .or_else(|| orig_pos_row.as_ref().and_then(|(_, _, _, _, d)| d.clone()))
+            .unwrap_or_else(|| issue_date.to_string());
+        let billing_ref = UblBillingRef {
+            invoice_number: orig_num,
+            invoice_uuid: orig_uuid,
+            invoice_uuid_scheme: if orig_code == "01" {
+                "CUFE-SHA384".into()
+            } else {
+                "CUDE-SHA384".into()
+            },
+            invoice_issue_date: orig_date,
+            discrepancy_code: bref_snap["discrepancy_code"]
+                .as_str()
+                .unwrap_or("1")
+                .into(),
+            discrepancy_description: snap["reason"]
+                .as_str()
+                .unwrap_or("Devolución")
+                .into(),
+        };
+        let built = match build_credit_note_xml(
+            env,
+            &prefix,
+            &full_number,
+            issue_date,
+            issue_time,
+            &ubl_issuer,
+            &ubl_customer,
+            &billing_ref,
+            &payment,
+            &lines,
+        ) {
+            Ok(u) => u,
+            Err(e) => return fail_retry(format!("Error generando Nota Crédito UBL 2.1: {e}")).await,
+        };
+        (built, None)
+    } else {
+        let Some((res_num, res_prefix, r_from, r_to, v_from, v_until, cl_tec)) = res_row else {
+            let rt = res_type.unwrap_or("DEE_POS_20");
+            return fail_retry(format!("Falta resolución activa {rt} para la sede")).await;
+        };
+        let ubl_res = UblResolution {
+            number: res_num.clone(),
+            prefix: res_prefix.clone(),
+            range_from: r_from,
+            range_to: r_to,
+            valid_from: v_from.to_string(),
+            valid_until: v_until.to_string(),
+            technical_key: cl_tec,
+        };
+        let built = match build_invoice_xml(
+            env,
+            &doc_code,
+            &full_number,
+            issue_date,
+            issue_time,
+            &ubl_issuer,
+            &ubl_customer,
+            &ubl_res,
+            &payment,
+            &lines,
+        ) {
+            Ok(u) => u,
+            Err(e) => return fail_retry(format!("Error generando UBL 2.1: {e}")).await,
+        };
+        (
+            built,
+            Some(format!("Res. DIAN {res_num} ({res_prefix} {r_from}–{r_to})")),
+        )
     };
 
     let signing_time = format!("{issue_date}T{issue_time}");
@@ -781,8 +984,13 @@ pub(super) async fn transmit_real_dian_document(
         Ok(x) => x,
         Err(e) => return fail_retry(format!("Error firmando XAdES-EPES: {e}")).await,
     };
-    let year_2 = &issue_date[2..4];
-    let xml_pref = if doc_code == "20" { "ep" } else { "fv" };
+    let year_2 = issue_date.get(2..4).unwrap_or("26");
+    let xml_pref = match doc_code.as_str() {
+        "20" => "ep",
+        "91" => "nc",
+        "92" => "nd",
+        _ => "fv",
+    };
     let (zip_name, zip_bytes) =
         match pack_dian_zip(xml_pref, &nit, "000", year_2, number as u64, signed_xml.as_bytes()) {
             Ok(z) => z,
@@ -830,17 +1038,22 @@ pub(super) async fn transmit_real_dian_document(
         }
     }
     if let Ok(html) = render_graphic_html(&GraphicDocument {
-        title: if doc_code == "20" { "Documento Equivalente POS" } else { "Factura Electrónica de Venta" },
+        title: match doc_code.as_str() {
+            "20" => "Documento Equivalente POS",
+            "91" => "Nota Crédito Electrónica",
+            "92" => "Nota Débito Electrónica",
+            _ => "Factura Electrónica de Venta",
+        },
         number: &full_number,
         issue_date,
         issue_time,
         issuer_name: &ubl_issuer.registration_name,
         issuer_nit: &format!("{}-{}", ubl_issuer.nit, ubl_issuer.dv),
         issuer_address: &ubl_issuer.address_line,
-        resolution_legend: Some(&format!("Res. DIAN {res_num} ({res_prefix} {r_from}–{r_to})")),
+        resolution_legend: resolution_legend_str.as_deref(),
         customer_name: &ubl_customer.name,
         customer_id: &ubl_customer.id_number,
-        cufe_or_cude_label: if doc_code == "20" { "CUDE" } else { "CUFE" },
+        cufe_or_cude_label: if doc_code == "01" { "CUFE" } else { "CUDE" },
         cufe_or_cude: &ubl.uuid,
         qr_url: &ubl.qr_url,
         subtotal: &crate::fiscal::cufe::amount(ubl.base_cents),

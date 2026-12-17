@@ -107,6 +107,8 @@ pub(crate) struct UblPayment {
 pub(crate) struct UblBillingRef {
     pub(crate) invoice_number: String,
     pub(crate) invoice_uuid: String,
+    /// `CUFE-SHA384` (FEV 01) o `CUDE-SHA384` (DEE POS 20). Si viene vacío, usa `CUFE-SHA384`.
+    pub(crate) invoice_uuid_scheme: String,
     pub(crate) invoice_issue_date: String,
     /// Código de concepto DIAN (`1` Devolución parcial, `2` Anulación, etc.).
     pub(crate) discrepancy_code: String,
@@ -157,6 +159,8 @@ fn tax_scheme_name(code: &str) -> &'static str {
 
 struct ComputedTotals {
     base_cents: u64,
+    /// Suma de bases gravables (excluye líneas con código tributario `ZZ` / No aplica).
+    taxable_base_cents: u64,
     /// Descuentos globales a nivel de documento (no incluye descuentos de línea ya restados de `base_cents`).
     doc_allowance_cents: u64,
     iva_cents: u64,
@@ -176,6 +180,7 @@ fn compute_lines(issuer: &UblIssuer, lines: &[UblLine]) -> Result<ComputedTotals
     let mut groups: BTreeMap<(String, u8), (u64, u64)> = BTreeMap::new();
     let mut line_nets = Vec::with_capacity(lines.len());
     let mut base_cents: u64 = 0;
+    let mut taxable_base_cents: u64 = 0;
     let mut iva_cents: u64 = 0;
     let mut inc_cents: u64 = 0;
     let mut ica_cents: u64 = 0;
@@ -193,8 +198,18 @@ fn compute_lines(issuer: &UblIssuer, lines: &[UblLine]) -> Result<ComputedTotals
             return Err("Emisor no responsable de IVA no puede facturar IVA > 0%");
         }
         let net = l.gross_cents - l.discount_cents;
-        let line_tax = round_half_even_div_100(u128::from(net) * u128::from(l.tax_rate_pct));
+        let is_excluded = code.eq_ignore_ascii_case("ZZ");
+        let line_tax = if is_excluded {
+            0
+        } else {
+            round_half_even_div_100(u128::from(net) * u128::from(l.tax_rate_pct))
+        };
         base_cents = base_cents.checked_add(net).ok_or("Desbordamiento de base")?;
+        if !is_excluded {
+            taxable_base_cents = taxable_base_cents
+                .checked_add(net)
+                .ok_or("Desbordamiento de base gravable")?;
+        }
         total_tax_cents = total_tax_cents
             .checked_add(line_tax)
             .ok_or("Desbordamiento de impuestos")?;
@@ -204,9 +219,11 @@ fn compute_lines(issuer: &UblIssuer, lines: &[UblLine]) -> Result<ComputedTotals
             "03" => ica_cents += line_tax,
             _ => {}
         }
-        let g = groups.entry((code.to_string(), l.tax_rate_pct)).or_default();
-        g.0 += net;
-        g.1 += line_tax;
+        if !is_excluded {
+            let g = groups.entry((code.to_string(), l.tax_rate_pct)).or_default();
+            g.0 += net;
+            g.1 += line_tax;
+        }
         line_nets.push((net, line_tax));
     }
 
@@ -223,6 +240,7 @@ fn compute_lines(issuer: &UblIssuer, lines: &[UblLine]) -> Result<ComputedTotals
         .ok_or("Desbordamiento en total a pagar")?;
     Ok(ComputedTotals {
         base_cents,
+        taxable_base_cents,
         doc_allowance_cents: 0,
         iva_cents,
         inc_cents,
@@ -357,7 +375,20 @@ fn write_supplier_party(w: &mut XmlWriter, issuer: &UblIssuer, prefix: &str) {
                     ],
                     &issuer.nit,
                 );
-                w.text_elem("cbc:TaxLevelCode", &[("listName", "48")], &issuer.fiscal_responsibilities);
+                w.text_elem("cbc:TaxLevelCode", &[], &issuer.fiscal_responsibilities);
+                w.elem("cac:RegistrationAddress", &[], |w| {
+                    w.text_elem("cbc:ID", &[], &issuer.municipality_code);
+                    w.text_elem("cbc:CityName", &[], &issuer.city_name);
+                    w.text_elem("cbc:CountrySubentity", &[], &issuer.department_name);
+                    w.text_elem("cbc:CountrySubentityCode", &[], &issuer.department_code);
+                    w.elem("cac:AddressLine", &[], |w| {
+                        w.text_elem("cbc:Line", &[], &issuer.address_line);
+                    });
+                    w.elem("cac:Country", &[], |w| {
+                        w.text_elem("cbc:IdentificationCode", &[], "CO");
+                        w.text_elem("cbc:Name", &[("languageID", "es")], "Colombia");
+                    });
+                });
                 w.elem("cac:TaxScheme", &[], |w| {
                     w.text_elem("cbc:ID", &[], scheme_id);
                     w.text_elem("cbc:Name", &[], scheme_name);
@@ -394,7 +425,15 @@ fn write_customer_party(w: &mut XmlWriter, customer: &UblCustomer) {
         w.text_elem("cbc:AdditionalAccountID", &[], &customer.person_type_code);
         w.elem("cac:Party", &[], |w| {
             w.elem("cac:PartyIdentification", &[], |w| {
-                w.text_elem("cbc:ID", &[("schemeName", &customer.id_scheme)], &customer.id_number);
+                let mut id_attrs = vec![
+                    ("schemeAgencyID", "195"),
+                    ("schemeAgencyName", "CO, DIAN (Dirección de Impuestos y Aduanas Nacionales)"),
+                    ("schemeName", customer.id_scheme.as_str()),
+                ];
+                if let Some(dv) = customer.dv.as_deref() {
+                    id_attrs.push(("schemeID", dv));
+                }
+                w.text_elem("cbc:ID", &id_attrs, &customer.id_number);
             });
             w.elem("cac:PartyName", &[], |w| {
                 w.text_elem("cbc:Name", &[], &customer.name);
@@ -410,7 +449,7 @@ fn write_customer_party(w: &mut XmlWriter, customer: &UblCustomer) {
                     attrs.push(("schemeID", dv));
                 }
                 w.text_elem("cbc:CompanyID", &attrs, &customer.id_number);
-                w.text_elem("cbc:TaxLevelCode", &[("listName", "48")], &customer.fiscal_responsibilities);
+                w.text_elem("cbc:TaxLevelCode", &[], &customer.fiscal_responsibilities);
                 w.elem("cac:TaxScheme", &[], |w| {
                     w.text_elem("cbc:ID", &[], "ZZ");
                     w.text_elem("cbc:Name", &[], "No aplica");
@@ -418,7 +457,15 @@ fn write_customer_party(w: &mut XmlWriter, customer: &UblCustomer) {
             });
             w.elem("cac:PartyLegalEntity", &[], |w| {
                 w.text_elem("cbc:RegistrationName", &[], &customer.name);
-                w.text_elem("cbc:CompanyID", &[("schemeName", &customer.id_scheme)], &customer.id_number);
+                let mut legal_attrs = vec![
+                    ("schemeAgencyID", "195"),
+                    ("schemeAgencyName", "CO, DIAN (Dirección de Impuestos y Aduanas Nacionales)"),
+                    ("schemeName", customer.id_scheme.as_str()),
+                ];
+                if let Some(dv) = customer.dv.as_deref() {
+                    legal_attrs.push(("schemeID", dv));
+                }
+                w.text_elem("cbc:CompanyID", &legal_attrs, &customer.id_number);
             });
             if let Some(email) = customer.email.as_deref().filter(|e| !e.trim().is_empty()) {
                 w.elem("cac:Contact", &[], |w| {
@@ -470,7 +517,7 @@ fn write_tax_totals(w: &mut XmlWriter, groups: &BTreeMap<(String, u8), (u64, u64
 fn write_monetary_total(w: &mut XmlWriter, tag: &str, totals: &ComputedTotals) {
     w.elem(tag, &[], |w| {
         w.text_elem("cbc:LineExtensionAmount", &[("currencyID", "COP")], &amount(totals.base_cents));
-        w.text_elem("cbc:TaxExclusiveAmount", &[("currencyID", "COP")], &amount(totals.base_cents));
+        w.text_elem("cbc:TaxExclusiveAmount", &[("currencyID", "COP")], &amount(totals.taxable_base_cents));
         w.text_elem("cbc:TaxInclusiveAmount", &[("currencyID", "COP")], &amount(totals.payable_cents));
         // Anexo Técnico DIAN 1.9: AllowanceTotalAmount solo refleja descuentos globales a nivel de documento.
         // Los descuentos de línea ya fueron restados en cada InvoiceLine/LineExtensionAmount.
@@ -530,6 +577,9 @@ fn write_doc_lines(
                 }
             };
             let write_tax = |w: &mut XmlWriter| {
+                if code.eq_ignore_ascii_case("ZZ") {
+                    return;
+                }
                 w.elem("cac:TaxTotal", &[], |w| {
                     w.text_elem("cbc:TaxAmount", &[("currencyID", "COP")], &amount(*line_tax));
                     w.elem("cac:TaxSubtotal", &[], |w| {
@@ -745,9 +795,14 @@ pub(crate) fn build_credit_note_xml(
             w.elem("cac:BillingReference", &[], |w| {
                 w.elem("cac:InvoiceDocumentReference", &[], |w| {
                     w.text_elem("cbc:ID", &[], &billing_ref.invoice_number);
+                    let ref_scheme = if billing_ref.invoice_uuid_scheme.trim().is_empty() {
+                        "CUFE-SHA384"
+                    } else {
+                        billing_ref.invoice_uuid_scheme.trim()
+                    };
                     w.text_elem(
                         "cbc:UUID",
-                        &[("schemeName", "CUFE-SHA384")],
+                        &[("schemeName", ref_scheme)],
                         &billing_ref.invoice_uuid,
                     );
                     w.text_elem("cbc:IssueDate", &[], &billing_ref.invoice_issue_date);
@@ -843,9 +898,14 @@ pub(crate) fn build_debit_note_xml(
             w.elem("cac:BillingReference", &[], |w| {
                 w.elem("cac:InvoiceDocumentReference", &[], |w| {
                     w.text_elem("cbc:ID", &[], &billing_ref.invoice_number);
+                    let ref_scheme = if billing_ref.invoice_uuid_scheme.trim().is_empty() {
+                        "CUFE-SHA384"
+                    } else {
+                        billing_ref.invoice_uuid_scheme.trim()
+                    };
                     w.text_elem(
                         "cbc:UUID",
-                        &[("schemeName", "CUFE-SHA384")],
+                        &[("schemeName", ref_scheme)],
                         &billing_ref.invoice_uuid,
                     );
                     w.text_elem("cbc:IssueDate", &[], &billing_ref.invoice_issue_date);
@@ -917,7 +977,7 @@ pub(crate) fn build_attached_document_xml(
                         ],
                         &issuer.nit,
                     );
-                    w.text_elem("cbc:TaxLevelCode", &[("listName", "48")], &issuer.fiscal_responsibilities);
+                    w.text_elem("cbc:TaxLevelCode", &[], &issuer.fiscal_responsibilities);
                     w.elem("cac:TaxScheme", &[], |w| {
                         w.text_elem("cbc:ID", &[], if issuer.iva_responsible { "01" } else { "ZZ" });
                         w.text_elem("cbc:Name", &[], if issuer.iva_responsible { "IVA" } else { "No aplica" });
@@ -928,7 +988,7 @@ pub(crate) fn build_attached_document_xml(
                 w.elem("cac:PartyTaxScheme", &[], |w| {
                     w.text_elem("cbc:RegistrationName", &[], &customer.name);
                     w.text_elem("cbc:CompanyID", &[("schemeName", &customer.id_scheme)], &customer.id_number);
-                    w.text_elem("cbc:TaxLevelCode", &[("listName", "48")], &customer.fiscal_responsibilities);
+                    w.text_elem("cbc:TaxLevelCode", &[], &customer.fiscal_responsibilities);
                     w.elem("cac:TaxScheme", &[], |w| {
                         w.text_elem("cbc:ID", &[], "ZZ");
                         w.text_elem("cbc:Name", &[], "No aplica");
@@ -1098,6 +1158,7 @@ mod tests {
         let bref = UblBillingRef {
             invoice_number: "SETP990000001".into(),
             invoice_uuid: fev.uuid.clone(),
+            invoice_uuid_scheme: "CUFE-SHA384".into(),
             invoice_issue_date: "2026-12-16".into(),
             discrepancy_code: "1".into(),
             discrepancy_description: "Devolución parcial".into(),
@@ -1252,10 +1313,55 @@ mod tests {
         assert!(xml.contains("<cbc:LineExtensionAmount currencyID=\"COP\">340.00</cbc:LineExtensionAmount>"));
         assert!(xml.contains("<cbc:TaxInclusiveAmount currencyID=\"COP\">360.00</cbc:TaxInclusiveAmount>"));
         assert!(xml.contains("<cbc:PayableAmount currencyID=\"COP\">360.00</cbc:PayableAmount>"));
+        assert!(xml.contains("<cac:RegistrationAddress>"));
+        assert!(!xml.contains("listName=\"48\""));
         assert!(xml.contains("<cbc:ID>04</cbc:ID>"));
         assert!(xml.contains("<cbc:Name>INC</cbc:Name>"));
         assert!(xml.contains("<cbc:ID>ZZ</cbc:ID>"));
         assert!(preview(&b, &Preview { lines: vec![preview_line("Papel", 1, 10000, 19)] }).is_err());
+    }
+
+    #[test]
+    fn excluded_zz_items_omitted_from_tax_total_and_tax_exclusive() {
+        let b = crate::settings::BusinessInfo {
+            name: "Tienda".into(),
+            business_name: Some("Tienda Demo SAS".into()),
+            nit: Some("900123456".into()),
+            dv: Some("8".into()),
+            iva_responsible: Some(true),
+        };
+        let result = preview(
+            &b,
+            &Preview {
+                lines: vec![
+                    PreviewItem {
+                        description: "Gravado 19%".into(),
+                        quantity: 1,
+                        unit_cents: 10000,
+                        rate: 19,
+                        tax_code: "01".into(),
+                        discount_cents: 0,
+                    },
+                    PreviewItem {
+                        description: "Excluido ZZ".into(),
+                        quantity: 1,
+                        unit_cents: 5000,
+                        rate: 0,
+                        tax_code: "ZZ".into(),
+                        discount_cents: 0,
+                    },
+                ],
+            },
+        )
+        .unwrap();
+        let xml = result["xml"].as_str().unwrap();
+        // LineExtensionAmount = 150.00 (100 + 50), pero TaxExclusiveAmount solo incluye la base gravable (100.00)
+        assert!(xml.contains("<cbc:LineExtensionAmount currencyID=\"COP\">150.00</cbc:LineExtensionAmount>"));
+        assert!(xml.contains("<cbc:TaxExclusiveAmount currencyID=\"COP\">100.00</cbc:TaxExclusiveAmount>"));
+        assert!(xml.contains("<cbc:TaxInclusiveAmount currencyID=\"COP\">169.00</cbc:TaxInclusiveAmount>"));
+        assert!(xml.contains("<cbc:PayableAmount currencyID=\"COP\">169.00</cbc:PayableAmount>"));
+        // Solo la línea gravada y el resumen de IVA 01 deben tener TaxTotal (2 en total, ninguno con ZZ)
+        assert_eq!(xml.matches("<cac:TaxTotal>").count(), 2);
     }
 }
 
