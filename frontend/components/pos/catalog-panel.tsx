@@ -39,14 +39,11 @@ export function CatalogPanel({
   loading,
   onAdd,
   searchRef,
-  onCustomItem,
 }: {
   items: CatalogItem[];
   loading: boolean;
   onAdd: (item: CatalogItem, tier?: AddItemTier) => void;
   searchRef: RefObject<HTMLInputElement | null>;
-  /** F1.9: abre el diálogo de ítem libre. Si no se pasa, el botón no aparece. */
-  onCustomItem?: () => void;
 }) {
   const canManage = useSession((s) => s.can("inventory:adjust"));
   const [query, setQuery] = useState("");
@@ -168,11 +165,6 @@ export function CatalogPanel({
             {name ?? "Todos"}
           </button>
         ))}
-        {onCustomItem && (
-          <button type="button" onClick={onCustomItem}>
-            + Ítem libre
-          </button>
-        )}
       </div>
 
       <div className="pvgrid">

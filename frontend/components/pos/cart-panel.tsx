@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 
+import { Ellipsis, CirclePlus, Pencil, Percent, Ticket } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { PvModal } from "./pv-modal";
 import { NxIcon } from "@/components/nexa/nx";
 import { productImageUrl } from "@/lib/product-image";
 import { ProductArt } from "./product-art";
@@ -26,6 +29,8 @@ const plural = (n: number) => `${n} ${n === 1 ? "unidad" : "unidades"}`;
 export function CartPanel({
   catalog = [],
   onCharge,
+  openShift,
+  checkingShift,
   customerDialogOpen: controlledDialogOpen,
   onCustomerDialogOpenChange: setControlledDialogOpen,
   discountDialogOpen,
@@ -33,10 +38,14 @@ export function CartPanel({
   allowPriceOverride = false,
   maxDiscountPct = 0,
   ticketWidth = 80,
-  requireNote = false,
+  onCustomItem,
+  allowAlias = true,
+  requireCustomer = false,
 }: {
   catalog?: CatalogItem[];
   onCharge: () => void;
+  openShift?: () => void;
+  checkingShift?: boolean;
   customerDialogOpen?: boolean;
   onCustomerDialogOpenChange?: (open: boolean) => void;
   /** Diálogo de descuento de la línea seleccionada (F6). */
@@ -48,11 +57,9 @@ export function CartPanel({
   maxDiscountPct?: number;
   /** Ajuste `print.ticket_width_mm` (F1.15). */
   ticketWidth?: number;
-  /**
-   * Con mesas activas (restaurante), la venta directa exige el nombre de quien
-   * pide (viaja como `customer_alias`). En tiendas no se pide nada.
-   */
-  requireNote?: boolean;
+  onCustomItem?: () => void;
+  allowAlias?: boolean;
+  requireCustomer?: boolean;
 }) {
   const {
     lines,
@@ -104,7 +111,11 @@ export function CartPanel({
   const selectedLine = lines.find((l) => l.key === selectedKey) ?? null;
   const toHome = delivery.mode === "DOMICILIO";
   const missingAddress = toHome && !delivery.address.trim();
-  const missingNote = requireNote && !customer && !customerAlias?.trim();
+  const needsCustomer = requireCustomer && !customer && !customerAlias?.trim();
+  const [editingName, setEditingName] = useState(false);
+  const [name, setName] = useState("");
+  const [general, setGeneral] = useState(false);
+  const eligible = lines.filter(line => line.productId !== null);
 
   // F1.15: la precuenta se imprime apenas se monta su tirilla y se quita al terminar.
   useEffect(() => {
@@ -158,74 +169,53 @@ export function CartPanel({
           <h2>Venta directa</h2>
           <p>{toHome ? "Para entregar a domicilio" : "Mostrador o para llevar"}</p>
         </div>
-        <button type="button" className="pvlink" onClick={clear} disabled={empty}>
-          <NxIcon name="trash" size={16} /> Vaciar
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <button type="button" className="pvlink" onClick={clear} disabled={empty}>
+            <NxIcon name="trash" size={16} /> Vaciar
+          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger aria-label="Más opciones de venta" className="grid size-10 place-items-center rounded-xl border border-slate-200 text-indigo-700 hover:bg-indigo-50 aria-expanded:bg-indigo-50">
+              <Ellipsis size={21} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60 p-1.5">
+              <DropdownMenuItem disabled={empty} onClick={() => {
+                if (couponCode) { setCoupon(null); setCouponError(null); }
+                else setCouponOpen(true);
+              }}><Ticket />{couponCode ? "Quitar cupón" : "Aplicar cupón"}</DropdownMenuItem>
+              {maxDiscountPct > 0 && <DropdownMenuItem disabled={!eligible.length} onClick={() => setGeneral(true)}>
+                <Percent />Descuento general
+              </DropdownMenuItem>}
+              {allowAlias && !customer && <DropdownMenuItem onClick={() => {
+                setName(customerAlias ?? ""); setEditingName(true);
+              }}><Pencil />Nombre del pedido</DropdownMenuItem>}
+              {onCustomItem && <DropdownMenuItem className="border-t border-slate-100" onClick={onCustomItem}>
+                <CirclePlus />Cargo adicional
+              </DropdownMenuItem>}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
-
+      <PvModal title="Nombre del pedido" open={editingName} onClose={() => setEditingName(false)}>
+        <form className="pvfield" onSubmit={e => { e.preventDefault(); setCustomerAlias(name.trim() || null); setEditingName(false); }}>
+          <label htmlFor="order-name">Nombre para llamar al cliente</label>
+          <input id="order-name" maxLength={40} value={name} onChange={e => setName(e.target.value)} />
+          <button type="submit" className="pvchipbtn">{name.trim() ? "Guardar nombre" : "Dejar sin nombre"}</button>
+        </form>
+      </PvModal>
+      <PvModal title="Aplicar cupón" open={couponOpen} onClose={() => setCouponOpen(false)}>
+        <form className="pvfield" onSubmit={e => { e.preventDefault(); applyCoupon(); }}>
+          <label htmlFor="sale-coupon">Código del cupón</label>
+          <input id="sale-coupon" autoComplete="off" value={couponInput} onChange={e => setCouponInput(e.target.value.toUpperCase())} />
+          <button type="submit" className="pvchipbtn" disabled={!couponInput.trim()}>Aplicar</button>
+        </form>
+      </PvModal>
       <div className="pvbody">
-      {requireNote && (
-        <div className="pvordernote pvwho">
-          {customer ? (
-            <>
-              <span>¿Para quién es?</span>
-              <b>{customer.name}</b>
-            </>
-          ) : (
-            <label>
-              <span>¿Para quién es?</span>
-              <input
-                type="text"
-                maxLength={40}
-                value={customerAlias ?? ""}
-                onChange={(e) => setCustomerAlias(e.target.value || null)}
-                placeholder="Nombre de quien pide. Ej.: Luis, Mariana"
-                aria-required="true"
-                autoComplete="off"
-              />
-            </label>
-          )}
-        </div>
-      )}
-
-        <div className="pv-customer">
-            <div className="pvfield">
-              <div className="pvidrow">
-                <div className="pvbox">
-                  {customer ? (
-                    <>
-                      <b>{customer.name}</b>
-                      <small>
-                        {customer.doc_type && customer.doc_number
-                          ? `${customer.doc_type} ${customer.doc_number}${customer.dv ? `-${customer.dv}` : ""}`
-                          : "Sin documento"}
-                      </small>
-                    </>
-                  ) : (
-                    <b>Consumidor final</b>
-                  )}
-                </div>
-                {customer && (
-                  <button
-                    type="button"
-                    className="pvchipbtn"
-                    aria-label="Quitar cliente"
-                    onClick={() => setCustomer(null)}
-                  >
-                    <NxIcon name="close" size={14} />
-                  </button>
-                )}
-                <button type="button" className="pvchipbtn" onClick={() => setDialogOpen(true)} title="F4">
-                  {customer ? "Cambiar" : "Cliente (F4)"}
-                </button>
-                {!empty && !couponCode && !couponOpen && (
-                  <button type="button" className="pvchipbtn" onClick={() => setCouponOpen(true)}>
-                    Cupón
-                  </button>
-                )}
-              </div>
-            </div>
-        </div>
+        {(customer || customerAlias) && (
+          <button type="button" className="pvlink self-start" onClick={() => {
+            if (customer) setDialogOpen(true);
+            else { setName(customerAlias ?? ""); setEditingName(true); }
+          }}>{customer?.name ?? customerAlias} · Editar</button>
+        )}
         {empty ? (
           <div className="pvempty" data-cart-target>
             <NxIcon name="bag" size={38} />
@@ -246,7 +236,7 @@ export function CartPanel({
               const extras = [
                 line.tierName,
                 line.optionNames?.length ? `+ ${line.optionNames.join(", ")}` : null,
-                line.productId === null ? "Ítem libre" : null,
+                line.productId === null ? "Cargo adicional" : null,
                 taxLabel(line.taxRate),
               ].filter(Boolean);
               return (
@@ -412,54 +402,20 @@ export function CartPanel({
               </>
             )}
 
-            <label className="pvfield pv-order-comment">
-              <span><NxIcon name="pencil" size={14} /> Observación del pedido</span>
+            <details className="pv-order-comment">
+              <summary className="cursor-pointer font-semibold text-indigo-700">Observación del pedido{orderNote && " · Guardada"}</summary>
               <textarea
-                rows={orderNote ? 2 : 1}
+                aria-label="Observación del pedido" className="w-full" rows={2}
                 maxLength={NOTE_MAX}
                 value={orderNote}
                 onChange={(e) => setOrderNote(e.target.value)}
                 placeholder="Ej.: recoge a las 7:30, todo en bolsa aparte"
               />
-            </label>
-
-            {(couponCode || couponOpen) && (
-              <div className="pvfield">
-                {couponCode ? (
-                  <div className="pvidrow">
-                    <div className="pvbox">
-                      <b>
-                        {couponCode}
-                        {quote?.coupon && ` · −${formatCOP(Number(quote.coupon.amount))}`}
-                      </b>
-                    </div>
-                    <button
-                      type="button"
-                      className="pvchipbtn"
-                      onClick={() => {
-                        setCoupon(null);
-                        setCouponError(null);
-                      }}
-                    >
-                      Quitar
-                    </button>
-                  </div>
-                ) : (
-                  <div className="pvidrow">
-                    <input
-                      type="text"
-                      value={couponInput}
-                      onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                      onKeyDown={(e) => e.key === "Enter" && applyCoupon()}
-                      placeholder="Código del cupón"
-                      aria-label="Código del cupón"
-                      autoComplete="off"
-                    />
-                    <button type="button" className="pvchipbtn" onClick={applyCoupon} disabled={!couponInput.trim()}>
-                      Aplicar
-                    </button>
-                  </div>
-                )}
+            </details>
+            {couponCode && (
+              <div className="pvidrow">
+                <div className="pvbox"><b>{couponCode}{quote?.coupon && " · −" + formatCOP(Number(quote.coupon.amount))}</b></div>
+                <button type="button" className="pvchipbtn" onClick={() => { setCoupon(null); setCouponError(null); }}>Quitar</button>
               </div>
             )}
             {couponError && <p className="pvwarn">{couponError}</p>}
@@ -501,17 +457,16 @@ export function CartPanel({
           {tax > 0 ? "Los impuestos se suman al precio de cada producto." : "Esta venta no lleva impuestos."}
         </div>
         {missingAddress && <div className="pvtaxnote">Escribe la dirección de entrega para cobrar.</div>}
-        {missingNote && !empty && (
-          <div className="pvtaxnote pvneed">Escribe el nombre de quien pide para cobrar.</div>
-        )}
         <button
           type="button"
           className="pvpay"
-          onClick={onCharge}
-          disabled={empty || !quote || quoteLoading || missingAddress || missingNote}
+          onClick={openShift ?? (needsCustomer ? () => setDialogOpen(true) : onCharge)}
+          disabled={checkingShift || (!openShift && (empty || (!needsCustomer && (!quote || quoteLoading || missingAddress))))}
           title="F9"
         >
-          <NxIcon name="receipt" size={19} /> Cobrar {formatCOP(total)} <kbd>F9</kbd>
+          <NxIcon name="receipt" size={19} />
+          {checkingShift ? "Verificando caja…" : openShift ? "Abrir caja para vender" : needsCustomer ? "Identificar cliente" : `Cobrar ${formatCOP(total)}`}
+          {!openShift && <kbd>F9</kbd>}
         </button>
         <div className="pvtfacts">
           <HeldSales branchId={branch.id} />
@@ -524,6 +479,9 @@ export function CartPanel({
       </div>
 
       <NoteDialog
+        productId={noteLine?.productId ?? null}
+        quantity={noteLine?.qty ?? 1}
+        unit={noteLine?.unit}
         productName={noteLine?.name ?? null}
         initial={noteLine?.note ?? ""}
         onSave={(note) => noteLine && setLineNote(noteLine.key, note)}
@@ -548,7 +506,9 @@ export function CartPanel({
         maxPct={maxDiscountPct}
         onClose={() => onDiscountDialogOpenChange(false)}
       />
+      <DiscountDialog line={general ? eligible[0] ?? null : null} general maxPct={maxDiscountPct} onClose={() => setGeneral(false)} />
       <CustomerDialog
+        allowAliasSales={allowAlias}
         open={isDialogOpen}
         onOpenChange={setDialogOpen}
         currentCustomer={customer}

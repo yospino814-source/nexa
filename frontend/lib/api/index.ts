@@ -1702,6 +1702,11 @@ export const api = {
   },
 
   catalog: {
+    async ingredients(productId: Uuid): Promise<string[]> {
+      if (USE_MOCKS) return [];
+      const rows = await request<{ name: string }[]>(`/v1/products/${encodeURIComponent(productId)}/recipe`);
+      return [...new Set(rows.map(({ name }) => name.trim().replace(/,+/g, " ")).filter(Boolean))];
+    },
     /** GET /v1/catalog?branch_id= */
     async list(branchId: Uuid): Promise<CatalogItem[]> {
       if (USE_MOCKS) {

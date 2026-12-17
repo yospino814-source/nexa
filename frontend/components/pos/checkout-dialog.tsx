@@ -25,6 +25,7 @@ import { DELIVERY_LINE_NAME, toSaleDelivery, toSaleItems, useCart, type CartLine
 import { useCurrentBranch, useSession } from "@/lib/stores/session";
 import { FiscalStatusPanel, useOrderFiscal } from "@/components/fiscal/fiscal-status";
 
+import { CustomerDialog } from "./customer-dialog";
 import { PrintTicket, ticketFromSale, withFiscal, type TicketMeta } from "./print-ticket";
 
 /**
@@ -149,7 +150,6 @@ export function CheckoutDialog({
   ticketWidth = 80,
   registerName = null,
   usesCredit: propUsesCredit,
-  onRequestInvoice,
   onCompleted,
 }: {
   open: boolean;
@@ -167,10 +167,11 @@ export function CheckoutDialog({
   registerName?: string | null;
   /** Bandera `features.uses_credit` de la sucursal (R5.4). */
   usesCredit?: boolean;
-  /** "El cliente solicita factura electrónica": abre la búsqueda de cliente. */
-  onRequestInvoice?: () => void;
   onCompleted: () => void;
 }) {
+  const [picker, setPicker] = useState<"customer" | "credit" | null>(null);
+  const quoteLoading = useCart(s => s.quoteLoading);
+  const quoteError = useCart(s => s.quoteError);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<Mode>("EFECTIVO");
   const [received, setReceived] = useState<number | null>(null);
@@ -250,9 +251,9 @@ export function CheckoutDialog({
   useEffect(() => {
     const d = dialogRef.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
-  }, [open]);
+    if (open && !picker && !d.open) d.showModal();
+    if ((!open || picker) && d.open) d.close();
+  }, [open, picker]);
 
   useEffect(() => {
     if (!open || !tipsEnabled) return;
@@ -291,6 +292,7 @@ export function CheckoutDialog({
   const [lastOpen, setLastOpen] = useState(open);
   if (open !== lastOpen) {
     setLastOpen(open);
+    setPicker(null);
     if (open) {
       setMode(initialMethod === "CREDITO" && !creditAllowed ? "EFECTIVO" : initialMethod);
       setReceived(null);
@@ -313,14 +315,14 @@ export function CheckoutDialog({
     }
   }
 
-  // Medios disponibles: fiado solo con cliente, permiso y la función activa.
+  // Fiado permite elegir el cliente antes de confirmar el pago.
   const modes: Mode[] = [
     "EFECTIVO",
     "DATAFONO",
     "QR",
     "TRANSFERENCIA",
-    ...(creditAllowed ? ["CREDITO" as const] : []),
     "MIXTO",
+    ...(usesCredit && canCreditSell ? ["CREDITO" as const] : []),
   ];
   const mixedMethods: PaymentMethod[] = [
     "EFECTIVO",
@@ -337,7 +339,7 @@ export function CheckoutDialog({
       : [{ method: mode, amount: total }];
 
   const creditAmount = payments.find((p) => p.method === "CREDITO")?.amount ?? 0;
-  const activeCustomerDetail = open && customer?.id ? customerDetail : null;
+  const activeCustomerDetail = open && customer?.id && customerDetail?.id === customer.id ? customerDetail : null;
   const creditLimit = Number(activeCustomerDetail?.credit_limit ?? 0);
   const creditAvailable = Number(activeCustomerDetail?.credit_available ?? 0);
   const activeSchedulePreview = hasInstallments && creditAmount > 0 ? schedulePreview : null;
@@ -383,7 +385,7 @@ export function CheckoutDialog({
         : mode === "CREDITO"
           ? true
           : verified;
-  const canConfirm = !submitting && total > 0 && paymentValid && creditOk;
+  const canConfirm = !submitting && !picker && !quoteLoading && !!quote && total > 0 && paymentValid && creditOk && (creditAmount === 0 || creditAllowed);
   const mixedError =
     mode === "MIXTO" && mixedSum > total
       ? "El total distribuido supera el valor a cobrar."
@@ -402,6 +404,7 @@ export function CheckoutDialog({
   }
 
   async function confirm(overrideReasonParam?: string) {
+    if (picker || quoteLoading || !quote || submitting || (creditAmount > 0 && !creditAllowed)) return;
     if (!overrideReasonParam && !canConfirm) return;
     setSubmitting(true);
     setError(null);
@@ -505,6 +508,21 @@ export function CheckoutDialog({
   const tax = Number(quote?.tax_total ?? 0);
 
   return (
+    <>
+    <CustomerDialog
+      open={open && !!picker}
+      onOpenChange={value => { if (!value) setPicker(null); }}
+      currentCustomer={customer}
+      currentAlias={null}
+      allowAliasSales={false}
+      onSelectAlias={() => {}}
+      onSelectCustomer={selected => {
+        if (selected?.id !== customer?.id) setCustomerDetail(null);
+        useCart.getState().setQuoteLoading(true);
+        useCart.getState().setCustomer(selected);
+        chooseMode(picker === "credit" && selected ? "CREDITO" : "EFECTIVO");
+      }}
+    />
     <dialog
       ref={dialogRef}
       className="fastpay"
@@ -514,6 +532,11 @@ export function CheckoutDialog({
         close();
       }}
       onKeyDown={(e) => {
+        if (e.key === "F4" && !receipt && !submitting) {
+          e.preventDefault();
+          setPicker("customer");
+          return;
+        }
         if (e.key === "F10") {
           e.preventDefault();
           if (!receipt) {
@@ -662,11 +685,11 @@ export function CheckoutDialog({
                 <div className="fpsub">Documento de la venta</div>
                 <b>{customer ? `A nombre de ${customer.name}` : "Consumidor final"}</b>
                 {orderNote.trim() && <div className="fpsub">Observación: {orderNote.trim()}</div>}
-                {onRequestInvoice && (
-                  <button type="button" aria-expanded={!!customer} onClick={onRequestInvoice}>
-                    {customer ? "✓ Cliente asignado · Cambiar" : "＋ El cliente solicita factura electrónica"}
-                  </button>
-                )}
+                <button type="button" disabled={submitting} onClick={() => setPicker("customer")}>
+                  {customer ? "Cambiar cliente" : "＋ Cliente o factura electrónica (F4)"}
+                </button>
+                {quoteLoading && <p role="status">Actualizando precios…</p>}
+                {quoteError && <p role="alert">{quoteError}</p>}
               </div>
             </section>
 
@@ -679,7 +702,8 @@ export function CheckoutDialog({
                     type="button"
                     className={`fpmethod${mode === m ? " on" : ""}`}
                     aria-pressed={mode === m}
-                    onClick={() => chooseMode(m)}
+                    disabled={submitting}
+                    onClick={() => m === "CREDITO" && !hasCustomer ? setPicker("credit") : chooseMode(m)}
                   >
                     <ModeIcon mode={m} />
                     <span>{MODE_LABEL[m]}</span>
@@ -893,7 +917,7 @@ export function CheckoutDialog({
               </div>
 
               <button type="button" className="fpconfirm" onClick={() => confirm()} disabled={!canConfirm}>
-                {submitting ? "Cobrando…" : `Cobrar ${formatCOP(total)}`}
+                {submitting ? "Cobrando…" : mode === "CREDITO" ? `Registrar fiado ${formatCOP(total)}` : `Cobrar ${formatCOP(total)}`}
               </button>
               <button type="button" className="fpback" onClick={close}>
                 Cancelar y volver a la venta
@@ -908,6 +932,7 @@ export function CheckoutDialog({
         </>
       )}
     </dialog>
+    </>
   );
 }
 

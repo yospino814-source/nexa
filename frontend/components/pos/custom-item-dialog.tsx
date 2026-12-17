@@ -50,7 +50,7 @@ function CustomItemForm({ onClose }: { onClose: () => void }) {
         onClose();
       }}
     >
-      <DialogTitle className="text-xl font-bold">Ítem libre</DialogTitle>
+      <DialogTitle className="text-xl font-bold">Cargo adicional</DialogTitle>
       <label className="block space-y-1.5">
         <span className="text-sm font-medium">Nombre</span>
         <input

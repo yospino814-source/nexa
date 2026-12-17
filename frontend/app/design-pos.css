@@ -229,6 +229,9 @@ dialog.fastpay[open] {
 .pvquick{display:flex;flex-wrap:wrap;gap:8px}
 .pvquick button{min-height:38px;padding:0 12px;border:1px solid #d5d8e0;border-radius:999px;background:#fff;font:600 13px Inter,system-ui,sans-serif;cursor:pointer}
 .pvquick button:hover{border-color:#3d4fe0;color:#2f3fc4}
+.pvquick button[aria-pressed=true]{background:#eef2ff;border-color:#4155ed;color:#253aca}
+.pvquick button:disabled{opacity:.5;cursor:not-allowed}
+.pvquick button{max-width:100%;overflow-wrap:anywhere}
 .pvfield{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:13px}
 .pvfield textarea,.pvfield select{width:100%;border:1px solid #d5d8e0;border-radius:10px;padding:10px;font:15px Inter,system-ui,sans-serif;background:#fff}
 .pvcheck{display:flex;align-items:center;gap:8px;font-size:14px}

@@ -191,10 +191,10 @@ export function CustomerDialog({
             </span>
             <div>
               <DialogTitle className="text-xl font-bold tracking-tight">
-                Asignar cliente o mesa
+                {allowAliasSales ? "Asignar cliente o mesa" : "Seleccionar cliente"}
               </DialogTitle>
               <DialogDescription className="text-xs text-slate-500">
-                Identifica la venta con un cliente registrado o un alias temporal.
+                {allowAliasSales ? "Identifica la venta con un cliente registrado o un alias temporal." : "Busca un cliente registrado o crea uno nuevo."}
               </DialogDescription>
             </div>
           </div>

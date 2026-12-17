@@ -1103,6 +1103,7 @@ export type PosSettings = {
   max_discount_pct: number;
   refund_requires_approval: boolean;
   allow_anonymous_sales?: boolean;
+  allow_alias_sales?: boolean;
   auto_print?: boolean;
 };
 

@@ -9,10 +9,12 @@ import { useSession } from "@/lib/stores/session";
 /** F1.14 (F6): descuento manual en porcentaje para la línea seleccionada. */
 export function DiscountDialog({
   line,
+  general = false,
   maxPct,
   onClose,
 }: {
   line: CartLine | null;
+  general?: boolean;
   /** Ajuste `pos.max_discount_pct` de la sucursal. */
   maxPct: number;
   onClose: () => void;
@@ -20,19 +22,19 @@ export function DiscountDialog({
   return (
     <Dialog open={line !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="rounded-3xl p-6 sm:max-w-sm">
-        {line && <DiscountForm key={line.key} line={line} maxPct={maxPct} onClose={onClose} />}
+        {line && <DiscountForm general={general} key={line.key} line={line} maxPct={maxPct} onClose={onClose} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function DiscountForm({ line, maxPct, onClose }: { line: CartLine; maxPct: number; onClose: () => void }) {
+function DiscountForm({ line, general, maxPct, onClose }: { general: boolean; line: CartLine; maxPct: number; onClose: () => void }) {
   const canDiscount = useSession((s) => s.can("pos:discount"));
   const setDiscount = useCart((s) => s.setDiscount);
   const pendingOwnerPin = useCart((s) => s.pendingOwnerPin);
   const setPendingOwnerPin = useCart((s) => s.setPendingOwnerPin);
 
-  const [pct, setPct] = useState<number>(line.discountPct ?? 0);
+  const [pct, setPct] = useState<number>(general ? 0 : line.discountPct ?? 0);
   const [ownerPin, setOwnerPin] = useState<string>(pendingOwnerPin ?? "");
   const validPct = pct >= 0 && pct <= maxPct;
   const needsPin = !canDiscount && pct > 0;
@@ -48,7 +50,12 @@ function DiscountForm({ line, maxPct, onClose }: { line: CartLine; maxPct: numbe
         if (needsPin) {
           setPendingOwnerPin(ownerPin.trim());
         }
-        setDiscount(line.key, pct > 0 ? pct : null);
+        const discountPct = pct > 0 ? pct : null;
+        if (general) {
+          useCart.setState(state => ({
+            lines: state.lines.map(item => item.productId === null ? item : { ...item, discountPct }),
+          }));
+        } else setDiscount(line.key, discountPct);
         onClose();
       }}
     >
@@ -58,10 +65,11 @@ function DiscountForm({ line, maxPct, onClose }: { line: CartLine; maxPct: numbe
             Autorización del dueño
           </p>
         )}
-        <DialogTitle className="text-xl font-bold">Descuento</DialogTitle>
+        <DialogTitle className="text-xl font-bold">{general ? "Descuento general" : "Descuento"}</DialogTitle>
         <p className="mt-1 text-sm text-slate-500">
-          {line.name} · máximo {maxPct} %
+          {general ? "Productos actuales" : line.name} · máximo {maxPct} %
         </p>
+        {general && <p className="mt-2 text-sm">Reemplaza los descuentos manuales de los productos actuales. No incluye cargos adicionales ni domicilio. Usa 0 para quitar los descuentos.</p>}
         {!canDiscount && (
           <p className="mt-2 text-xs text-slate-600">
             Pídele al dueño que digite su PIN para aplicar este descuento.

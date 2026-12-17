@@ -22,6 +22,10 @@ import { ZReport } from "./z-report";
 
 const ADMIN_ROLES = ["DUENO", "ADMIN_CAJA"];
 
+function focusCount(node: HTMLDivElement | null) {
+  if (node && window.location.hash === "#arqueo") node.scrollIntoView({ block: "start" });
+}
+
 /** Pantalla 17: caja del turno (apertura, movimientos, arqueo y cierre Z). */
 export function CajaScreen() {
   const branch = useCurrentBranch();
@@ -158,7 +162,7 @@ function OpenShiftView({
 
       <div className="grid items-start gap-6 xl:grid-cols-[1fr_420px]">
         <ShiftActivity activity={activity} />
-        <div className="space-y-4">
+        <div id="arqueo" className="space-y-4 scroll-mt-4" ref={focusCount}>
           {openAccountsCount > 0 && (
             <div className="flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-800">
               <AlertTriangle className="size-4 shrink-0 text-amber-600" />

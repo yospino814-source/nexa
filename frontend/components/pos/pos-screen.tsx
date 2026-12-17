@@ -6,6 +6,9 @@ import Link from "next/link";
 import { ShoppingBag, UtensilsCrossed } from "lucide-react";
 
 import { ExecTopbar } from "@/components/nexa/exec-topbar";
+import { OpenShift } from "@/components/caja/open-shift";
+import { PvModal } from "./pv-modal";
+import { shiftAction } from "./shift-action";
 import { CobrarDialog } from "@/components/cuentas/cobrar-dialog";
 import {
   api,
@@ -103,7 +106,21 @@ export function PosScreen() {
   }, [mode, accountId, account?.id]);
   /** Producto por kilo esperando el peso: va al carrito o a la cuenta de la mesa. */
   const [weighItem, setWeighItem] = useState<{ item: CatalogItem; toTable: boolean } | null>(null);
-  const canSeeCash = can("cash:open");
+  const canSeeCash = can("cash:open") && can("cash:movement");
+  const canCheckShift = can("cash:movement");
+  const [opening, setOpening] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const checkingRef = useRef(false);
+  const prompted = useRef<string | null>(null);
+  const needsShift = settings?.cash.require_session !== false;
+  const closed = needsShift && cashOpenedAt === null;
+
+  useEffect(() => {
+    if (settings && closed && canSeeCash && prompted.current !== branchId) {
+      prompted.current = branchId;
+      setOpening(true);
+    }
+  }, [branchId, settings, closed, canSeeCash]);
 
   // F1.14: cotización en vivo; los totales del POS salen solo de aquí.
   useLiveQuote(branchId);
@@ -144,7 +161,7 @@ export function PosScreen() {
       .catch(() => {
         if (!alive) return;
         setRegisterName(null);
-        setCashOpenedAt(null);
+        setCashOpenedAt(undefined);
       });
     return () => {
       alive = false;
@@ -323,19 +340,56 @@ export function PosScreen() {
     }
   }
 
+  const checkShift = useCallback(async (target: PosMode) => {
+    if (checkingRef.current) return;
+    checkingRef.current = true;
+    setChecking(true);
+    try {
+      // Los meseros sin acceso a cajas dependen de la validación de accounts.rs.
+      if (target === "mesas" ? canSeeCash : needsShift) {
+        const current = canCheckShift ? await api.cash.current(branchId) : null;
+        const shared = !current && target === "mesas"
+          ? (await api.cashRegisters.list(branchId)).filter(r => r.open_session).length : 0;
+        if (useSession.getState().branchId !== branchId) return;
+        setCashOpenedAt(current?.session.opened_at ?? null);
+        setRegisterName(current?.session.register_name ?? null);
+        const action = shiftAction(target, !!current, shared, canSeeCash);
+        if (action === "open") {
+          setOpening(true);
+          return;
+        }
+        if (action !== "pay") {
+          setNotice("Necesitas un turno de caja. Pide ayuda al responsable de caja.");
+          return;
+        }
+      }
+      if (target === "mesas") setPayOpen(true);
+      else setCheckoutOpen(true);
+    } catch {
+      setNotice("No se pudo verificar el turno de caja. Intenta de nuevo antes de cobrar.");
+    } finally {
+      checkingRef.current = false;
+      setChecking(false);
+    }
+  }, [branchId, canCheckShift, canSeeCash, needsShift]);
+
   const openCheckout = useCallback(() => {
+    if (closed && canSeeCash) {
+      setOpening(true);
+      return;
+    }
     const { lines: current, delivery, customer, customerAlias } = useCart.getState();
     if (current.length === 0) return;
-    if (usesTables && !customer && !customerAlias?.trim()) {
-      setNotice("Escribe el nombre de quien pide antes de cobrar.");
+    if (settings?.pos.allow_anonymous_sales === false && !customer && !customerAlias?.trim()) {
+      setCustomerDialogOpen(true);
       return;
     }
     if (delivery.mode === "DOMICILIO" && !delivery.address.trim()) {
       setNotice("Escribe la dirección de entrega antes de cobrar.");
       return;
     }
-    setCheckoutOpen(true);
-  }, [usesTables]);
+    void checkShift("directa");
+  }, [settings, checkShift, closed, canSeeCash]);
 
   const handleCatalogAdd = useCallback(
     async (item: CatalogItem, tier?: AddItemTier) => {
@@ -391,7 +445,7 @@ export function PosScreen() {
         customerDialogOpen ||
         customItemOpen ||
         discountOpen ||
-        !!document.querySelector("dialog[open]");
+        !!document.querySelector('dialog[open], [role="menu"], [role="dialog"][data-open]');
       if (fKey) e.preventDefault(); // El navegador no actúa con F1–F12.
       if (dialogOpen) return; // Esc lo maneja cada diálogo; F10 lo maneja el cobro.
       if (mode === "mesas" && !accountId) return; // En el salón no hay catálogo.
@@ -450,6 +504,12 @@ export function PosScreen() {
       {canSeeCash && cashOpenedAt !== undefined && (
         <Link
           href="/caja"
+          onClick={(e) => {
+            if (!cashOpenedAt) {
+              e.preventDefault();
+              setOpening(true);
+            }
+          }}
           title={cashOpenedAt ? "Ver la caja del turno" : "Abre la caja para vender"}
           className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold shadow-2xs transition ${
             cashOpenedAt
@@ -463,6 +523,15 @@ export function PosScreen() {
           />
           {cashOpenedAt ? `Caja abierta · ${hour(cashOpenedAt)}` : "Caja cerrada · abrir turno"}
         </Link>
+      )}
+      {cashOpenedAt && can("cash:close") && (
+        <Link className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold" href="/caja#arqueo"
+          onClick={(e) => {
+            if (lines.length) {
+              e.preventDefault();
+              setNotice("Antes de cerrar, cobra la venta o déjala en espera.");
+            }
+          }}>Terminar jornada</Link>
       )}
       {can("settings:write") && settings && (
         <label
@@ -586,7 +655,7 @@ export function PosScreen() {
             canCollect={canCollect}
             onBack={backToSalon}
             onRemoveLine={removeTableLine}
-            onPay={() => setPayOpen(true)}
+            onPay={() => void checkShift("mesas")}
             onRelease={releaseTable}
           />
         </div>
@@ -597,11 +666,12 @@ export function PosScreen() {
             loading={loading}
             onAdd={handleCatalogAdd}
             searchRef={searchRef}
-            onCustomItem={can("pos:custom_item") ? () => setCustomItemOpen(true) : undefined}
           />
           <CartPanel
             catalog={catalog}
             onCharge={openCheckout}
+            checkingShift={checking}
+            openShift={closed && canSeeCash ? () => setOpening(true) : undefined}
             customerDialogOpen={customerDialogOpen}
             onCustomerDialogOpenChange={setCustomerDialogOpen}
             discountDialogOpen={discountOpen}
@@ -609,7 +679,9 @@ export function PosScreen() {
             allowPriceOverride={settings?.pos.allow_price_override ?? false}
             maxDiscountPct={Number(settings?.pos.max_discount_pct ?? 0)}
             ticketWidth={settings?.print.ticket_width_mm ?? 80}
-            requireNote={usesTables}
+            onCustomItem={can("pos:custom_item") ? () => setCustomItemOpen(true) : undefined}
+            allowAlias={settings?.pos.allow_alias_sales !== false}
+            requireCustomer={settings?.pos.allow_anonymous_sales === false}
           />
         </div>
       )}
@@ -641,6 +713,13 @@ export function PosScreen() {
         </div>
       )}
 
+      <PvModal open={opening && canSeeCash} title="Apertura de turno" onClose={() => setOpening(false)}>
+        <OpenShift key={branchId} branchId={branchId} branchName={branch.name} onOpened={() => {
+          setOpening(false);
+          setCashOpenedAt(undefined);
+          setNotice("Turno abierto. Ya puedes cobrar.");
+        }} />
+      </PvModal>
       <CustomItemDialog open={customItemOpen} onOpenChange={setCustomItemOpen} />
 
       <CheckoutDialog
@@ -653,10 +732,7 @@ export function PosScreen() {
         suggestedTipPct={Number(settings?.tips.suggested_pct ?? 0)}
         ticketWidth={settings?.print.ticket_width_mm ?? 80}
         registerName={registerName}
-        onRequestInvoice={() => {
-          setCheckoutOpen(false);
-          setCustomerDialogOpen(true);
-        }}
+        usesCredit={settings?.features?.uses_credit ?? settings?.uses_credit}
         onCompleted={() => {
           clear();
           loadCatalog();
