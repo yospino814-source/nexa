@@ -3,9 +3,6 @@
 //! Todos los importes se reciben en centavos enteros (`u64`) sin punto flotante.
 use sha2::{Digest, Sha384};
 
-#[path = "invoice_xml.rs"]
-pub(super) mod invoice_xml;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Environment {
     Production,
@@ -102,6 +99,7 @@ pub(crate) fn cude(i: &Invoice<'_>, software_pin: &str) -> Result<String, &'stat
 
 /// CUDE para eventos electrónicos RADIAN / acuses (Anexo Técnico FEV 1.9 sec. 11.5):
 /// `SHA384(ID + IssueDate + IssueTime + SenderNIT + ReceiverNIT + ResponseCode + DocID + DocType + Pin)`.
+#[cfg_attr(not(test), allow(dead_code))] // Eventos RADIAN (usado hoy por tests).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn event_cude(
     event_id: &str,

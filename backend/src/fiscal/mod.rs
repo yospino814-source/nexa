@@ -1199,7 +1199,7 @@ async fn preview(
     State(state): State<AppState>,
     user: AuthUser,
     Query(q): Query<BranchQuery>,
-    Body(input): Body<cufe::invoice_xml::Preview>,
+    Body(input): Body<ubl::Preview>,
 ) -> ApiResult<Json<serde_json::Value>> {
     let (scope, mut tx) = tenancy::begin_in_branch(&state.pool, &user.claims, q.branch_id).await?;
     if !scope.is_admin() {
@@ -1209,5 +1209,5 @@ async fn preview(
         "select name, business_name, nit, dv::text as dv, iva_responsible from tenants where id = $1"
     ).bind(scope.tenant).fetch_one(&mut *tx).await?;
     tx.commit().await?;
-    cufe::invoice_xml::preview(&issuer, &input).map(Json).map_err(error::validation)
+    ubl::preview(&issuer, &input).map(Json).map_err(error::validation)
 }

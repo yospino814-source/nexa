@@ -124,10 +124,24 @@ pub(crate) struct UblDocumentOutput {
     pub(crate) total_cents: u64,
 }
 
+fn round_half_even_div(num: u128, den: u128) -> u64 {
+    let q = num / den;
+    let r = num % den;
+    let twice_r = r * 2;
+    (if twice_r > den || (twice_r == den && q % 2 == 1) {
+        q + 1
+    } else {
+        q
+    }) as u64
+}
+
 fn round_half_even_div_100(num: u128) -> u64 {
-    let q = num / 100;
-    let r = num % 100;
-    (if r > 50 || (r == 50 && q % 2 == 1) { q + 1 } else { q }) as u64
+    round_half_even_div(num, 100)
+}
+
+fn discount_pct_str(discount_cents: u64, gross_cents: u64) -> String {
+    let bp = round_half_even_div(u128::from(discount_cents) * 10_000, u128::from(gross_cents));
+    format!("{}.{:02}", bp / 100, bp % 100)
 }
 
 fn tax_scheme_name(code: &str) -> &'static str {
@@ -143,7 +157,8 @@ fn tax_scheme_name(code: &str) -> &'static str {
 
 struct ComputedTotals {
     base_cents: u64,
-    discount_cents: u64,
+    /// Descuentos globales a nivel de documento (no incluye descuentos de línea ya restados de `base_cents`).
+    doc_allowance_cents: u64,
     iva_cents: u64,
     inc_cents: u64,
     ica_cents: u64,
@@ -161,7 +176,6 @@ fn compute_lines(issuer: &UblIssuer, lines: &[UblLine]) -> Result<ComputedTotals
     let mut groups: BTreeMap<(String, u8), (u64, u64)> = BTreeMap::new();
     let mut line_nets = Vec::with_capacity(lines.len());
     let mut base_cents: u64 = 0;
-    let mut discount_cents: u64 = 0;
     let mut iva_cents: u64 = 0;
     let mut inc_cents: u64 = 0;
     let mut ica_cents: u64 = 0;
@@ -181,9 +195,6 @@ fn compute_lines(issuer: &UblIssuer, lines: &[UblLine]) -> Result<ComputedTotals
         let net = l.gross_cents - l.discount_cents;
         let line_tax = round_half_even_div_100(u128::from(net) * u128::from(l.tax_rate_pct));
         base_cents = base_cents.checked_add(net).ok_or("Desbordamiento de base")?;
-        discount_cents = discount_cents
-            .checked_add(l.discount_cents)
-            .ok_or("Desbordamiento de descuentos")?;
         total_tax_cents = total_tax_cents
             .checked_add(line_tax)
             .ok_or("Desbordamiento de impuestos")?;
@@ -212,7 +223,7 @@ fn compute_lines(issuer: &UblIssuer, lines: &[UblLine]) -> Result<ComputedTotals
         .ok_or("Desbordamiento en total a pagar")?;
     Ok(ComputedTotals {
         base_cents,
-        discount_cents,
+        doc_allowance_cents: 0,
         iva_cents,
         inc_cents,
         ica_cents,
@@ -461,8 +472,10 @@ fn write_monetary_total(w: &mut XmlWriter, tag: &str, totals: &ComputedTotals) {
         w.text_elem("cbc:LineExtensionAmount", &[("currencyID", "COP")], &amount(totals.base_cents));
         w.text_elem("cbc:TaxExclusiveAmount", &[("currencyID", "COP")], &amount(totals.base_cents));
         w.text_elem("cbc:TaxInclusiveAmount", &[("currencyID", "COP")], &amount(totals.payable_cents));
-        if totals.discount_cents > 0 {
-            w.text_elem("cbc:AllowanceTotalAmount", &[("currencyID", "COP")], &amount(totals.discount_cents));
+        // Anexo Técnico DIAN 1.9: AllowanceTotalAmount solo refleja descuentos globales a nivel de documento.
+        // Los descuentos de línea ya fueron restados en cada InvoiceLine/LineExtensionAmount.
+        if totals.doc_allowance_cents > 0 {
+            w.text_elem("cbc:AllowanceTotalAmount", &[("currencyID", "COP")], &amount(totals.doc_allowance_cents));
         }
         w.text_elem("cbc:PayableAmount", &[("currencyID", "COP")], &amount(totals.payable_cents));
     });
@@ -506,6 +519,11 @@ fn write_doc_lines(
                         w.text_elem("cbc:ID", &[], "1");
                         w.text_elem("cbc:ChargeIndicator", &[], "false");
                         w.text_elem("cbc:AllowanceChargeReason", &[], "Descuento comercial");
+                        w.text_elem(
+                            "cbc:MultiplierFactorNumeric",
+                            &[],
+                            &discount_pct_str(l.discount_cents, l.gross_cents),
+                        );
                         w.text_elem("cbc:Amount", &[("currencyID", "COP")], &amount(l.discount_cents));
                         w.text_elem("cbc:BaseAmount", &[("currencyID", "COP")], &amount(l.gross_cents));
                     });
@@ -1140,4 +1158,256 @@ mod tests {
             std::fs::write(d.join("attached.xml"), &attached).unwrap();
         }
     }
+
+    fn preview_line(name: &str, quantity: u32, unit_cents: u64, rate: u8) -> PreviewItem {
+        PreviewItem {
+            description: name.into(),
+            quantity,
+            unit_cents,
+            rate,
+            tax_code: "01".into(),
+            discount_cents: 0,
+        }
+    }
+
+    #[test]
+    fn preview_mixed_rates_and_guards() {
+        let mut b = crate::settings::BusinessInfo {
+            name: "Nexa".into(),
+            business_name: Some("Nexa & Co".into()),
+            nit: Some("900123456".into()),
+            dv: Some("8".into()),
+            iva_responsible: Some(true),
+        };
+        let result = preview(
+            &b,
+            &Preview {
+                lines: vec![
+                    preview_line("A", 2, 10000, 19),
+                    preview_line("B", 1, 1010, 5),
+                ],
+            },
+        )
+        .unwrap();
+        assert_eq!(result["total"], "248.60");
+        assert_eq!(result["signed"], false);
+        assert_eq!(result["submitted"], false);
+        let xml = result["xml"].as_str().unwrap();
+        assert!(!xml.contains("NEXA-SOLO-BORRADOR"));
+        assert_eq!(xml.matches("<cac:InvoiceLine>").count(), 2);
+        assert!(xml.contains("Nexa &amp; Co"));
+        assert!(roxmltree::Document::parse(xml).is_ok());
+
+        // Validaciones de entrada y emisor
+        assert!(preview(&b, &Preview { lines: vec![] }).is_err());
+        assert!(preview(&b, &Preview { lines: vec![preview_line("A", 1, u64::MAX, 19)] }).is_err());
+        assert!(preview(&b, &Preview { lines: vec![preview_line("A", 1, 100, 8)] }).is_err());
+        b.nit = Some("800197268".into());
+        assert!(preview(&b, &Preview { lines: vec![preview_line("A", 1, 10000, 19)] }).is_err());
+    }
+
+    #[test]
+    fn preview_iva0_inc_discounts_and_non_iva_issuer() {
+        let b = crate::settings::BusinessInfo {
+            name: "Restaurante".into(),
+            business_name: Some("Restaurante \"El Sol\" SAS".into()),
+            nit: Some("900123456".into()),
+            dv: Some("8".into()),
+            iva_responsible: Some(false),
+        };
+        let result = preview(
+            &b,
+            &Preview {
+                lines: vec![
+                    PreviewItem {
+                        description: "Agua exenta".into(),
+                        quantity: 2,
+                        unit_cents: 5000,
+                        rate: 0,
+                        tax_code: "01".into(),
+                        discount_cents: 1000,
+                    },
+                    PreviewItem {
+                        description: "Plato consumo".into(),
+                        quantity: 1,
+                        unit_cents: 25000,
+                        rate: 8,
+                        tax_code: "04".into(),
+                        discount_cents: 0,
+                    },
+                ],
+            },
+        )
+        .unwrap();
+        assert_eq!(result["base"], "340.00");
+        assert_eq!(result["iva"], "0.00");
+        assert_eq!(result["total"], "360.00");
+        let xml = result["xml"].as_str().unwrap();
+        assert!(xml.contains("<cac:AllowanceCharge>"));
+        assert!(xml.contains("<cbc:MultiplierFactorNumeric>10.00</cbc:MultiplierFactorNumeric>"));
+        assert!(xml.contains("<cbc:Amount currencyID=\"COP\">10.00</cbc:Amount>"));
+        assert!(xml.contains("<cbc:BaseAmount currencyID=\"COP\">100.00</cbc:BaseAmount>"));
+        // Descuento de línea NO debe duplicarse en AllowanceTotalAmount del LegalMonetaryTotal
+        assert!(!xml.contains("cbc:AllowanceTotalAmount"));
+        assert!(xml.contains("<cbc:LineExtensionAmount currencyID=\"COP\">340.00</cbc:LineExtensionAmount>"));
+        assert!(xml.contains("<cbc:TaxInclusiveAmount currencyID=\"COP\">360.00</cbc:TaxInclusiveAmount>"));
+        assert!(xml.contains("<cbc:PayableAmount currencyID=\"COP\">360.00</cbc:PayableAmount>"));
+        assert!(xml.contains("<cbc:ID>04</cbc:ID>"));
+        assert!(xml.contains("<cbc:Name>INC</cbc:Name>"));
+        assert!(xml.contains("<cbc:ID>ZZ</cbc:ID>"));
+        assert!(preview(&b, &Preview { lines: vec![preview_line("Papel", 1, 10000, 19)] }).is_err());
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::fiscal) struct Preview {
+    lines: Vec<PreviewItem>,
+}
+
+fn default_preview_tax_code() -> String {
+    "01".to_string()
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PreviewItem {
+    description: String,
+    quantity: u32,
+    unit_cents: u64,
+    rate: u8,
+    #[serde(default = "default_preview_tax_code")]
+    tax_code: String,
+    #[serde(default)]
+    discount_cents: u64,
+}
+
+/// Genera un borrador local UBL 2.1 (habilitación, sin firma ni envío a DIAN)
+/// reutilizando el serializador oficial `build_invoice_xml`.
+pub(in crate::fiscal) fn preview(
+    issuer: &crate::settings::BusinessInfo,
+    input: &Preview,
+) -> Result<serde_json::Value, &'static str> {
+    if !(1..=100).contains(&input.lines.len()) {
+        return Err("Se requieren entre 1 y 100 productos");
+    }
+    let name = issuer.business_name.as_deref().unwrap_or("").trim();
+    if name.is_empty() {
+        return Err("Falta la razón social del emisor en Configuración > Negocio");
+    }
+    let nit = issuer.nit.as_deref().unwrap_or("").trim();
+    if nit.is_empty() {
+        return Err("Falta el NIT del emisor en Configuración > Negocio");
+    }
+    if !(5..=15).contains(&nit.len()) || !nit.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("El NIT del emisor debe tener entre 5 y 15 dígitos numéricos");
+    }
+    let iva_responsible = issuer
+        .iva_responsible
+        .ok_or("Define si el negocio es responsable de IVA en Configuración > Negocio")?;
+    let expected_dv = crate::procurement::nit_dv(nit).to_string();
+    if issuer.dv.as_deref() != Some(expected_dv.as_str()) {
+        return Err("El dígito de verificación (DV) del NIT no coincide; revisa Configuración > Negocio");
+    }
+
+    let mut ubl_lines = Vec::with_capacity(input.lines.len());
+    for (idx, item) in input.lines.iter().enumerate() {
+        let desc = item.description.trim();
+        let code = item.tax_code.trim();
+        let valid_code = matches!(code, "01" | "02" | "04" | "22" | "ZZ");
+        let valid_rate = match code {
+            "01" => matches!(item.rate, 0 | 5 | 19),
+            "04" => matches!(item.rate, 0 | 4 | 8 | 16),
+            "ZZ" => item.rate == 0,
+            _ => item.rate <= 100,
+        };
+        if desc.is_empty()
+            || desc.chars().count() > 150
+            || desc.chars().any(char::is_control)
+            || !(1..=10000).contains(&item.quantity)
+            || item.unit_cents > 99_999_999_999_999
+            || !valid_code
+            || !valid_rate
+        {
+            return Err("Revisa descripción, cantidad, precio sin IVA, tributo (01/04/ZZ) y tarifa válida");
+        }
+        let gross = u64::from(item.quantity)
+            .checked_mul(item.unit_cents)
+            .ok_or("Importe fuera de rango")?;
+        if gross > 99_999_999_999_999 {
+            return Err("Importe fuera de rango");
+        }
+        if item.discount_cents > gross {
+            return Err("El descuento de línea no puede superar el valor bruto");
+        }
+        ubl_lines.push(UblLine {
+            code: format!("ITEM-{}", idx + 1),
+            description: desc.to_string(),
+            quantity: item.quantity.to_string(),
+            unit_code: "EA".into(),
+            unit_price_cents: item.unit_cents,
+            gross_cents: gross,
+            discount_cents: item.discount_cents,
+            tax_code: code.to_string(),
+            tax_rate_pct: item.rate,
+        });
+    }
+
+    let now = chrono::Utc::now().with_timezone(&chrono::FixedOffset::west_opt(5 * 3600).unwrap());
+    let issue_date = now.format("%Y-%m-%d").to_string();
+    let issue_time = now.format("%H:%M:%S-05:00").to_string();
+    let ubl_issuer = UblIssuer {
+        nit: nit.to_string(),
+        dv: expected_dv,
+        registration_name: name.to_string(),
+        commercial_name: issuer.name.trim().to_string(),
+        person_type_code: "1".into(),
+        fiscal_responsibilities: if iva_responsible { "O-48" } else { "R-99-PN" }.into(),
+        iva_responsible,
+        municipality_code: "11001".into(),
+        city_name: "Bogotá, D.C.".into(),
+        department_code: "11".into(),
+        department_name: "Bogotá".into(),
+        address_line: "Sin dirección registrada".into(),
+        email: "borrador@nexa.local".into(),
+        commercial_registry: "0000000-00".into(),
+        software_id: "00000000-0000-0000-0000-000000000000".into(),
+        software_pin: "00000".into(),
+    };
+    let resolution = UblResolution {
+        number: "18760000001".into(),
+        prefix: "BORRADOR".into(),
+        range_from: 1,
+        range_to: 999_999,
+        valid_from: issue_date.clone(),
+        valid_until: issue_date.clone(),
+        technical_key: Some("NEXA-SOLO-BORRADOR".into()),
+    };
+    let payment = UblPayment {
+        payment_id: "1".into(),
+        means_code: "10".into(),
+        due_date: None,
+    };
+
+    let doc = build_invoice_xml(
+        Environment::Test,
+        "01",
+        "BORRADOR1",
+        &issue_date,
+        &issue_time,
+        &ubl_issuer,
+        &UblCustomer::final_consumer(),
+        &resolution,
+        &payment,
+        &ubl_lines,
+    )?;
+
+    Ok(serde_json::json!({
+        "xml": doc.xml,
+        "base": amount(doc.base_cents),
+        "iva": amount(doc.iva_cents),
+        "total": amount(doc.total_cents),
+        "signed": false,
+        "submitted": false,
+    }))
 }
