@@ -3,7 +3,9 @@
 
 use std::path::PathBuf;
 
-use axum::extract::State;
+use axum::extract::{Path, State};
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::IntoResponse;
 use axum::Json;
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
 use chrono::{DateTime, NaiveDate, Utc};
@@ -17,6 +19,7 @@ use crate::auth::AuthUser;
 use crate::db;
 use crate::error::{self, ApiError, DomainError};
 use crate::fiscal::ApiResult;
+use crate::tenancy::Action;
 use crate::fiscal::cufe::Environment;
 use crate::fiscal::dian_client::{
     DianHttpClient, SOAP_ACTION_GET_STATUS_ZIP, SOAP_ACTION_SEND_BILL_SYNC,
@@ -662,15 +665,19 @@ pub(super) async fn transmit_real_dian_document(
     tx.commit().await?;
 
     let fail_retry = |msg: String| async move {
+        let delay_secs = crate::fiscal::backoff(attempts + 1).num_seconds();
         let mut wtx = db::begin_system_tx(pool, tenant, Some(branch)).await?;
         sqlx::query(
             "update fiscal_documents
                 set attempts = attempts + 1, last_error = $2,
-                    next_attempt_at = now() + interval '2 minutes', updated_at = now()
+                    next_attempt_at = now() + ($3 * interval '1 second'),
+                    lease_expires_at = null,
+                    updated_at = now()
               where id = $1",
         )
         .bind(doc_id)
         .bind(&msg)
+        .bind(delay_secs)
         .execute(&mut *wtx)
         .await?;
         wtx.commit().await?;
@@ -755,13 +762,113 @@ pub(super) async fn transmit_real_dian_document(
             Ok(r) => r,
             Err(e) => return fail_retry(e).await,
         };
+        let is_transient = parsed.soap_fault.is_some() || http_status >= 500;
         let new_status = if parsed.is_valid {
             "ACEPTADO"
+        } else if is_transient {
+            "EN_PROCESO"
         } else if !parsed.errors.is_empty() {
             "RECHAZADO"
         } else {
             "EN_PROCESO"
         };
+
+        // Guardar APPLICATION_RESPONSE y construir ATTACHED_DOCUMENT al recibir respuesta en GetStatusZip (modo Habilitación/asíncrono)
+        let mut status_artifacts = Vec::new();
+        if let Some(app_resp) = &parsed.application_response_xml {
+            let base_dir = artifacts_base_dir();
+            match save_artifact_local(&base_dir, tenant, doc_id, "APPLICATION_RESPONSE", "xml", app_resp.as_bytes()) {
+                Ok(a) => status_artifacts.push(("APPLICATION_RESPONSE", a)),
+                Err(e) => tracing::warn!(%doc_id, error = %e, "no se pudo guardar APPLICATION_RESPONSE en GetStatusZip"),
+            }
+            if let Some(snap) = snapshot_opt.as_ref() {
+                let signed_key: Option<String> = {
+                    let mut rtx = db::begin_system_tx(pool, tenant, Some(branch)).await?;
+                    let k = sqlx::query_scalar(
+                        "select storage_key from fiscal_artifacts where fiscal_document_id = $1 and kind = 'SIGNED_XML'",
+                    )
+                    .bind(doc_id)
+                    .fetch_optional(&mut *rtx)
+                    .await?;
+                    rtx.commit().await?;
+                    k
+                };
+                if let Some(rel_key) = signed_key
+                    && !rel_key.contains("..")
+                    && let Ok(signed_xml_saved) = std::fs::read_to_string(base_dir.join(&rel_key))
+                {
+                    let issuer_snap = &snap["issuer"];
+                    let nit_s = issuer_snap["nit"].as_str().unwrap_or("").to_string();
+                    let dv_s = issuer_snap["dv"].as_str().unwrap_or("").to_string();
+                    let reg_s = issuer_snap["business_name"]
+                        .as_str()
+                        .or_else(|| issuer_snap["name"].as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    let muni_code = muni.clone().unwrap_or_else(|| "11001".into());
+                    let dept_code = dept.clone().unwrap_or_else(|| "11".into());
+                    let (city_name, department_name) = dane_names(&muni_code, &dept_code);
+                    let att_issuer = UblIssuer {
+                        nit: nit_s,
+                        dv: dv_s,
+                        registration_name: reg_s.clone(),
+                        commercial_name: reg_s,
+                        person_type_code: "1".into(),
+                        fiscal_responsibilities: resps.join(";"),
+                        iva_responsible: issuer_snap["iva_responsible"].as_bool().unwrap_or(false),
+                        municipality_code: muni_code,
+                        city_name: city_name.into(),
+                        department_code: dept_code,
+                        department_name: department_name.into(),
+                        address_line: addr.clone().unwrap_or_else(|| "Dirección comercial".into()),
+                        email: email.clone().unwrap_or_else(|| "facturacion@nexa.local".into()),
+                        commercial_registry: reg.clone().unwrap_or_default(),
+                        software_id: software_id.clone(),
+                        software_pin: software_pin.clone(),
+                    };
+                    let att_customer = if let Some(c) = snap.get("customer").and_then(|v| v.as_object()) {
+                        let is_nit = c.get("doc_type").and_then(|v| v.as_str()) == Some("NIT");
+                        let id_num = c.get("doc_number").and_then(|v| v.as_str()).unwrap_or("222222222222").to_string();
+                        let c_dv = if is_nit && id_num.bytes().all(|b| b.is_ascii_digit()) && !id_num.is_empty() {
+                            Some(crate::procurement::nit_dv(&id_num).to_string())
+                        } else {
+                            None
+                        };
+                        UblCustomer {
+                            person_type_code: if is_nit { "1".into() } else { "2".into() },
+                            id_scheme: if is_nit { "31".into() } else { "13".into() },
+                            id_number: id_num,
+                            dv: c_dv,
+                            name: c.get("name").and_then(|v| v.as_str()).unwrap_or("Consumidor Final").into(),
+                            email: c.get("email").and_then(|v| v.as_str()).map(str::to_string),
+                            fiscal_responsibilities: "R-99-PN".into(),
+                        }
+                    } else {
+                        UblCustomer::final_consumer()
+                    };
+                    let full_num = format!("{prefix}{number}");
+                    let i_date = snap["issue_date"].as_str().unwrap_or("2026-12-16");
+                    let i_time = snap["issue_time"].as_str().unwrap_or("10:00:00-05:00");
+                    if let Ok(att) = build_attached_document_xml(
+                        env,
+                        &full_num,
+                        i_date,
+                        i_time,
+                        &att_issuer,
+                        &att_customer,
+                        &signed_xml_saved,
+                        app_resp,
+                    ) {
+                        match save_artifact_local(&base_dir, tenant, doc_id, "ATTACHED_DOCUMENT", "xml", att.as_bytes()) {
+                            Ok(a) => status_artifacts.push(("ATTACHED_DOCUMENT", a)),
+                            Err(e) => tracing::warn!(%doc_id, error = %e, "no se pudo guardar ATTACHED_DOCUMENT en GetStatusZip"),
+                        }
+                    }
+                }
+            }
+        }
+
+        let delay_secs = crate::fiscal::backoff(attempts + 1).num_seconds();
         let mut wtx = db::begin_system_tx(pool, tenant, Some(branch)).await?;
         sqlx::query(
             "insert into fiscal_transmission_attempts
@@ -778,12 +885,30 @@ pub(super) async fn transmit_real_dian_document(
         .bind(sha256_hex(raw_body.as_bytes()))
         .execute(&mut *wtx)
         .await?;
+        for (kind, art) in status_artifacts {
+            sqlx::query(
+                "insert into fiscal_artifacts (tenant_id, fiscal_document_id, kind, storage_key, sha256, byte_size)
+                 values ($1, $2, $3, $4, $5, $6)
+                 on conflict (fiscal_document_id, kind) do update set
+                    storage_key = excluded.storage_key, sha256 = excluded.sha256, byte_size = excluded.byte_size",
+            )
+            .bind(tenant)
+            .bind(doc_id)
+            .bind(kind)
+            .bind(&art.relative_key)
+            .bind(&art.sha256)
+            .bind(art.byte_size)
+            .execute(&mut *wtx)
+            .await?;
+        }
         sqlx::query(
             "update fiscal_documents
                 set status_id = public.tipo_id('DOCF', $2), attempts = $3,
                     dian_status_code = $4, dian_status_message = $5, last_error = $6,
                     accepted_at = case when $2 = 'ACEPTADO' then now() else accepted_at end,
-                    next_attempt_at = now() + interval '1 minute', updated_at = now()
+                    next_attempt_at = now() + ($7 * interval '1 second'),
+                    lease_expires_at = null,
+                    updated_at = now()
               where id = $1",
         )
         .bind(doc_id)
@@ -792,6 +917,7 @@ pub(super) async fn transmit_real_dian_document(
         .bind(&parsed.status_code)
         .bind(&parsed.status_description)
         .bind(if parsed.errors.is_empty() { None } else { Some(parsed.errors.join("; ")) })
+        .bind(delay_secs)
         .execute(&mut *wtx)
         .await?;
         wtx.commit().await?;
@@ -1011,10 +1137,13 @@ pub(super) async fn transmit_real_dian_document(
         Err(e) => return fail_retry(e).await,
     };
 
+    let is_transient = parsed.soap_fault.is_some() || http_status >= 500;
     let new_status = if parsed.is_valid {
         "ACEPTADO"
     } else if parsed.track_id.is_some() && parsed.errors.is_empty() {
         "EN_PROCESO"
+    } else if is_transient {
+        "PENDIENTE"
     } else if !parsed.errors.is_empty() {
         "RECHAZADO"
     } else {
@@ -1024,17 +1153,20 @@ pub(super) async fn transmit_real_dian_document(
     // Conservación documental local/VPS con SHA-256
     let base_dir = artifacts_base_dir();
     let mut stored = Vec::new();
-    if let Ok(a) = save_artifact_local(&base_dir, tenant, doc_id, "SIGNED_XML", "xml", signed_xml.as_bytes()) {
-        stored.push(("SIGNED_XML", a));
+    match save_artifact_local(&base_dir, tenant, doc_id, "SIGNED_XML", "xml", signed_xml.as_bytes()) {
+        Ok(a) => stored.push(("SIGNED_XML", a)),
+        Err(e) => tracing::warn!(%doc_id, error = %e, "no se pudo guardar SIGNED_XML"),
     }
     if let Some(app_resp) = &parsed.application_response_xml {
-        if let Ok(a) = save_artifact_local(&base_dir, tenant, doc_id, "APPLICATION_RESPONSE", "xml", app_resp.as_bytes()) {
-            stored.push(("APPLICATION_RESPONSE", a));
+        match save_artifact_local(&base_dir, tenant, doc_id, "APPLICATION_RESPONSE", "xml", app_resp.as_bytes()) {
+            Ok(a) => stored.push(("APPLICATION_RESPONSE", a)),
+            Err(e) => tracing::warn!(%doc_id, error = %e, "no se pudo guardar APPLICATION_RESPONSE"),
         }
-        if let Ok(att) = build_attached_document_xml(env, &full_number, issue_date, issue_time, &ubl_issuer, &ubl_customer, &signed_xml, app_resp)
-            && let Ok(a) = save_artifact_local(&base_dir, tenant, doc_id, "ATTACHED_DOCUMENT", "xml", att.as_bytes())
-        {
-            stored.push(("ATTACHED_DOCUMENT", a));
+        if let Ok(att) = build_attached_document_xml(env, &full_number, issue_date, issue_time, &ubl_issuer, &ubl_customer, &signed_xml, app_resp) {
+            match save_artifact_local(&base_dir, tenant, doc_id, "ATTACHED_DOCUMENT", "xml", att.as_bytes()) {
+                Ok(a) => stored.push(("ATTACHED_DOCUMENT", a)),
+                Err(e) => tracing::warn!(%doc_id, error = %e, "no se pudo guardar ATTACHED_DOCUMENT"),
+            }
         }
     }
     if let Ok(html) = render_graphic_html(&GraphicDocument {
@@ -1099,6 +1231,7 @@ pub(super) async fn transmit_real_dian_document(
         .await?;
     }
 
+    let delay_secs = crate::fiscal::backoff(attempts + 1).num_seconds();
     sqlx::query(
         "update fiscal_documents
             set status_id = public.tipo_id('DOCF', $2), attempts = $3,
@@ -1106,7 +1239,9 @@ pub(super) async fn transmit_real_dian_document(
                 dian_status_code = $7, dian_status_message = $8, last_error = $9, provider = 'NEXA',
                 sent_at = coalesce(sent_at, now()),
                 accepted_at = case when $2 = 'ACEPTADO' then now() else accepted_at end,
-                next_attempt_at = now() + interval '1 minute', updated_at = now()
+                next_attempt_at = now() + ($10 * interval '1 second'),
+                lease_expires_at = null,
+                updated_at = now()
           where id = $1",
     )
     .bind(doc_id)
@@ -1118,8 +1253,91 @@ pub(super) async fn transmit_real_dian_document(
     .bind(&parsed.status_code)
     .bind(&parsed.status_description)
     .bind(if parsed.errors.is_empty() { None } else { Some(parsed.errors.join("; ")) })
+    .bind(delay_secs)
     .execute(&mut *wtx)
     .await?;
     wtx.commit().await?;
     Ok(new_status.to_string())
+}
+
+// 5. Consulta y descarga segura de artefactos fiscales (XML firmado, ApplicationResponse, AttachedDocument, HTML/PDF)
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct FiscalArtifactView {
+    pub kind: String,
+    pub sha256: String,
+    pub byte_size: i64,
+    pub created_at: DateTime<Utc>,
+}
+
+pub(super) async fn list_document_artifacts(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(doc_id): Path<Uuid>,
+) -> ApiResult<Json<Vec<FiscalArtifactView>>> {
+    let (scope, mut tx) = tenancy::begin(&state.pool, &user.claims).await?;
+    scope.require(Action::Read)?;
+    let exists: bool = sqlx::query_scalar("select exists(select 1 from fiscal_documents where id = $1)")
+        .bind(doc_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    if !exists {
+        return Err(ApiError::Domain(DomainError::NotFound));
+    }
+    let rows = sqlx::query_as::<_, FiscalArtifactView>(
+        "select kind, sha256, byte_size, created_at
+           from fiscal_artifacts
+          where fiscal_document_id = $1
+          order by created_at asc",
+    )
+    .bind(doc_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(rows))
+}
+
+pub(super) async fn download_document_artifact(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((doc_id, kind_raw)): Path<(Uuid, String)>,
+) -> ApiResult<axum::response::Response> {
+    let kind = kind_raw.trim().to_uppercase();
+    let (content_type, ext) = match kind.as_str() {
+        "SIGNED_XML" | "APPLICATION_RESPONSE" | "ATTACHED_DOCUMENT" => {
+            ("application/xml; charset=utf-8", "xml")
+        }
+        "HTML_TICKET" => ("text/html; charset=utf-8", "html"),
+        "PDF" => ("application/pdf", "pdf"),
+        _ => return Err(error::validation("Tipo de artefacto fiscal inválido")),
+    };
+    let (scope, mut tx) = tenancy::begin(&state.pool, &user.claims).await?;
+    scope.require(Action::Read)?;
+    let row: Option<(String, String, i64)> = sqlx::query_as(
+        "select a.storage_key, f.prefix, f.number
+           from fiscal_artifacts a
+           join fiscal_documents f on f.id = a.fiscal_document_id
+          where a.fiscal_document_id = $1 and a.kind = $2",
+    )
+    .bind(doc_id)
+    .bind(&kind)
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let Some((rel_key, prefix, number)) = row else {
+        return Err(ApiError::Domain(DomainError::NotFound));
+    };
+    if rel_key.contains("..") || rel_key.starts_with('/') || rel_key.starts_with('\\') {
+        return Err(ApiError::Domain(DomainError::NotFound));
+    }
+    let full_path = artifacts_base_dir().join(&rel_key);
+    let bytes = std::fs::read(&full_path).map_err(|_| ApiError::Domain(DomainError::NotFound))?;
+    let filename = format!("{prefix}{number}-{}.{ext}", kind.to_lowercase());
+    let mut resp = (StatusCode::OK, bytes).into_response();
+    resp.headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    if let Ok(disp) = HeaderValue::from_str(&format!("attachment; filename=\"{filename}\"")) {
+        resp.headers_mut().insert(header::CONTENT_DISPOSITION, disp);
+    }
+    Ok(resp)
 }

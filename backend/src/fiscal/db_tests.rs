@@ -363,6 +363,18 @@ async fn task1_resolutions_sequences_claim_and_artifacts_upsert() {
     .await
     .unwrap();
     assert_eq!(stored_sha, sha2);
+
+    // 6. retry() debe permitir reencolar cuando emission_mode = HABILITACION y limpiar lease_expires_at.
+    retry(&app, &c, doc_id).await.unwrap();
+    let (lease_cleared, attempts_after): (bool, i32) = sqlx::query_as(
+        "select (lease_expires_at is null), attempts from fiscal_documents where id = $1",
+    )
+    .bind(doc_id)
+    .fetch_one(&admin)
+    .await
+    .unwrap();
+    assert!(lease_cleared, "retry debe limpiar lease_expires_at");
+    assert_eq!(attempts_after, 0, "retry debe reiniciar attempts a 0");
 }
 
 #[test]

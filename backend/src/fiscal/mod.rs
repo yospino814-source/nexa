@@ -371,7 +371,7 @@ async fn build(
     })))
 }
 
-fn backoff(attempts: i32) -> chrono::Duration {
+pub(crate) fn backoff(attempts: i32) -> chrono::Duration {
     // 30 s, 1 min, 2 min… hasta 1 hora.
     let secs = 30i64.saturating_mul(1i64 << attempts.clamp(0, 7));
     chrono::Duration::seconds(secs.min(3600))
@@ -510,7 +510,6 @@ pub async fn process_due(
     pool: &PgPool,
     limit: i32,
 ) -> anyhow::Result<usize> {
-    if !cfg!(test) { return Ok(0); }
     let due: Vec<(Uuid, Uuid, Uuid)> =
         sqlx::query_as("select id, tenant_id, branch_id from private.fiscal_claim_due($1)")
             .bind(limit)
@@ -525,7 +524,7 @@ pub async fn process_due(
 }
 
 fn worker_enabled() -> bool {
-    cfg!(test) && !matches!(std::env::var("FISCAL_WORKER").as_deref(), Ok("0" | "false"))
+    !matches!(std::env::var("FISCAL_WORKER").as_deref(), Ok("0" | "false"))
 }
 
 /// Envía ya lo pendiente, sin esperar el ciclo: se llama al terminar una
@@ -565,6 +564,14 @@ pub fn router() -> Router<AppState> {
         .route("/v1/fiscal/settings", get(get_settings).put(put_settings))
         .route("/v1/fiscal/documents", get(list_documents))
         .route("/v1/fiscal/documents/{id}/retry", post(retry_document))
+        .route(
+            "/v1/fiscal/documents/{id}/artifacts",
+            get(dian_worker::list_document_artifacts),
+        )
+        .route(
+            "/v1/fiscal/documents/{id}/artifacts/{kind}",
+            get(dian_worker::download_document_artifact),
+        )
         .route("/v1/fiscal/orders/{order_id}", get(order_document))
         .route("/v1/fiscal/preview", post(preview))
         .route("/v1/fiscal/test", post(test_connection))
@@ -787,11 +794,15 @@ pub struct FiscalDocument {
     pub order_id: Uuid,
     pub refund_id: Option<Uuid>,
     pub doc_type: String,
+    pub dian_doc_code: Option<String>,
     pub prefix: String,
     pub number: i64,
     pub status: String,
     pub provider: Option<String>,
     pub cude: Option<String>,
+    pub track_id: Option<String>,
+    pub dian_status_code: Option<String>,
+    pub dian_status_message: Option<String>,
     pub qr_url: Option<String>,
     pub pdf_url: Option<String>,
     pub attempts: i32,
@@ -814,8 +825,10 @@ async fn list_documents(
     let (scope, mut tx) = tenancy::begin_in_branch(&state.pool, &user.claims, q.branch_id).await?;
     scope.require(Action::Read)?;
     let rows = sqlx::query_as::<_, FiscalDocument>(
-        "select f.id, f.order_id, f.refund_id, f.doc_type, f.prefix, f.number, t.tima_codigo as status, f.provider,
-                f.cude, f.qr_url, f.pdf_url, f.attempts, f.last_error, f.created_at, f.accepted_at
+        "select f.id, f.order_id, f.refund_id, f.doc_type, f.dian_doc_code, f.prefix, f.number,
+                t.tima_codigo as status, f.provider, f.cude, f.track_id,
+                f.dian_status_code, f.dian_status_message, f.qr_url, f.pdf_url,
+                f.attempts, f.last_error, f.created_at, f.accepted_at
            from fiscal_documents f join tbl_tipos_maestra t on t.tima_id = f.status_id
           where f.branch_id = $1 and ($2::text is null or t.tima_codigo = $2)
           order by f.created_at desc limit 200",
@@ -835,17 +848,43 @@ pub async fn retry(pool: &PgPool, claims: &crate::auth::Claims, id: Uuid) -> Api
         return Err(ApiError::Domain(DomainError::Forbidden));
     }
     // T-32 (PERM-02): Evaluar existencia bajo RLS (404) antes de responder 409 por emisión desactivada.
-    let exists: bool = sqlx::query_scalar("select exists(select 1 from fiscal_documents where id = $1)")
-        .bind(id)
-        .fetch_one(&mut *tx)
-        .await?;
-    if !exists {
+    let doc_branch: Option<Uuid> =
+        sqlx::query_scalar("select branch_id from fiscal_documents where id = $1")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let Some(branch_id) = doc_branch else {
         return Err(ApiError::Domain(DomainError::NotFound));
+    };
+    let dian_active: bool = sqlx::query_scalar(
+        "select exists (
+           select 1 from fiscal_issuers
+            where tenant_id = $1 and emission_mode in ('HABILITACION', 'PRODUCCION')
+         )",
+    )
+    .bind(scope.tenant)
+    .fetch_one(&mut *tx)
+    .await?;
+    let sim_active: bool = if cfg!(test) {
+        sqlx::query_scalar(
+            "select coalesce((select enabled from fiscal_settings where branch_id = $1), false)",
+        )
+        .bind(branch_id)
+        .fetch_one(&mut *tx)
+        .await?
+    } else {
+        false
+    };
+    if !dian_active && !sim_active {
+        return Err(error::state("Emisión electrónica desactivada"));
     }
-    if !cfg!(test) { return Err(error::state("Emisión electrónica desactivada")); }
     let n = sqlx::query(
         "update fiscal_documents
-            set status_id = public.tipo_id('DOCF', 'PENDIENTE'), attempts = 0, next_attempt_at = now(), updated_at = now()
+            set status_id = public.tipo_id('DOCF', 'PENDIENTE'),
+                attempts = 0,
+                next_attempt_at = now(),
+                lease_expires_at = null,
+                updated_at = now()
           where id = $1 and status_id in (public.tipo_id('DOCF', 'RECHAZADO'), public.tipo_id('DOCF', 'PENDIENTE'))",
     )
     .bind(id)
@@ -867,6 +906,7 @@ async fn retry_document(
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<serde_json::Value>> {
     retry(&state.pool, &user.claims, id).await?;
+    kick(&state.pool);
     Ok(Json(serde_json::json!({ "status": "PENDIENTE" })))
 }
 
@@ -1219,31 +1259,110 @@ pub(crate) fn bogota_date(ts: DateTime<Utc>) -> NaiveDate {
     ts.with_timezone(&bogota_offset()).date_naive()
 }
 
-/// Comprueba que el proveedor de la sede responde con las credenciales del backend.
+/// Diagnóstico real de preparación DIAN para el emisor y la sede: verifica bóveda,
+/// modo de emisión, software ID/PIN, TestSetId (en Habilitación), certificado vigente y resoluciones.
 async fn test_connection(
     State(state): State<AppState>,
     user: AuthUser,
     Query(q): Query<BranchQuery>,
 ) -> ApiResult<Json<serde_json::Value>> {
-    // T-24: diagnóstico fiscal solo para administradores del negocio.
-    {
-        let (scope, tx) = tenancy::begin_in_branch(&state.pool, &user.claims, q.branch_id).await?;
-        if !scope.is_admin() {
-            return Err(ApiError::Domain(DomainError::Forbidden));
-        }
-        tx.commit().await?;
+    let (scope, mut tx) = tenancy::begin_in_branch(&state.pool, &user.claims, q.branch_id).await?;
+    if !scope.is_admin() {
+        return Err(ApiError::Domain(DomainError::Forbidden));
     }
-    let s = settings(&state.pool, &user.claims, q.branch_id).await?;
-    let (ok, message) = match s.provider.as_str() {
-        "SIMULADO" => (
-            true,
-            "Modo simulado: no se envía nada a la DIAN.".to_string(),
-        ),
-        _ => (false, "Emisión directa aún no habilitada.".to_string()),
+    let issuer: Option<(String, Option<String>, bool, Option<String>)> = sqlx::query_as(
+        "select emission_mode, software_id, (software_pin_enc is not null), test_set_id
+           from fiscal_issuers where tenant_id = $1",
+    )
+    .bind(scope.tenant)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    let mode = issuer
+        .as_ref()
+        .map(|(m, _, _, _)| m.as_str())
+        .unwrap_or("DISABLED")
+        .to_string();
+
+    let cert_valid: bool = if mode == "HABILITACION" || mode == "PRODUCCION" {
+        sqlx::query_scalar(
+            "select exists (
+               select 1 from fiscal_certificates
+                where tenant_id = $1 and environment = $2 and active and valid_until > now()
+             )",
+        )
+        .bind(scope.tenant)
+        .bind(&mode)
+        .fetch_one(&mut *tx)
+        .await?
+    } else {
+        false
     };
-    Ok(Json(
-        serde_json::json!({ "ok": ok, "provider": s.provider, "message": message }),
-    ))
+
+    let active_resolutions: Vec<String> = sqlx::query_scalar(
+        "select doc_type from fiscal_resolutions
+          where branch_id = $1 and active
+            and valid_from <= (now() at time zone 'America/Bogota')::date
+            and valid_until >= (now() at time zone 'America/Bogota')::date",
+    )
+    .bind(q.branch_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    let vault_ok = std::env::var("FISCAL_VAULT_KEY")
+        .map(|v| v.trim().len() >= 16)
+        .unwrap_or(false);
+    let has_software_id = issuer
+        .as_ref()
+        .and_then(|(_, sid, _, _)| sid.as_deref())
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false);
+    let has_software_pin = issuer.as_ref().map(|(_, _, p, _)| *p).unwrap_or(false);
+    let has_test_set_id = issuer
+        .as_ref()
+        .and_then(|(_, _, _, ts)| ts.as_deref())
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false);
+
+    let mut missing: Vec<&'static str> = Vec::new();
+    if mode == "DISABLED" {
+        missing.push("Modo de emisión en DISABLED (activa HABILITACION o PRODUCCION)");
+    }
+    if !vault_ok {
+        missing.push("Variable FISCAL_VAULT_KEY no configurada en el servidor");
+    }
+    if !has_software_id {
+        missing.push("Falta Software ID de la DIAN");
+    }
+    if !has_software_pin {
+        missing.push("Falta Software PIN de la DIAN");
+    }
+    if mode == "HABILITACION" && !has_test_set_id {
+        missing.push("Falta TestSetId para el ambiente de Habilitación");
+    }
+    if (mode == "HABILITACION" || mode == "PRODUCCION") && !cert_valid {
+        missing.push("Falta certificado digital .p12 vigente para este ambiente");
+    }
+    if active_resolutions.is_empty() {
+        missing.push("Falta al menos una resolución DIAN vigente en la sede (FEV_01 o DEE_POS_20)");
+    }
+
+    let ok = missing.is_empty();
+    let message = if ok {
+        format!("Configuración DIAN lista para operar en modo {mode}.")
+    } else {
+        missing.join(" · ")
+    };
+
+    Ok(Json(serde_json::json!({
+        "ok": ok,
+        "provider": "NEXA",
+        "emission_mode": mode,
+        "active_resolutions": active_resolutions,
+        "missing": missing,
+        "message": message,
+    })))
 }
 
 async fn preview(
