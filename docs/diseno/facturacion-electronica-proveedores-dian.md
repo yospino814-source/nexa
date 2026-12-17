@@ -1,6 +1,8 @@
-# Facturación electrónica de NEXA: proveedores, DIAN y riesgos
+# Facturación electrónica de NEXA: proveedores, DIAN y riesgos (Histórico)
 
-Fecha de investigación: 7 de diciembre de 2026. Documento de trabajo: los precios y condiciones deben reconfirmarse con cada proveedor antes de contratar. No se han verificado el contrato ni el paquete particular de la cuenta de MATIAS.
+> **Nota de estado (2026-12-17):** Documento histórico de comparación de alternativas. La decisión tomada fue **descartar proveedores intermediarios (incluyendo MATIAS)** e implementar el **motor fiscal DIAN propio** en `backend/src/fiscal/` (ver `docs/diseno/plan-fiscal-propio.md` y `docs/auditoria/fiscal-gemini/11-PLAN-HABILITACION-DIAN.md`).
+
+Fecha de investigación: 7 de diciembre de 2026. Documento histórico de referencia.
 
 ## 1. Objetivo y decisiones conocidas
 
@@ -71,7 +73,7 @@ Riesgo específico: la tarjeta dice «facturación electrónica incluida» y «1
 
 ## 6. Estado del sistema y puntos por resolver
 
-- `backend/src/fiscal/` contiene una abstracción de proveedores y adaptadores MATIAS y simulado; verificar cobertura real antes de incorporar otro proveedor o DIAN directa.
+- `backend/src/fiscal/` implementó posteriormente el motor DIAN nativo propio (`ubl/`, `cufe.rs`, `signer.rs`, `dian_client.rs`, `dian_worker.rs`) y eliminó cualquier adaptador de terceros.
 - El backend registra documentos y usa reintentos. No se ha demostrado en esta investigación un flujo completo real con cada NIT ni todas las modalidades fiscales.
 - En el VPS se ejecutaron 148 pruebas del backend con PostgreSQL temporal: 148 aprobadas. Esto no equivale a habilitación DIAN ni a certificación del sistema en producción.
 - El inicio de sesión actual depende de Supabase. La migración a autenticación propia y PostgreSQL del VPS todavía requiere implementación y pruebas.

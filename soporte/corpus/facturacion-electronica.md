@@ -1,30 +1,24 @@
 ---
 id: facturacion-electronica
 titulo: Facturación electrónica DIAN
-actualizado: 2026-12-06
+actualizado: 2026-12-17
 publico: true
 ---
 
 # Facturación electrónica DIAN
 
-En los planes **Inicio y Negocio** se paga por uso: una cuota fija de $10.000 al
-mes que cubre el certificado, la configuración y el soporte fiscal, más una bolsa
-de documentos prepagada:
+NEXACOR cuenta con un motor propio de facturación electrónica DIAN en proceso de
+habilitación. **Todavía no está habilitada para emitir facturas electrónicas ni
+documentos equivalentes POS ante la DIAN en producción.**
 
-| Bolsa al mes | Precio | Sale por documento |
-|---|---|---|
-| 100 documentos | $10.000 | $100 |
-| 300 documentos | $27.000 | $90 |
-| 600 documentos | $48.000 | $80 |
+Mientras se completa la habilitación oficial (Set de Pruebas DIAN):
+- Puedes registrar ventas y emitir tirillas comerciales de control interno con normalidad.
+- En **Configuración → Facturación** puedes preparar borradores de vista previa sin
+  enviarlos a la DIAN.
+- No prometemos una fecha exacta de activación; si tu negocio está obligado a facturar
+  electrónicamente, te avisaremos apenas quede habilitada.
 
-Si no se factura, no se paga bolsa.
-
-En los planes **Pro y Cadena** la facturación electrónica va incluida, con un tope
-interno de uso razonable.
-
-Nunca se bloquea la venta por falta de saldo: se avisa cuando queda poco, se da un
-margen de gracia y la diferencia se cobra en el siguiente ciclo.
-
-La factura se emite con los datos del negocio y del cliente ante la DIAN. El
-impuesto al consumo de licores (ICL) todavía no se discrimina en el documento;
-para ese caso hay que consultar con un contador.
+Cuando se active la emisión directa con la DIAN, cada negocio necesitará su RUT
+actualizado, certificado digital vigente emitido por una entidad acreditada por ONAC y
+resolución de numeración DIAN. El impuesto al consumo de licores (ICL) requiere
+revisión con contador.

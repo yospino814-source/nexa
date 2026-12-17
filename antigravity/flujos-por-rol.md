@@ -288,7 +288,7 @@ select t.id, t.name, t.created_at,
 
 | # | Tema | Recomendación de Claude | Estado |
 |---|---|---|---|
-| D5 | Proveedor de facturación electrónica | MATIAS API (ver `REVISION-CLAUDE.md`, sección 12) | Por decidir |
+| D5 | Facturación electrónica DIAN | Motor propio DIAN en Rust (`backend/src/fiscal/`), sin intermediarios externos | Decidido (en habilitación) |
 | D6 | Dominio y VPS | Comprar el dominio ya: S1 y S2 lo necesitan para los enlaces de confirmación | Falta el dominio |
 | D7 | Vender sin internet | No construirlo para la salida. Plan B en la tienda: datos del celular como respaldo. Si el piloto lo pide, se especifica una fase aparte, porque cambia la caja, el stock y la numeración | Por decidir |
 | D8 | Cobro de la suscripción de Nexa y suspensión | Cobrar por fuera (transferencia o Nequi) mientras haya pocos clientes. Después se especifica: estado del negocio, días de gracia y bloqueo de escrituras | Por decidir |

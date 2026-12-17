@@ -28,7 +28,6 @@ La carpeta de trabajo raíz (`desarrolloconjunto/`) contiene el producto y mater
 - **`respaldos/`** — Parches, logs y copias de seguridad.
 - **`_archivo/`** — Material histórico sin uso (incluye copia comprimida de los antiguos repositorios separados `nexa-backend` y `nexa-frontend`).
 - **`pos-prd.md`** — PRD inicial del frontend.
-- **`crear-token-matias.ps1`** — Script para guardar el token de MATIAS en `nexa/backend/.env`.
 
 ---
 
@@ -153,7 +152,7 @@ La base de datos es **PostgreSQL alojado en Supabase**, gestionada mediante **24
 - **Ventas, Caja y Clientes:** `sales.rs`, `sales_history.rs`, `orders.rs` (incluye soporte en modelo para `table_id`, `waiter_id`, `tip_amount`, `inc_amount`), `registers.rs`, `cash.rs`, `refunds.rs`, `expenses.rs`, `customers.rs`, `credit.rs` (fiado), `receivables.rs` (cartera), `coupons.rs`, `promotions.rs`.
 - **Reportes:** `reports/` (`dashboard.rs`, `metrics.rs`, `queries.rs`, `csv.rs`).
 - **Bot de WhatsApp ("Nexi"):** `whatsapp/` (`engine.rs` puro y testeado, `cloud.rs`, `text.rs`). Permite tomar pedidos por WhatsApp.
-- **Facturación Fiscal DIAN:** `fiscal/` (`matias.rs` conectado a MATIAS API, aunque actualmente **pospuesto** para la salida inicial).
+- **Facturación Fiscal DIAN:** `fiscal/` (motor DIAN propio en Rust: `ubl/`, `cufe.rs`, `signer.rs`, `dian_client.rs`, `dian_worker.rs`, `representation.rs`; en proceso de habilitación DIAN).
 - **Rutas HTTP (`routes/`):** `administracion`, `catalogo`, `clientes`, `compras`, `cuentas`, `inventario`, `ordenes`, `pin`, `reportes`, `ventas`.
 
 ### Pantallas del Frontend (`nexa/frontend/app/`)
@@ -223,7 +222,7 @@ En el borrador más reciente (borrador 3, base de `M21`–`M24`):
 
 ### Hoja de Ruta para Salir a Vender (`01-HOJA-DE-RUTA.md`)
 - **Etapa A (Lista para vender a tiendas y licoreras):**
-  - `A1`: Probar **MATIAS** contra sandbox real para facturación DIAN.
+  - `A1`: Completar **habilitación DIAN** del motor propio (`docs/auditoria/fiscal-gemini/11-PLAN-HABILITACION-DIAN.md`).
   - `A2`: **Link de pago Bold** para pedidos del bot de WhatsApp (procesar `WHATSAPP_PAYMENT_LINK`).
   - `A3`: Recordatorio de **fiado por WhatsApp** con link de pago.
   - `A4`: **Venta por peso y a granel** (aprovechando `KG`/`G` y `numeric(14,4)`).

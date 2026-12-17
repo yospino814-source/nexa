@@ -251,7 +251,7 @@ Estos errores eran de `fase-3-clientes-cartera.md`, no de quien programa. **Corr
 | D2 | NIT y tipo de persona | **Decidido:** no todo NIT es jurídica. Clientes y proveedores: C7 de la spec. Negocio emisor y documento fiscal: `fase-4-facturacion.md`. |
 | D3 | Voseo | **Decidido:** se deja en toda la app, incluidos los mensajes de WhatsApp. |
 | D4 | Repositorio | **Decidido:** un solo repositorio. |
-| D5 | Proveedor de facturación electrónica | **Por decidir.** Recomendación: MATIAS API, Casa de Software (ver sección 12). Bloquea la salida para quien esté obligado a facturar. |
+| D5 | Facturación electrónica DIAN | **Decidido (2026-12):** Se descartó MATIAS y se implementa motor propio DIAN en Rust (`backend/src/fiscal/`), en proceso de habilitación. |
 | D6 | Dónde se publica la app | **Decidido:** en el VPS del usuario (8 GB de RAM, 4 vCPU). Falta comprar el dominio y confirmar el sistema operativo. La configuración está en `despliegue/`, sin build completo probado. Supabase sigue siendo la base de datos. |
 
 ## 10. Ruta de salida para licorerías y tiendas

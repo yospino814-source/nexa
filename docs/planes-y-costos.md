@@ -34,39 +34,22 @@ Reglas:
   | 600 documentos | $48.000 | $80 |
 
   Nunca se bloquea la venta por falta de saldo: se avisa al 20%, se da margen de gracia y la diferencia se cobra en el siguiente ciclo. Para los primeros clientes se cuenta desde `fiscal_documents` y se cobra a mano; se automatiza con volumen.
-- Facturación electrónica en Pro y Cadena: incluida. Se limita con un tope interno de uso razonable, sin publicar el número. Un cliente que lo supere de forma sostenida pasa al plan siguiente o a un paquete mayor de Matías.
+- Facturación electrónica en Pro y Cadena: incluida con el motor DIAN propio, sujeta a un tope interno de uso razonable, sin publicar el número.
 - No se cobra por usuario extra. Se limita por plan y se sube de plan.
 - Prueba gratis de 14 días, sin tarjeta.
 - Pago anual con descuento de 10% a 15%.
 - Precio fundador de $45.000 al mes en Inicio para los primeros 10 clientes, congelado mientras sigan activos.
-- Instalación o capacitación opcional de $100.000 a $150.000, pago único. Puede cubrir el certificado de firma del cliente.
-- No anunciar la facturación electrónica como disponible hasta probar el módulo `backend/src/fiscal/` contra el sandbox real de Matías (tarea A1 de `docs/plan-venta/`). El código ya existe; falta esa prueba.
+- Instalación o capacitación opcional de $100.000 a $150.000, pago único.
+- No anunciar la facturación electrónica como disponible hasta completar la habilitación oficial DIAN (Set de Pruebas) del motor propio en `backend/src/fiscal/` (ver `docs/auditoria/fiscal-gemini/11-PLAN-HABILITACION-DIAN.md`).
 
 ## 2. Costos
 
-### Proveedor de facturación electrónica: Matías API (Casa de Software)
-Fuente: matias-api.com, consultada el 2026-12-06. Precios válidos hasta el 2026-12-31.
+### Emisión electrónica DIAN: motor propio (sin proveedor intermediario)
+Actualizado el 2026-12-17. Se descartó el uso de intermediarios externos; NEXACOR implementa su propio motor DIAN nativo en Rust (`backend/src/fiscal/`).
 
-- Modelo "software propio": el cliente es el titular ante la DIAN.
-- Paquete 5K: $220.000 al año por 5.000 documentos, bolsa compartida entre varios NIT. Exige mínimo 3 clientes de terceros.
-- Certificado de firma por cliente: $104.000 al año con IVA.
-- Cubre factura, notas crédito y débito, documento soporte, documento equivalente POS, nómina y eventos RADIAN. Sandbox sin gasto de cupo.
-- Al agotar el cupo se detiene la emisión. Renovando dentro de 60 días pasa saldo hasta el 20% del paquete nuevo.
-- Las notas crédito también cuentan como documento.
-
-Escala de paquetes vista en la plataforma:
-
-| Paquete | Precio al año | Por documento |
-|---|---|---|
-| 5K | $220.000 | $44 |
-| 10K | $400.000 | $40 |
-| 30K | $630.000 | $21 |
-| 50K | $850.000 | $17 |
-| 150K | $2.250.000 | $15 |
-| 300K | $3.900.000 | $13 |
-| 500K | $6.000.000 | $12 |
-
-El 10K casi no mejora el costo unitario. Si se espera pasar de unos 10.000 documentos al año, saltar al 30K.
+- Sin costo por documento ante intermediarios: solo costos de infraestructura y soporte técnico de NEXACOR.
+- Certificado digital ONAC (`.p12` / `.pfx`): es por NIT del comercio emisor y debe cotizarse y renovarse anualmente con una entidad de certificación acreditada por ONAC.
+- Antes de activar múltiples clientes en producción, validar el encuadre jurídico/tributario (software adquirido vs. proveedor tecnológico) y los costos reales de conservación documental y envío de correos.
 
 ### Costo por cliente al mes
 

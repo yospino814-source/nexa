@@ -10,7 +10,7 @@ POST `/v1/fiscal/preview?branch_id=<uuid>` con autenticación de NEXA.
 {"lines":[{"description":"A","quantity":2,"unit_cents":10000,"rate":19},{"description":"B","quantity":1,"unit_cents":1010,"rate":5}]}
 ```
 
-Resultado esperado en COP: base 210.10, IVA 38.51, total 248.61. La respuesta incluye xml, signed=false y submitted=false. La entrada usa centavos enteros sin IVA. Se redondea por línea al centavo más próximo, con empates hacia arriba. Solo admite entre 1 y 100 líneas, cantidades enteras de 1 a 10 000 y precios de 1 a 10¹² centavos. No interpreta descuentos, INC ni exenciones.
+Resultado esperado en COP: base 210.10, IVA 38.50, total 248.60 (usando `ROUND_HALF_EVEN` en centavos enteros). La respuesta incluye `xml`, `base`, `iva`, `total`, `signed=false` y `submitted=false`. La entrada usa centavos enteros sin IVA (`unit_cents`), admite entre 1 y 100 líneas, cantidades enteras de 1 a 10 000, descuentos por línea (`discount_cents`) y códigos de tributo `01` (IVA), `04` (INC) y `ZZ` (no aplica). Reutiliza directamente el serializador `ubl::build_invoice_xml` de `backend/src/fiscal/ubl/mod.rs`.
 
 ## Procedencia
 
@@ -26,4 +26,4 @@ Dian-Service orientó la agrupación por tarifa. NEXA evita convertir importes a
 
 ## Pruebas y límites
 
-Ejecutar `cargo test --offline fiscal::cufe` desde backend. Antes de desplegar probar en PostgreSQL aislado que un administrador de otra empresa y un cajero no puedan generar el borrador, que cambiar de sede borre los resultados y que el contador fiscal y la cola permanezcan intactos. El análisis XML solo verifica que esté bien formado. Quedan pendientes XSD, reglas DIAN, firma, validación externa y conciliación con la venta real.
+Ejecutar `cargo test fiscal::` desde `backend/`. El análisis XML verifica que esté bien formado con `roxmltree`. Quedan pendientes validación XSD externa en CI, verificación de firma XAdES-EPES con implementador independiente y habilitación oficial DIAN (ver `docs/auditoria/fiscal-gemini/11-PLAN-HABILITACION-DIAN.md`).

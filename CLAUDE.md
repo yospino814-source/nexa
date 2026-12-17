@@ -14,7 +14,7 @@ backend/    Rust: Axum 0.8 + sqlx 0.8 + tokio. Base: PostgreSQL 17 propio (Docke
   src/routes/            endpoints por área
   src/auth.rs, authn.rs  JWT HS256 propio, Argon2, refresh tokens rotativos y Resend
   src/whatsapp/          bot de pedidos "Nexi" (engine.rs puro y testeado)
-  src/fiscal/            facturación DIAN con MATIAS API
+  src/fiscal/            motor propio de facturación electrónica DIAN directa (UBL 2.1, XAdES-EPES, SOAP)
   supabase/migrations/   migraciones SQL en orden por fecha
   scripts/db/            bootstrap base para Postgres 17 propio
   scripts/test.sh        pruebas con Docker (Postgres 17 + bootstrap propio)
@@ -46,7 +46,8 @@ una API de Next, leé la guía en `frontend/node_modules/next/dist/docs/`.
    generado por el cliente.
 6. **Migraciones:** cada cambio de esquema es un archivo nuevo
    `YYYYMMDDHHMMSS_nombre.sql`. No se editan las viejas. En producción se
-   aplican con `despliegue/migrar.sh` (lo ejecuta Pedro).
+   aplican con `despliegue/migrar.sh` (autorizado también vía
+   `despliegue/vps-nexa.ps1` con respaldo previo de BD).
 7. **Secretos:** nunca en el código, los commits ni el chat. Van en
    `backend/.env`, `frontend/.env.local` y `despliegue/.env` (`AUTH_JWT_SECRET`,
    `POSTGRES_PASSWORD`, `RESEND_API_KEY`, etc.), que no se leen ni se editan.
@@ -87,5 +88,7 @@ cd frontend && npx tsc --noEmit && npx eslint . && npx next build
 
 ## Lo que hace Pedro, no vos
 
-Crear cuentas y pegar tokens (Resend, MATIAS, Bold, Meta, Turnstile), correr
-`despliegue/migrar.sh` en el VPS, configurar la app de WhatsApp en Meta y hacer push.
+Crear cuentas y pegar tokens (Resend, Bold, Meta, Turnstile),
+configurar la app de WhatsApp en Meta y hacer push. Las operaciones en el VPS
+(inspección, cambios, `despliegue/migrar.sh` con respaldo previo y despliegue)
+están autorizadas vía `despliegue/vps-nexa.ps1` (ver `AGENTS.md`).

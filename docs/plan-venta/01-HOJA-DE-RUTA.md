@@ -14,7 +14,7 @@ Sin esto no conviene salir a vender.
 
 | # | Tarea | Por qué | Depende de vos | Prompt |
 |---|---|---|---|---|
-| A1 | Probar MATIAS contra el sandbox real | La factura electrónica es obligatoria para licoreras y minimercados, y nunca se probó de verdad | Crear la cuenta de MATIAS y pegar el token de sandbox | `A1-matias-sandbox.md` |
+| A1 | Completar habilitación DIAN del motor propio | La factura electrónica es obligatoria para licoreras y minimercados | Certificado ONAC de pruebas, Software ID/PIN y TestSetId DIAN | `docs/auditoria/fiscal-gemini/11-PLAN-HABILITACION-DIAN.md` |
 | A2 | Link de pago Bold para pedidos de WhatsApp | El bot ya encola `WHATSAPP_PAYMENT_LINK`, pero nadie lo procesa | Cuenta Bold y llaves de API | `A2-bold-link-de-pago.md` |
 | A3 | Fiado: recordatorio de cobro por WhatsApp con link de pago | Es la función gancho del tendero; cierra el ciclo fiado → recordatorio → pago → abono | Aprobar plantillas en Meta | `A3-fiado-recordatorio.md` |
 | A4 | Venta por peso y a granel | Treinta no lo tiene y es queja frecuente; ya existen las unidades KG y G | — | `A4-venta-por-peso.md` |

@@ -93,10 +93,10 @@ cobrar cuando el negocio queda obligado.
   $50.000. El Banco de la República no expone API a comercios: hay que entrar por
   un PSP. Kushki y Mono ofrecen QR dinámico con webhook, y Wompi cobra 1% por QR.
   El QR de Nequi Negocios cobra 0%, pero sin confirmación automática.
-- **Facturación electrónica:** MATIAS tiene modelo de casa de software
-  multi-NIT, con bolsa compartida de $13 a $44 por documento según volumen, más
-  el certificado digital (~$100.000 por NIT al año). Plan B si falla:
-  Dataico (tiene claves «ally» para actuar por cliente) o The Factory HKA.
+- **Facturación electrónica:** Se descartó usar intermediarios externos;
+  NEXACOR desarrolla su motor propio de emisión directa ante la DIAN
+  (`backend/src/fiscal/`), en proceso de habilitación (Set de Pruebas). Cada
+  comercio requiere su certificado digital ONAC anual por NIT.
 - **WhatsApp, cambio que nos pega:** desde el **1 de octubre de 2026** los
   mensajes de utilidad dentro de la ventana de 24 horas **ya no son gratis**.
   Quedan 1.000 respuestas de servicio gratis al mes por número; después se
@@ -110,9 +110,8 @@ cobrar cuando el negocio queda obligado.
 por encima del 10%, hay que preguntarle al cliente antes de emitir el
 documento, va en línea aparte, **no entra en la base del INC** y no es ingreso
 del negocio. El expendio de comidas lleva INC del 8% en vez de IVA (las
-franquicias cobran 19%). En el XML del documento POS el INC va con el código de
-tributo 22 (verificar contra el catálogo de MATIAS, que hoy usamos con
-`tax_id` 4).
+franquicias cobran 19%). En el XML UBL 2.1 DIAN el INC va con el código de
+tributo `04` (y bolsas con `22`, según Anexo Técnico DIAN 1.9).
 
 **La buena noticia: media base de restaurante ya está construida.** Revisando el
 código encontramos que ya existen:
@@ -122,7 +121,7 @@ código encontramos que ya existen:
 | Tabla de mesas con código, QR y estado | `restaurant_tables`, migración `20260924000300_core_sales.sql` |
 | Orden con mesa, mesero y propina | `orders.table_id`, `orders.waiter_id`, `orders.tip_amount`. Ojo: `orders.inc_amount` guarda **todo** el impuesto de la orden, no solo el INC |
 | Tipo de impuesto INC 8% | `tbl_tipos_maestra`, grupo `IMP`, código `INC8` |
-| INC enviado a la DIAN | `fiscal/matias.rs`: `tax_of` manda `tax_id` 4 cuando la tarifa es 8%, sin mirar el código del impuesto |
+| INC enviado a la DIAN | `backend/src/fiscal/ubl/mod.rs`: soporta código de tributo `04` (INC) y `01` (IVA) según Anexo Técnico DIAN 1.9 |
 | Propina en el cobro | `components/pos/checkout-dialog.tsx`: sin propina, sugerida o personalizada (solo enteros), con mesero, si `tipsEnabled` está activo |
 | **Modificadores completos** | `options.rs`: grupos con mínimo y máximo, opciones con sobreprecio e insumo que se descuenta del stock al vender. Ya tienen pantalla (`/inventario/modificadores`) y selector en el POS (`components/pos/customize-dialog.tsx`). No admiten sobreprecio negativo |
 | Recetas | tablas `recipes` y `recipe_items` y `catalog::recipe`, pero **solo se usan para mostrar insumos y calcular disponibilidad: la venta no descuenta los insumos de la receta** (`sales.rs`) |

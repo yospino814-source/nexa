@@ -37,7 +37,7 @@ Lo que falta:
    stock propio, y el caso de stock insuficiente de un insumo: ¿se bloquea la
    venta o se permite quedar en negativo? Proponé y justificá.
 3. **Factura DIAN:** cómo se manda un combo al documento POS (una línea con el
-   detalle en la descripción o líneas separadas), según lo que acepta MATIAS.
+   detalle en la descripción o líneas separadas), según el Anexo Técnico DIAN UBL 2.1.
 4. Pruebas: de base de datos para que un combo y un plato con receta descuenten
    el inventario correcto, y para que la venta vieja de una tienda no cambie.
 

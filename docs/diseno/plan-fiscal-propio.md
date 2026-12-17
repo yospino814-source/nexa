@@ -28,8 +28,8 @@ Objetivo inicial: una factura electrónica de venta (FEV) de un emisor piloto en
 - [apidian](https://github.com/facturalatam/apidian), MIT comunitaria. README blob 19245b70dfe612b3355c001c96bb062685038284. Referencia de notas, PDF y correo. El POS está excluido de la edición comunitaria.
 - Antes de incorporar código externo, fijar commit, revisar transitivas, licencias y avisos de atribución. Mantener el dominio fiscal y la cola en Rust/PostgreSQL. n8n solo recibe eventos de notificación sin secretos de firma.
 
-## Validación
+## Validación y estado actual (2026-12-17)
 
-Desde backend ejecutar `cargo test --offline fiscal::cufe`. El prototipo solo compila en pruebas. Usa centavos enteros y no valida por sí solo los campos del XML. Referencia oficial: [anexo FEV 1.9, sección 11.2](https://www.dian.gov.co/impuestos/factura-electronica/Documents/Anexo-Tecnico-Factura-Electronica-de-Venta-vr-1-9.pdf#page=657).
+Desde `backend/` ejecutar `cargo test fiscal::` (15 pruebas unitarias activas cubriendo CUFE/CUDE, XML UBL 2.1, bóveda/firma, cliente SOAP y representación gráfica HTML/QR). El motor nativo ya cubre cimientos de las etapas 1 a 5 y 7 en código (`ubl/`, `cufe.rs`, `signer.rs`, `dian_client.rs`, `dian_worker.rs`, `representation.rs`), pero el worker de transmisión permanece desactivado en ejecución real hasta cerrar los bloqueos de habilitación detallados en `docs/auditoria/fiscal-gemini/11-PLAN-HABILITACION-DIAN.md`. Referencia oficial: [anexo FEV 1.9, sección 11.2](https://www.dian.gov.co/impuestos/factura-electronica/Documents/Anexo-Tecnico-Factura-Electronica-de-Venta-vr-1-9.pdf#page=657).
 
 Distribución interna de 100 casos previstos: registro 8, compradores 8, impuestos 12, ventas 12, numeración 8, XML 10, firma y hashes 8, correcciones 10, transmisión 8, contingencia 6 y aislamiento 10. No confundir con el [conjunto oficial](https://micrositios.dian.gov.co/sistema-de-facturacion-electronica/requerimientos-para-ser-facturador-electronico/). Registrar por caso entrada sintética, resultado esperado, resultado real, versión y evidencia sin secretos.
