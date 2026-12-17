@@ -3,6 +3,7 @@
 //! Garantiza asignación secuencial sin huecos ni colisiones concurrentes
 //! mediante `UPDATE ... RETURNING next_number`.
 
+use chrono::NaiveDate;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
@@ -37,8 +38,11 @@ pub async fn next_tx(
     branch_id: Uuid,
     doc_type: &str,
 ) -> Result<(String, i64), ApiError> {
-    // T-14: Los tipos fiscales DIAN (FEV_01, DEE_POS_20) nunca se auto-crean sin resolución autorizada.
-    let requires_explicit_resolution = matches!(doc_type, "FEV_01" | "DEE_POS_20");
+    // T-14: Los tipos fiscales DIAN nunca se auto-crean sin resolución autorizada.
+    let requires_explicit_resolution = matches!(
+        doc_type,
+        "FEV_01" | "DEE_POS_20" | "CONTINGENCIA_03" | "CONTINGENCIA_04"
+    );
     if !requires_explicit_resolution {
         let default_prefix = default_prefix_for(doc_type);
         // Asegurar que exista la fila de la secuencia interna
@@ -56,11 +60,12 @@ pub async fn next_tx(
     }
 
     // Bloquear fila y avanzar el contador (T-13: vigencia evaluada en zona horaria America/Bogota)
-    let row: Option<(String, i64, Option<i64>, bool)> = sqlx::query_as(
+    let row: Option<(String, i64, Option<i64>, Option<i64>, bool, bool)> = sqlx::query_as(
         "update document_sequences
             set next_number = next_number + 1
           where branch_id = $1 and doc_type = $2
-          returning prefix, next_number - 1, range_to,
+          returning prefix, next_number - 1, range_from, range_to,
+                    coalesce(valid_from > (now() at time zone 'America/Bogota')::date, false),
                     coalesce(valid_until < (now() at time zone 'America/Bogota')::date, false)",
     )
     .bind(branch_id)
@@ -68,11 +73,23 @@ pub async fn next_tx(
     .fetch_optional(&mut **tx)
     .await?;
 
-    let (prefix, number, range_to, expired) =
+    let (prefix, number, range_from, range_to, not_yet_valid, expired) =
         row.ok_or_else(|| state(format!("sequence for {doc_type} not found")))?;
+
+    if not_yet_valid {
+        return Err(state("receipt numbering resolution is not yet valid"));
+    }
 
     if expired {
         return Err(state("receipt numbering resolution has expired"));
+    }
+
+    if let Some(min) = range_from
+        && number < min
+    {
+        return Err(state(format!(
+            "numbering below authorized range for {doc_type} (min: {min})"
+        )));
     }
 
     if let Some(limit) = range_to
@@ -84,4 +101,51 @@ pub async fn next_tx(
     }
 
     Ok((prefix, number))
+}
+
+/// Sincroniza la secuencia atómica de `document_sequences` al registrar una resolución DIAN activa.
+/// Si cambia el prefijo, reinicia el contador en `range_from`; si el prefijo se mantiene,
+/// nunca retrocede el consecutivo ya emitido (`greatest(next_number, range_from)`).
+#[allow(clippy::too_many_arguments)]
+pub async fn sync_from_resolution_tx(
+    tx: &mut Tx<'_>,
+    scope: &Scope,
+    branch_id: Uuid,
+    doc_type: &str,
+    prefix: &str,
+    resolution_number: &str,
+    range_from: i64,
+    range_to: i64,
+    valid_from: NaiveDate,
+    valid_until: NaiveDate,
+) -> Result<(), ApiError> {
+    sqlx::query(
+        "insert into document_sequences
+           (tenant_id, branch_id, doc_type, prefix, next_number,
+            range_from, range_to, resolution_number, valid_from, valid_until)
+         values ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9)
+         on conflict (branch_id, doc_type) do update
+           set prefix = excluded.prefix,
+               next_number = case
+                 when document_sequences.prefix <> excluded.prefix then excluded.range_from
+                 else greatest(document_sequences.next_number, excluded.range_from)
+               end,
+               range_from = excluded.range_from,
+               range_to = excluded.range_to,
+               resolution_number = excluded.resolution_number,
+               valid_from = excluded.valid_from,
+               valid_until = excluded.valid_until",
+    )
+    .bind(scope.tenant)
+    .bind(branch_id)
+    .bind(doc_type)
+    .bind(prefix)
+    .bind(range_from)
+    .bind(range_to)
+    .bind(resolution_number)
+    .bind(valid_from)
+    .bind(valid_until)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }

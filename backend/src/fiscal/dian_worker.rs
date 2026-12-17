@@ -286,6 +286,17 @@ pub(super) async fn create_resolution(
     if input.range_from < 1 || input.range_to < input.range_from {
         return Err(error::validation("Rango de numeración inválido"));
     }
+    if input.valid_until < input.valid_from {
+        return Err(error::validation("La fecha final de vigencia no puede ser anterior a la inicial"));
+    }
+    let res_number = input.resolution_number.trim();
+    if res_number.is_empty() {
+        return Err(error::validation("Número de resolución obligatorio"));
+    }
+    let prefix = input.prefix.trim().to_uppercase();
+    if prefix.is_empty() || prefix.len() > 10 || !prefix.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err(error::validation("Prefijo de resolución inválido (1 a 10 caracteres alfanuméricos)"));
+    }
     if input.doc_type == "FEV_01"
         && input.technical_key.as_deref().map(str::trim).unwrap_or("").is_empty()
     {
@@ -315,14 +326,27 @@ pub(super) async fn create_resolution(
     .bind(scope.tenant)
     .bind(input.branch_id)
     .bind(&input.doc_type)
-    .bind(input.resolution_number.trim())
-    .bind(input.prefix.trim().to_uppercase())
+    .bind(res_number)
+    .bind(&prefix)
     .bind(input.range_from)
     .bind(input.range_to)
     .bind(input.valid_from)
     .bind(input.valid_until)
     .bind(input.technical_key.as_deref().map(str::trim).filter(|s| !s.is_empty()))
     .fetch_one(&mut *tx)
+    .await?;
+    crate::sequences::sync_from_resolution_tx(
+        &mut tx,
+        &scope,
+        input.branch_id,
+        &input.doc_type,
+        &prefix,
+        res_number,
+        input.range_from,
+        input.range_to,
+        input.valid_from,
+        input.valid_until,
+    )
     .await?;
     tx.commit().await?;
     Ok(Json(row))

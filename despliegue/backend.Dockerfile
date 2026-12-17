@@ -13,7 +13,9 @@ FROM debian:bookworm-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates libssl3 openssl curl \
  && rm -rf /var/lib/apt/lists/* \
- && useradd --system --no-create-home nexa
+ && useradd --system --no-create-home nexa \
+ && mkdir -p /var/lib/nexa/fiscal \
+ && chown nexa:nexa /var/lib/nexa/fiscal
 COPY --from=build /nexa-backend /usr/local/bin/nexa-backend
 USER nexa
 ENV PORT=8080

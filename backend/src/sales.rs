@@ -1664,8 +1664,28 @@ async fn checkout_with_session_and_pin_tx(
 
     // 7. Consecutivo sin huecos + documento fiscal con snapshot inmutable en la misma transacción (T-02).
     //    DEE POS (20) en contado; FEV (01) si hay crédito (regla DEAN02: el POS solo admite contado).
-    let (prefix, number) = crate::sequences::next_tx(tx, scope, branch, "POS").await?;
+    //    Si el negocio tiene emisión DIAN activa (HABILITACION/PRODUCCION), exige y consume la secuencia
+    //    autorizada de FEV_01 o DEE_POS_20; si está desactivada, usa el consecutivo comercial interno POS.
     let dian_code = if credit_info.is_some() { "01" } else { "20" };
+    let dian_active: bool = sqlx::query_scalar(
+        "select exists (
+           select 1 from fiscal_issuers
+            where tenant_id = $1 and emission_mode in ('HABILITACION', 'PRODUCCION')
+         )",
+    )
+    .bind(scope.tenant)
+    .fetch_one(&mut **tx)
+    .await?;
+    let seq_doc_type = if dian_active {
+        if dian_code == "01" {
+            "FEV_01"
+        } else {
+            "DEE_POS_20"
+        }
+    } else {
+        "POS"
+    };
+    let (prefix, number) = crate::sequences::next_tx(tx, scope, branch, seq_doc_type).await?;
     let snapshot = crate::fiscal::snapshot_order_tx(tx, req.id, &prefix, number, dian_code).await?;
     sqlx::query(
         "insert into fiscal_documents
