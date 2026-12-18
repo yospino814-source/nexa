@@ -1,0 +1,313 @@
+.billing {
+  color: #141a30;
+  font-size: 14px;
+  min-width: 0;
+  container-type: inline-size;
+  flex: 1;
+  overflow: auto;
+  padding: 3px;
+}
+.billing header,
+.billing footer,
+.billing .tabs,
+.billing .tools,
+.billing .dates,
+.billing .lookup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.billing h1 {
+  font-size: clamp(22px, 3cqw, 30px);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  margin-right: auto;
+}
+.billing button,
+.billing header a,
+.billing select,
+.billing .lookup,
+.billing input[type="date"],
+.billing input[type="time"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  border: 1px solid #dce0eb;
+  border-radius: 10px;
+  background: white;
+  padding: 0 13px;
+  font-weight: 550;
+  cursor: pointer;
+  max-width: 100%;
+}
+.billing button:hover,
+.billing header a:hover,
+.billing button[aria-expanded="true"] {
+  background: #f1f4ff;
+  color: #3146df;
+}
+.billing button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.billing .export,
+.billing .export:hover {
+  background: #3248f6;
+  color: white;
+  border-color: transparent;
+}
+.billing .metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 22px 0;
+}
+.billing .metrics button,
+.billing .ledger {
+  background: white;
+  border: 1px solid #e1e5ef;
+  box-shadow: 0 2px 4px #10154008;
+  border-radius: 16px;
+}
+.billing .metrics button {
+  justify-content: flex-start;
+  padding: 18px 1.35cqw;
+  text-align: left;
+  gap: 1cqw;
+  color: #414962;
+  font-size: 13px;
+}
+.billing .metrics button:hover {
+  border-color: #7482ee;
+}
+.billing i {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 44px;
+  border-radius: 12px;
+  background: #e2f9ef;
+  color: #098556;
+}
+.billing button:nth-child(2) i {
+  background: #e3f2ff;
+  color: #2163fa;
+}
+.billing button:nth-child(3) i {
+  background: #ffe8ee;
+  color: #db235c;
+}
+.billing button:nth-child(4) i {
+  background: #edeaff;
+  color: #5842ed;
+}
+.billing strong {
+  display: block;
+  color: #10162c;
+  font-size: clamp(17px, 2.25cqw, 27px);
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+.billing .ledger {
+  padding: 0 1.6cqw 14px;
+}
+.billing .tabs {
+  border-bottom: 1px solid #e7e9f1;
+  gap: 0;
+}
+.billing .tabs button {
+  border: none;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  color: #60667a;
+  padding: 15px 16px;
+}
+.billing .tabs button[aria-pressed="true"] {
+  color: #3344ee;
+  border-color: currentColor;
+  font-weight: 700;
+}
+.billing .tools {
+  margin: 18px 0;
+}
+.billing .dates {
+  order: 2;
+  width: 100%;
+}
+.billing .lookup {
+  flex: 1 1 190px;
+  flex-wrap: nowrap;
+  color: #768198;
+  cursor: text;
+}
+.billing .lookup:focus-within {
+  border-color: #394bf3;
+}
+.billing input[type="search"] {
+  min-width: 0;
+  flex: 1;
+  color: #171c34;
+  outline: none;
+  font-weight: 400;
+}
+.billing table {
+  width: 100%;
+  text-align: left;
+  font-size: 13px;
+}
+.billing th,
+.billing td {
+  border-bottom: 1px solid #e9ebf3;
+  padding: 12px 9px;
+}
+.billing th {
+  text-transform: uppercase;
+  color: #70798d;
+  font-size: 11px;
+  letter-spacing: 0.025em;
+}
+.billing td:not(:nth-child(2)) {
+  white-space: nowrap;
+}
+.billing tbody tr {
+  cursor: pointer;
+}
+.billing tbody tr:hover {
+  background: #f7f9ff;
+}
+.billing td button {
+  min-height: 24px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #3548df;
+  font-weight: 700;
+}
+.billing td:last-child button {
+  color: inherit;
+  min-width: 32px;
+  min-height: 34px;
+}
+.billing td svg {
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.billing small {
+  display: block;
+  color: #727c91;
+  font-size: 11px;
+  font-weight: 400;
+}
+.billing :is(td, th):nth-child(4) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.billing [data-group] {
+  padding: 5px 8px;
+  background: #fff4dc;
+  color: #905619;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.billing [data-group="Pagadas"] {
+  background: #e3f8ed;
+  color: #087444;
+}
+.billing [data-group="Anuladas"] {
+  background: #feebec;
+  color: #b42342;
+}
+.billing footer {
+  margin-top: 15px;
+  color: #626d85;
+  font-size: 13px;
+}
+.billing footer span {
+  margin-right: auto;
+}
+.billing footer button {
+  min-height: 32px;
+  padding: 6px;
+}
+.billing .blank {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 54px 10px;
+  color: #69758d;
+}
+@container (max-width:850px) {
+  .billing .metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .billing .metrics button {
+    padding: 12px;
+  }
+  .billing td,
+  .billing th {
+    padding: 10px 5px;
+  }
+}
+@container (max-width:560px) {
+  .billing h1 {
+    width: 100%;
+  }
+  .billing .metrics {
+    gap: 8px;
+    margin: 14px 0;
+  }
+  .billing i {
+    display: none;
+  }
+  .billing .tabs button {
+    padding: 10px 7px;
+    font-size: 12px;
+  }
+  .billing .ledger {
+    padding: 0 10px 10px;
+  }
+  .billing table,
+  .billing tbody {
+    display: block;
+  }
+  .billing thead {
+    display: none;
+  }
+  .billing tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto 34px;
+    align-items: center;
+    border-bottom: 1px solid #e7e9f1;
+    padding: 10px 0;
+  }
+  .billing td {
+    border: none;
+    padding: 5px 2px;
+    font-size: 12px;
+  }
+  .billing td:nth-child(4) {
+    grid-area: 1/2;
+  }
+  .billing td:last-child {
+    grid-area: 1/3;
+  }
+  .billing td:nth-child(3) {
+    grid-area: 3/1;
+  }
+  .billing td:nth-child(5) {
+    grid-area: 2/2/3/4;
+    text-align: right;
+  }
+  .billing td:nth-child(6) {
+    grid-area: 3/2/4/4;
+    text-align: right;
+  }
+  .billing .lookup {
+    flex-basis: 100%;
+  }
+}
