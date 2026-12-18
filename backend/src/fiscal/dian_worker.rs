@@ -26,7 +26,10 @@ use crate::fiscal::dian_client::{
     SOAP_ACTION_SEND_TEST_SET, body_get_status_zip, body_send_bill_sync, body_send_test_set_async,
     build_soap_envelope, endpoint_for, pack_dian_zip,
 };
-use crate::fiscal::representation::{GraphicDocument, render_graphic_html, save_artifact_local};
+use crate::fiscal::representation::{
+    GraphicDocument, GraphicLine, GraphicTaxBreakdown, render_graphic_html, render_graphic_pdf,
+    save_artifact_local,
+};
 use crate::fiscal::signer::{
     OpensslPkcs12Signer, build_wsse_security_header, decrypt_vault_secret, encrypt_vault_secret,
     sha256_hex, sign_ubl_xades_epes,
@@ -34,6 +37,7 @@ use crate::fiscal::signer::{
 use crate::fiscal::ubl::{
     UblBillingRef, UblCustomer, UblIssuer, UblLine, UblPayment, UblResolution,
     build_attached_document_xml, build_credit_note_xml, build_invoice_xml,
+    round_half_even_div_100, tax_scheme_name,
 };
 use crate::AppState;
 use crate::routes::{Body, Query};
@@ -49,7 +53,7 @@ fn vault_master_key() -> ApiResult<Vec<u8>> {
     Ok(key.into_bytes())
 }
 
-fn artifacts_base_dir() -> PathBuf {
+pub(super) fn artifacts_base_dir() -> PathBuf {
     std::env::var("FISCAL_ARTIFACTS_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("/var/lib/nexa/fiscal"))
@@ -561,6 +565,89 @@ fn payment_from_snapshot(snap: &serde_json::Value, doc_code: &str, issue_date: &
     }
 }
 
+fn payment_display_label(snap: &serde_json::Value, payment: &UblPayment) -> String {
+    let raw = snap
+        .get("payments")
+        .and_then(|v| v.as_array())
+        .and_then(|arr| arr.first())
+        .and_then(|p| p.get("method"))
+        .and_then(|m| m.as_str())
+        .or_else(|| snap.get("method").and_then(|m| m.as_str()))
+        .unwrap_or("EFECTIVO");
+    let raw_upper = raw.trim().to_uppercase();
+    let method = match raw_upper.as_str() {
+        "EFECTIVO" => "Efectivo",
+        "TRANSFERENCIA" => "Transferencia",
+        "NEQUI" => "Nequi",
+        "DAVIPLATA" => "Daviplata",
+        "PSE" => "PSE",
+        "BANCOLOMBIA" | "QR" => "QR / Transferencia",
+        "DATAFONO" | "TARJETA" | "TARJETA_CREDITO" => "Tarjeta crédito",
+        "TARJETA_DEBITO" | "DEBITO" => "Tarjeta débito",
+        "CREDITO" | "FIADO" => "Crédito",
+        other => other,
+    };
+    if payment.payment_id == "2" {
+        match &payment.due_date {
+            Some(d) => format!("Crédito (vence {d}) · {method}"),
+            None => format!("Crédito · {method}"),
+        }
+    } else {
+        format!("Contado · {method}")
+    }
+}
+
+fn build_graphic_details(
+    lines: &[UblLine],
+) -> (Vec<GraphicLine>, Vec<GraphicTaxBreakdown>) {
+    let mut g_lines = Vec::with_capacity(lines.len());
+    let mut groups: std::collections::BTreeMap<(String, u8), (u64, u64)> = Default::default();
+    for l in lines {
+        let net = l.gross_cents.saturating_sub(l.discount_cents);
+        let code = l.tax_code.trim();
+        let is_excluded = code.eq_ignore_ascii_case("ZZ");
+        let tax_cents = if is_excluded {
+            0
+        } else {
+            round_half_even_div_100(u128::from(net) * u128::from(l.tax_rate_pct))
+        };
+        if !is_excluded {
+            let entry = groups.entry((code.to_string(), l.tax_rate_pct)).or_default();
+            entry.0 += net;
+            entry.1 += tax_cents;
+        }
+        let tax_label = if is_excluded {
+            "Excluido".into()
+        } else if l.tax_rate_pct == 0 {
+            format!("{} 0%", tax_scheme_name(code))
+        } else {
+            format!("{} {}%", tax_scheme_name(code), l.tax_rate_pct)
+        };
+        g_lines.push(GraphicLine {
+            code: l.code.clone(),
+            description: l.description.clone(),
+            quantity: l.quantity.clone(),
+            unit_price: crate::fiscal::cufe::amount(l.unit_price_cents),
+            discount: crate::fiscal::cufe::amount(l.discount_cents),
+            tax_label,
+            line_total: crate::fiscal::cufe::amount(net + tax_cents),
+        });
+    }
+    let g_taxes = groups
+        .into_iter()
+        .map(|((code, rate), (base, amt))| GraphicTaxBreakdown {
+            label: if rate > 0 {
+                format!("{} {}%", tax_scheme_name(&code), rate)
+            } else {
+                format!("{} 0%", tax_scheme_name(&code))
+            },
+            base: crate::fiscal::cufe::amount(base),
+            amount: crate::fiscal::cufe::amount(amt),
+        })
+        .collect();
+    (g_lines, g_taxes)
+}
+
 pub(super) async fn transmit_real_dian_document(
     pool: &PgPool,
     tenant: Uuid,
@@ -920,7 +1007,15 @@ pub(super) async fn transmit_real_dian_document(
         .bind(delay_secs)
         .execute(&mut *wtx)
         .await?;
+        if new_status == "ACEPTADO"
+            && let Some(snap) = snapshot_opt.as_ref()
+        {
+            crate::fiscal::delivery::enqueue_delivery_tx(&mut wtx, tenant, doc_id, snap).await?;
+        }
         wtx.commit().await?;
+        if new_status == "ACEPTADO" {
+            crate::fiscal::delivery::kick_deliveries(pool);
+        }
         return Ok(new_status.to_string());
     }
 
@@ -1169,31 +1264,60 @@ pub(super) async fn transmit_real_dian_document(
             }
         }
     }
-    if let Ok(html) = render_graphic_html(&GraphicDocument {
-        title: match doc_code.as_str() {
-            "20" => "Documento Equivalente POS",
-            "91" => "Nota Crédito Electrónica",
-            "92" => "Nota Débito Electrónica",
-            _ => "Factura Electrónica de Venta",
-        },
+    let (g_lines, g_taxes) = build_graphic_details(&lines);
+    let payment_label = payment_display_label(&snap, &payment);
+    let doc_title = match doc_code.as_str() {
+        "20" => "Documento Equivalente POS",
+        "91" => "Nota Crédito Electrónica",
+        "92" => "Nota Débito Electrónica",
+        _ => "Factura Electrónica de Venta",
+    };
+    let issuer_nit_full = format!("{}-{}", ubl_issuer.nit, ubl_issuer.dv);
+    let subtotal_str = crate::fiscal::cufe::amount(ubl.base_cents);
+    let tax_total_str = crate::fiscal::cufe::amount(ubl.iva_cents + ubl.inc_cents);
+    let total_str = crate::fiscal::cufe::amount(ubl.total_cents);
+    let graphic_doc = GraphicDocument {
+        title: doc_title,
         number: &full_number,
         issue_date,
         issue_time,
         issuer_name: &ubl_issuer.registration_name,
-        issuer_nit: &format!("{}-{}", ubl_issuer.nit, ubl_issuer.dv),
+        issuer_nit: &issuer_nit_full,
         issuer_address: &ubl_issuer.address_line,
+        issuer_responsibilities: &ubl_issuer.fiscal_responsibilities,
+        issuer_email: &ubl_issuer.email,
         resolution_legend: resolution_legend_str.as_deref(),
         customer_name: &ubl_customer.name,
         customer_id: &ubl_customer.id_number,
+        customer_email: ubl_customer.email.as_deref(),
+        payment_label: &payment_label,
         cufe_or_cude_label: if doc_code == "01" { "CUFE" } else { "CUDE" },
         cufe_or_cude: &ubl.uuid,
         qr_url: &ubl.qr_url,
-        subtotal: &crate::fiscal::cufe::amount(ubl.base_cents),
-        tax_total: &crate::fiscal::cufe::amount(ubl.iva_cents + ubl.inc_cents),
-        total: &crate::fiscal::cufe::amount(ubl.total_cents),
-    }) && let Ok(a) = save_artifact_local(&base_dir, tenant, doc_id, "HTML_TICKET", "html", html.as_bytes())
-    {
-        stored.push(("HTML_TICKET", a));
+        lines: &g_lines,
+        taxes: &g_taxes,
+        subtotal: &subtotal_str,
+        tax_total: &tax_total_str,
+        total: &total_str,
+    };
+    if let Ok(html) = render_graphic_html(&graphic_doc) {
+        match save_artifact_local(&base_dir, tenant, doc_id, "HTML_TICKET", "html", html.as_bytes()) {
+            Ok(a) => stored.push(("HTML_TICKET", a)),
+            Err(e) => tracing::warn!(%doc_id, error = %e, "no se pudo guardar HTML_TICKET"),
+        }
+    }
+    let mut pdf_url_val: Option<String> = None;
+    match render_graphic_pdf(&graphic_doc) {
+        Ok(pdf_bytes) => {
+            match save_artifact_local(&base_dir, tenant, doc_id, "PDF", "pdf", &pdf_bytes) {
+                Ok(a) => {
+                    stored.push(("PDF", a));
+                    pdf_url_val = Some(format!("/v1/fiscal/documents/{doc_id}/artifacts/PDF"));
+                }
+                Err(e) => tracing::warn!(%doc_id, error = %e, "no se pudo guardar PDF"),
+            }
+        }
+        Err(e) => tracing::warn!(%doc_id, error = %e, "no se pudo generar PDF gráfico"),
     }
 
     let mut wtx = db::begin_system_tx(pool, tenant, Some(branch)).await?;
@@ -1235,7 +1359,7 @@ pub(super) async fn transmit_real_dian_document(
     sqlx::query(
         "update fiscal_documents
             set status_id = public.tipo_id('DOCF', $2), attempts = $3,
-                cude = $4, qr_url = $5, track_id = coalesce($6, track_id),
+                cude = $4, qr_url = $5, pdf_url = coalesce($11, pdf_url), track_id = coalesce($6, track_id),
                 dian_status_code = $7, dian_status_message = $8, last_error = $9, provider = 'NEXA',
                 sent_at = coalesce(sent_at, now()),
                 accepted_at = case when $2 = 'ACEPTADO' then now() else accepted_at end,
@@ -1254,9 +1378,16 @@ pub(super) async fn transmit_real_dian_document(
     .bind(&parsed.status_description)
     .bind(if parsed.errors.is_empty() { None } else { Some(parsed.errors.join("; ")) })
     .bind(delay_secs)
+    .bind(&pdf_url_val)
     .execute(&mut *wtx)
     .await?;
+    if new_status == "ACEPTADO" {
+        crate::fiscal::delivery::enqueue_delivery_tx(&mut wtx, tenant, doc_id, &snap).await?;
+    }
     wtx.commit().await?;
+    if new_status == "ACEPTADO" {
+        crate::fiscal::delivery::kick_deliveries(pool);
+    }
     Ok(new_status.to_string())
 }
 

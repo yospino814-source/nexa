@@ -137,7 +137,7 @@ fn round_half_even_div(num: u128, den: u128) -> u64 {
     }) as u64
 }
 
-fn round_half_even_div_100(num: u128) -> u64 {
+pub(crate) fn round_half_even_div_100(num: u128) -> u64 {
     round_half_even_div(num, 100)
 }
 
@@ -146,7 +146,7 @@ fn discount_pct_str(discount_cents: u64, gross_cents: u64) -> String {
     format!("{}.{:02}", bp / 100, bp % 100)
 }
 
-fn tax_scheme_name(code: &str) -> &'static str {
+pub(crate) fn tax_scheme_name(code: &str) -> &'static str {
     match code {
         "01" => "IVA",
         "02" => "IC",

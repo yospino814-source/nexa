@@ -11,6 +11,7 @@ mod db_tests;
 
 pub(crate) mod c14n;
 mod cufe;
+pub(crate) mod delivery;
 #[allow(dead_code)]
 pub(crate) mod dian_client;
 pub(crate) mod dian_worker;
@@ -553,6 +554,9 @@ pub fn spawn_worker(pool: PgPool) {
             if let Err(e) = process_due(&pool, 20).await {
                 tracing::error!(error = %e, "falló el ciclo de facturación electrónica");
             }
+            if let Err(e) = delivery::process_due_deliveries(&pool, 20).await {
+                tracing::error!(error = %e, "falló el ciclo de entrega de correos fiscales");
+            }
         }
     });
 }
@@ -571,6 +575,14 @@ pub fn router() -> Router<AppState> {
         .route(
             "/v1/fiscal/documents/{id}/artifacts/{kind}",
             get(dian_worker::download_document_artifact),
+        )
+        .route(
+            "/v1/fiscal/documents/{id}/deliveries",
+            get(delivery::list_document_deliveries),
+        )
+        .route(
+            "/v1/fiscal/documents/{id}/deliveries/resend",
+            post(delivery::resend_document_delivery),
         )
         .route("/v1/fiscal/orders/{order_id}", get(order_document))
         .route("/v1/fiscal/preview", post(preview))
