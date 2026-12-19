@@ -37,6 +37,7 @@ const ROLE_DESCRIPTIONS: Record<Role, string> = {
   BODEGA: "Recibe compras y ajusta inventario, no maneja dinero",
   MESERO: "Abre cuentas, toma pedidos y cobra",
   COCINA: "Ve y despacha los platos en la pantalla de cocina",
+  DOMICILIARIO: "Consulta y entrega sus pedidos asignados",
   REPARTIDOR: "Ve sus entregas del día y cobra contra entrega",
 };
 
@@ -74,6 +75,7 @@ const ROLE_CAPABILITIES: Record<Role, string[]> = {
   ],
   MESERO: ["Abre cuentas, toma pedidos y cobra"],
   COCINA: ["Ve y despacha platos en pantalla"],
+  DOMICILIARIO: ["Opera sus entregas asignadas"],
   REPARTIDOR: ["Entrega pedidos y cobra contra entrega"],
 };
 
@@ -303,6 +305,7 @@ export function UsersScreen() {
       COCINA: 0,
       SUPERVISOR: 0,
       BODEGA: 0,
+      DOMICILIARIO: 0,
       REPARTIDOR: 0,
     };
     for (const u of users) {

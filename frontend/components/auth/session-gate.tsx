@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AlertTriangle, Building2, Loader2, LogOut } from "lucide-react";
 
+import { CourierInvite } from "./courier-invite";
 import { InvitationCode } from "./invitation-code";
 import { useSession } from "@/lib/stores/session";
 
@@ -17,8 +18,7 @@ import { BranchPicker } from "./branch-picker";
  * redirige sin cookie; esto cubre sesiones vencidas y el 401 del backend.
  */
 export function SessionGate({ children }: { children: React.ReactNode }) {
-  const { status, error, email, branches, branchId, boot, signOut, invitations, acceptInvitation } = useSession();
-  const [acceptingId, setAcceptingId] = useState<string | null>(null);
+  const { status, email, branches, branchId, boot } = useSession();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -30,9 +30,33 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
     if (status === "signed-out") router.replace(`/login?next=${encodeURIComponent(pathname)}`);
   }, [status, router, pathname]);
 
+  const role = branches.find((b) => b.id === branchId)?.role;
+  const courier = role === "DOMICILIARIO" || role === "REPARTIDOR";
+  useEffect(() => {
+    if (status === "ready" && courier && pathname !== "/domicilios/repartidor")
+      router.replace("/domicilios/repartidor");
+  }, [status, courier, pathname, router]);
+  if (status === "ready" || status === "no-business" || status === "choose-branch") {
+    return (
+      <CourierInvite email={email}>
+        <SessionContent>{children}</SessionContent>
+      </CourierInvite>
+    );
+  }
+  return <SessionContent>{children}</SessionContent>;
+}
+
+function SessionContent({ children }: { children: React.ReactNode }) {
+  const { status, error, email, branches, branchId, boot, signOut, invitations, acceptInvitation } =
+    useSession();
+  const [acceptingId, setAcceptingId] = useState<string | null>(null);
+  const router = useRouter();
+  const pathname = usePathname();
   if (status === "ready") {
     const role = branches.find((b) => b.id === branchId)?.role;
-    if (role === "COCINA" || role === "REPARTIDOR") {
+    if ((role === "DOMICILIARIO" || role === "REPARTIDOR") && pathname !== "/domicilios/repartidor")
+      return null;
+    if (role === "COCINA") {
       return (
         <AuthShell title="Tu rol todavía no tiene pantallas">
           <div className="space-y-5 text-center">
@@ -65,7 +89,9 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
         <AuthShell title="Te invitaron a trabajar en Nexa">
           <div className="space-y-4">
             <p className="text-center text-sm text-slate-600">
-              Tienes {invitations.length} {invitations.length === 1 ? "invitación pendiente" : "invitaciones pendientes"}. Acepta la invitación para empezar a trabajar.
+              Tienes {invitations.length}{" "}
+              {invitations.length === 1 ? "invitación pendiente" : "invitaciones pendientes"}. Acepta la
+              invitación para empezar a trabajar.
             </p>
             <div className="space-y-3">
               {invitations.map((inv) => (
@@ -76,7 +102,8 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
                   <div className="min-w-0">
                     <p className="truncate font-semibold text-slate-900">{inv.tenant_name}</p>
                     <p className="text-xs text-slate-500">
-                      {inv.branch_name ?? "Todas las sucursales"} · <span className="font-medium text-slate-700">{inv.role_name}</span>
+                      {inv.branch_name ?? "Todas las sucursales"} ·{" "}
+                      <span className="font-medium text-slate-700">{inv.role_name}</span>
                     </p>
                   </div>
                   <button
@@ -120,7 +147,10 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
       <AuthShell title="Tu usuario no tiene un negocio asignado">
         <div className="space-y-5 text-center">
           <Building2 className="mx-auto size-12 rounded-2xl bg-slate-100 p-2.5 text-slate-500" />
-          <p>Iniciaste sesión con <strong>{email}</strong>. Si recibiste una invitación, usa el código que te compartió el negocio.</p>
+          <p>
+            Iniciaste sesión con <strong>{email}</strong>. Si recibiste una invitación, usa el código que te
+            compartió el negocio.
+          </p>
           <InvitationCode />
           <button
             onClick={() => router.push("/onboarding")}

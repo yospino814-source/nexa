@@ -214,6 +214,7 @@ export const BASE_ROLE_PERMISSIONS: Record<Role, string[]> = {
     "inventory:transfer",
     "purchases:receive",
   ],
+  DOMICILIARIO: ["delivery:courier"],
   REPARTIDOR: ["pos:sell", "inventory:read"],
 };
 

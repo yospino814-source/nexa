@@ -11,6 +11,7 @@
 #[cfg(test)]
 mod db_tests;
 pub(crate) mod maps;
+mod couriers;
 
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -34,6 +35,8 @@ type ApiResult<T> = Result<T, ApiError>;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/v1/delivery/distance", post(maps::distance))
+        .route("/v1/delivery/couriers/{id}/invite", post(couriers::invite))
+        .route("/v1/delivery/accept", post(couriers::accept))
         .route("/v1/delivery/settings", get(get_settings).put(put_settings))
         .route("/v1/delivery/zones", get(list_zones).post(create_zone))
         .route("/v1/delivery/zones/{id}", put(update_zone))
@@ -181,6 +184,7 @@ struct JobsQuery {
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct DeliverySettings {
+    pub courier_pay: serde_json::Value,
     pub id: Uuid,
     pub branch_id: Uuid,
     pub enabled: bool,
@@ -200,6 +204,7 @@ pub struct DeliverySettings {
 
 #[derive(Debug, Deserialize)]
 pub struct UpdateSettingsReq {
+    pub courier_pay: Option<serde_json::Value>,
     pub branch_id: Uuid,
     pub enabled: Option<bool>,
     pub dispatch_mode: Option<String>,
@@ -267,6 +272,8 @@ pub struct UpdateZoneReq {
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct DeliveryCourier {
+    pub courier_kind: String,
+    pub document_type: Option<String>,
     pub document_last4: Option<String>,
     pub id: Uuid,
     pub user_id: Option<Uuid>,
@@ -286,6 +293,9 @@ pub struct DeliveryCourier {
 
 #[derive(Debug, Deserialize)]
 pub struct CreateCourierReq {
+    pub courier_kind: Option<String>,
+    pub document_type: Option<String>,
+    pub document_number: Option<String>,
     pub document_last4: Option<String>,
     pub branch_id: Uuid,
     pub user_id: Option<Uuid>,
@@ -301,6 +311,9 @@ pub struct CreateCourierReq {
 
 #[derive(Debug, Deserialize)]
 pub struct UpdateCourierReq {
+    pub courier_kind: Option<String>,
+    pub document_type: Option<String>,
+    pub document_number: Option<String>,
     pub document_last4: Option<String>,
     pub branch_id: Uuid,
     pub display_name: Option<String>,
@@ -537,7 +550,7 @@ pub(crate) async fn ensure_settings_tx(
 
     let row = sqlx::query_as::<_, DeliverySettings>(
         "select id, branch_id, enabled, dispatch_mode, fleet_mode, require_proof,
-                max_open_deliveries, default_fee, free_delivery_from, fee_mode, fee_per_km, maps_origin, maps_daily_limit,
+                max_open_deliveries, default_fee, free_delivery_from, fee_mode, fee_per_km, maps_origin, maps_daily_limit, courier_pay,
                 to_char(opens_at, 'HH24:MI') as opens_at,
                 to_char(closes_at, 'HH24:MI') as closes_at
            from public.delivery_settings
@@ -623,6 +636,9 @@ async fn put_settings(
     if !(1..=50).contains(&max_open) {
         return Err(validation("max_open_deliveries debe estar entre 1 y 50"));
     }
+    if let Some(rules) = &req.courier_pay {
+        couriers::validate_rules(rules)?;
+    }
     let origin = req.maps_origin.as_deref().unwrap_or(&current.maps_origin).trim();
     let limit = req.maps_daily_limit.unwrap_or(current.maps_daily_limit);
     if !(0..=1000).contains(&limit) || origin.chars().count() > 200
@@ -670,7 +686,7 @@ async fn put_settings(
                 default_fee = $8,
                 free_delivery_from = $9,
                 opens_at = $10,
-                closes_at = $11, fee_mode = $12, fee_per_km = $13, maps_origin = $14, maps_daily_limit = $15,
+                closes_at = $11, fee_mode = $12, fee_per_km = $13, maps_origin = $14, maps_daily_limit = $15, courier_pay = coalesce($16,courier_pay),
                 updated_at = now()
           where tenant_id = $1 and branch_id = $2",
     )
@@ -689,6 +705,7 @@ async fn put_settings(
     .bind(rate)
     .bind(origin)
     .bind(limit)
+    .bind(req.courier_pay)
     .execute(&mut *tx)
     .await?;
 
@@ -851,7 +868,7 @@ async fn list_couriers(
     scope.require_permission("delivery:read")?;
 
     let rows = sqlx::query_as::<_, DeliveryCourier>(
-        "select c.id, c.document_last4, c.user_id, c.display_name, c.phone, c.vehicle_type, c.vehicle_plate,
+        "select c.id, c.courier_kind, c.document_type, c.document_last4, c.user_id, c.display_name, c.phone, c.vehicle_type, c.vehicle_plate,
                 c.commission_pct, c.commission_fixed, c.active, c.allowed_branch_ids,
                 s.id as shift_id, s.status as shift_status, s.started_at as shift_started_at,
                 coalesce((
@@ -880,11 +897,13 @@ async fn create_courier(
 ) -> ApiResult<(StatusCode, Json<DeliveryCourier>)> {
     let (scope, mut tx) = tenancy::begin_in_branch(&app.pool, &user.claims, req.branch_id).await?;
     scope.require_permission("delivery:manage")?;
+    let (cipher,last) = couriers::identity(req.document_type.as_deref(),req.document_number.as_deref(),req.courier_kind.as_deref(),req.phone.as_deref())?;
     if req.document_last4.as_ref().is_some_and(|v| v.len() != 4 || !v.bytes().all(|b| b.is_ascii_digit())) {
         return Err(validation("Escribe los últimos cuatro dígitos de la cédula"));
     }
 
 
+    if req.courier_kind.is_some() && cipher.is_none() { return Err(validation("El documento es obligatorio")); }
     let display_name = req.display_name.trim();
     if display_name.is_empty() || display_name.len() > 80 {
         return Err(validation("El nombre del domiciliario es obligatorio"));
@@ -908,8 +927,8 @@ async fn create_courier(
     let id: Uuid = sqlx::query_scalar(
         "insert into public.delivery_couriers
             (tenant_id, user_id, display_name, phone, vehicle_type, vehicle_plate,
-             commission_pct, commission_fixed, allowed_branch_ids, document_last4)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, array[$9::uuid], $10)
+             commission_pct, commission_fixed, allowed_branch_ids, document_last4, courier_kind, document_type, document_cipher)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, array[$9::uuid], $10, coalesce($11,'OWN'), $12, $13)
          returning id",
     )
     .bind(scope.tenant)
@@ -926,12 +945,15 @@ async fn create_courier(
     .bind(req.commission_pct)
     .bind(req.commission_fixed)
     .bind(req.branch_id)
-    .bind(req.document_last4.as_deref())
+    .bind(last.as_deref().or(req.document_last4.as_deref()))
+    .bind(req.courier_kind)
+    .bind(req.document_type)
+    .bind(cipher)
     .fetch_one(&mut *tx)
     .await?;
 
     let row = sqlx::query_as::<_, DeliveryCourier>(
-        "select c.id, c.document_last4, c.user_id, c.display_name, c.phone, c.vehicle_type, c.vehicle_plate,
+        "select c.id, c.courier_kind, c.document_type, c.document_last4, c.user_id, c.display_name, c.phone, c.vehicle_type, c.vehicle_plate,
                 c.commission_pct, c.commission_fixed, c.active, c.allowed_branch_ids,
                 null::uuid as shift_id, null::text as shift_status, null::timestamptz as shift_started_at,
                 0::bigint as active_jobs
@@ -953,6 +975,7 @@ async fn update_courier(
 ) -> ApiResult<Json<DeliveryCourier>> {
     let (scope, mut tx) = tenancy::begin_in_branch(&app.pool, &user.claims, req.branch_id).await?;
     scope.require_permission("delivery:manage")?;
+    let (cipher,last) = couriers::identity(req.document_type.as_deref(),req.document_number.as_deref(),req.courier_kind.as_deref(),req.phone.as_deref())?;
     if req.document_last4.as_ref().is_some_and(|v| v.len() != 4 || !v.bytes().all(|b| b.is_ascii_digit())) {
         return Err(validation("Escribe los últimos cuatro dígitos de la cédula"));
     }
@@ -999,7 +1022,11 @@ async fn update_courier(
                 commission_fixed = coalesce($7, commission_fixed),
                 active           = coalesce($8, active),
                 user_id          = coalesce($9, user_id),
-                document_last4   = coalesce($10, document_last4),
+                document_last4   = case when $13::bytea is not null then $10 when document_cipher is not null then document_last4 else coalesce($10,document_last4) end,
+                courier_kind = coalesce($11,courier_kind),
+                document_type = coalesce($12,document_type),
+                document_cipher = coalesce($13,document_cipher),
+                invite_digest = case when $8=false or $3 is not null or $13 is not null then null else invite_digest end,
                 updated_at       = now()
           where id = $1",
     )
@@ -1012,12 +1039,15 @@ async fn update_courier(
     .bind(req.commission_fixed)
     .bind(req.active)
     .bind(req.user_id)
-    .bind(req.document_last4.as_deref())
+    .bind(last.as_deref().or(req.document_last4.as_deref()))
+    .bind(req.courier_kind)
+    .bind(req.document_type)
+    .bind(cipher)
     .execute(&mut *tx)
     .await?;
 
     let row = sqlx::query_as::<_, DeliveryCourier>(
-        "select c.id, c.document_last4, c.user_id, c.display_name, c.phone, c.vehicle_type, c.vehicle_plate,
+        "select c.id, c.courier_kind, c.document_type, c.document_last4, c.user_id, c.display_name, c.phone, c.vehicle_type, c.vehicle_plate,
                 c.commission_pct, c.commission_fixed, c.active, c.allowed_branch_ids,
                 s.id as shift_id, s.status as shift_status, s.started_at as shift_started_at,
                 coalesce((
@@ -2007,7 +2037,7 @@ async fn courier_my_jobs(
     }
 
     let courier = sqlx::query_as::<_, DeliveryCourier>(
-        "select c.id, c.document_last4, c.user_id, c.display_name, c.phone, c.vehicle_type, c.vehicle_plate,
+        "select c.id, c.courier_kind, c.document_type, c.document_last4, c.user_id, c.display_name, c.phone, c.vehicle_type, c.vehicle_plate,
                 c.commission_pct, c.commission_fixed, c.active, c.allowed_branch_ids,
                 s.id as shift_id, s.status as shift_status, s.started_at as shift_started_at,
                 coalesce((
@@ -2018,10 +2048,11 @@ async fn courier_my_jobs(
            from public.delivery_couriers c
            left join public.delivery_courier_shifts s
              on s.courier_id = c.id and s.status in ('ACTIVE', 'PAUSED')
-          where c.user_id = $1
+          where c.user_id = $1 and c.active and (cardinality(c.allowed_branch_ids)=0 or $2=any(c.allowed_branch_ids))
           limit 1",
     )
     .bind(scope.user)
+    .bind(q.branch_id)
     .fetch_optional(&mut *tx)
     .await?;
 
@@ -2148,8 +2179,9 @@ async fn compute_settlement_preview_tx(
     .fetch_one(&mut **tx)
     .await?;
 
-    let (jobs_delivered, fees_sum): (i64, Decimal) = sqlx::query_as(
-        "select count(*), coalesce(sum(delivery_fee), 0)
+    let (jobs_delivered, fees_sum, legacy_count, captured): (i64, Decimal, i64, Decimal) = sqlx::query_as(
+        "select count(*), coalesce(sum(delivery_fee) filter (where courier_earnings is null),0),
+            count(*) filter (where courier_earnings is null), coalesce(sum(courier_earnings),0)
            from public.delivery_jobs
           where branch_id = $1
             and assigned_courier_id = $2
@@ -2162,10 +2194,10 @@ async fn compute_settlement_preview_tx(
     .fetch_one(&mut **tx)
     .await?;
 
-    let commission_total = if comm_pct == Decimal::ZERO && comm_fixed == Decimal::ZERO {
+    let commission_total = captured + if comm_pct == Decimal::ZERO && comm_fixed == Decimal::ZERO {
         fees_sum
     } else {
-        (fees_sum * comm_pct / Decimal::from(100)).round_dp(2) + comm_fixed * Decimal::from(jobs_delivered)
+        (fees_sum * comm_pct / Decimal::from(100)).round_dp(2) + comm_fixed * Decimal::from(legacy_count)
     };
 
     Ok(SettlementPreview {

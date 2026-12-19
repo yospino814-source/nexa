@@ -73,11 +73,13 @@ export const ROLE_LABELS: Record<Role, string> = {
   COCINA: "Cocina",
   SUPERVISOR: "Supervisor",
   BODEGA: "Bodega",
+  DOMICILIARIO: "Domiciliario",
   REPARTIDOR: "Repartidor",
 };
 
 /** Pantalla de inicio segun el rol. */
 export function homeFor(role: Role | null): string {
+  if (role === "DOMICILIARIO" || role === "REPARTIDOR") return "/domicilios/repartidor";
   if (role === "MESERO") return "/cuentas";
   if (role === "CAJERO") return "/pos";
   if (role === "BODEGA") return "/inventario";

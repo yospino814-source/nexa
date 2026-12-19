@@ -46,7 +46,7 @@ Acciones de lectura:
 
 Acciones operativas (solo bajo autorizacion explicita del usuario):
   exec "<comando>"          Ejecuta un comando bash dentro de ~/nexa en el VPS
-  deploy                    Respaldo BD -> git pull --ff-only -> ./migrar.sh -> up -d --build (sin caddy)
+  deploy                    Respaldo BD -> git pull --ff-only -> bash ./migrar.sh -> up -d --build (sin caddy)
                             Flags opcionales: -SkipBackup, -SkipMigrate
   fix-502                   Reconecta web, api y soporte a la red n8n_evoapi con sus alias
 
@@ -183,7 +183,7 @@ echo "Respaldo creado: $backup_file"
             @'
 echo "[3/5] Aplicando migraciones SQL..."
 cd ~/nexa/despliegue
-./migrar.sh
+bash ./migrar.sh
 '@
         }
 

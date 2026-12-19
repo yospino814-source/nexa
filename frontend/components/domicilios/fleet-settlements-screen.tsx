@@ -2,9 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import "./delivery-layout.css";
+import "./tariffs.css";
 import Link from "next/link";
 import {
-  Users, Truck, Search,
+  Users,
+  Truck,
+  Search,
+  ArrowLeft,
+  MessageCircle,
   Coins,
   ChevronDown,
   Banknote,
@@ -30,7 +35,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { formatCop, VEHICLE_LABEL } from "./status";
 
 export function FleetSettlementsScreen() {
-  const branchId = useSession(s=>s.branchId);
+  const branchId = useSession((s) => s.branchId);
   return <FleetByBranch key={branchId} />;
 }
 
@@ -61,14 +66,15 @@ function FleetByBranch() {
   const [createOpen, setCreateOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [share, setShare] = useState("");
+  const [inviteError, setInviteError] = useState("");
+  const canInvite = can("users:manage") && can("delivery:manage");
   const [form, setForm] = useState({
     display_name: "",
-    document_last4: "",
+    document_number: "",
+    document_type: "CC",
+    courier_kind: "OWN",
     phone: "",
-    vehicle_type: "MOTORCYCLE",
-    vehicle_plate: "",
-    commission_fixed: "0",
-    commission_pct: "0",
   });
 
   // Modal liquidación COD
@@ -124,33 +130,60 @@ function FleetByBranch() {
     };
   }, [branchId, reloadKey, cash]);
 
-  async function handleCreateCourier(e: React.FormEvent) {
+  async function invite(c: DeliveryCourier) {
+    if (!branchId) return;
+    setSaving(true);
+    setInviteError("");
+    setShare("");
+    try {
+      const phone = (c.phone ?? "").replace(/\D/g, "").replace(/^3(\d{9})$/, "573$1");
+      if (!/^573\d{9}$/.test(phone)) throw new Error("Revisa el número de WhatsApp.");
+      const code = await deliveryApi.inviteCourier(c.id, branchId);
+      const url = window.location.origin + "/login/domiciliario#" + code;
+      const message =
+        "Hola, " +
+        c.display_name +
+        ". Te invitamos a gestionar tus entregas en NEXACOR. Este enlace personal vence en 24 horas. Ábrelo con tu cuenta y no lo compartas. " +
+        url;
+      const target = "https://wa.me/" + phone + "?text=" + encodeURIComponent(message);
+      setShare(target);
+      window.open(target, "_blank", "noopener,noreferrer");
+    } catch {
+      setInviteError(
+        "El registro se guardó, pero no se pudo crear el enlace. Revisa el teléfono y vuelve a invitar desde Gestionar.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleCreateCourier(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!branchId) return;
     setSaving(true);
     setError(null);
     try {
+      const wantsInvite = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "invite";
       const payload = {
         branch_id: branchId,
-        display_name: form.display_name,
-        document_last4: form.document_last4,
-        phone: form.phone || "",
-        vehicle_type: form.vehicle_type,
-        vehicle_plate: form.vehicle_plate || "",
-        commission_fixed: form.commission_fixed || "0",
-        commission_pct: form.commission_pct || "0",
+        display_name: form.display_name.trim(),
+        courier_kind: form.courier_kind,
+        phone: "+57" + form.phone.replace(/\D/g, "").replace(/^57(?=3\d{9}$)/, ""),
+        ...(form.document_number.trim()
+          ? { document_type: form.document_type, document_number: form.document_number.trim() }
+          : {}),
       };
-      if (editing) await deliveryApi.updateCourier(editing, payload);
-      else await deliveryApi.createCourier(payload);
+      const saved = editing
+        ? await deliveryApi.updateCourier(editing, payload)
+        : await deliveryApi.createCourier(payload);
       setCreateOpen(false);
+      if (wantsInvite) await invite(saved);
       setForm({
         display_name: "",
-        document_last4: "",
+        document_number: "",
+        document_type: "CC",
+        courier_kind: "OWN",
         phone: "",
-        vehicle_type: "MOTORCYCLE",
-        vehicle_plate: "",
-        commission_fixed: "0",
-        commission_pct: "0",
       });
       await loadAll();
     } catch (err) {
@@ -221,26 +254,41 @@ function FleetByBranch() {
 
   return (
     <div className="dx">
+      <Link
+        href="/domicilios"
+        className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-indigo-700"
+      >
+        <ArrowLeft size={16} /> Volver a pedidos
+      </Link>
       <div className="dx-head">
         <h1>Domiciliarios y recaudos</h1>
-        <Link href="/domicilios/repartidor"><Truck size={17}/>Mis entregas</Link>
+        <Link href="/domicilios/repartidor">
+          <Truck size={17} />
+          Mis entregas
+        </Link>
         <div className="flex items-center gap-2">
-          <Button aria-label="Actualizar" title="Actualizar" variant="outline" size="sm" onClick={() => void loadAll()} disabled={loading}>
+          <Button
+            aria-label="Actualizar"
+            title="Actualizar"
+            variant="outline"
+            size="sm"
+            onClick={() => void loadAll()}
+            disabled={loading}
+          >
             <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
           </Button>
           <Button
             size="sm"
             disabled={!can("delivery:manage")}
             onClick={() => {
+              setError(null);
               setEditing(null);
               setForm({
                 display_name: "",
-                document_last4: "",
+                document_number: "",
+                document_type: "CC",
+                courier_kind: "OWN",
                 phone: "",
-                vehicle_type: "MOTORCYCLE",
-                vehicle_plate: "",
-                commission_fixed: "0",
-                commission_pct: "0",
               });
               setCreateOpen(true);
             }}
@@ -251,8 +299,19 @@ function FleetByBranch() {
         </div>
       </div>
 
+      {share && (
+        <div className="mb-4 flex flex-wrap justify-between gap-2 rounded-xl bg-emerald-50 p-3">
+          <a className="underline" href={share} target="_blank" rel="noreferrer">
+            Abrir WhatsApp y confirmar envío
+          </a>
+          <button onClick={() => setShare("")}>Cerrar</button>
+        </div>
+      )}
+      {inviteError && <p role="alert">{inviteError}</p>}
       {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {error}
+        </div>
       )}
 
       <div className="dx-stats">
@@ -291,14 +350,17 @@ function FleetByBranch() {
         {!history || !cash ? (
           <>
             <div className="dx-tools">
-              <label className="dx-search"><Search size={18}/><input
-                type="search"
-                aria-label="Buscar domiciliario"
-                placeholder="Buscar por nombre, celular o placa"
-                value={query}
-                onChange={(e) => search(e.target.value)}
-              />
-              </label><select aria-label="Estado" value={filter} onChange={(e) => select(e.target.value)}>
+              <label className="dx-search">
+                <Search size={18} />
+                <input
+                  type="search"
+                  aria-label="Buscar domiciliario"
+                  placeholder="Buscar por nombre, celular o placa"
+                  value={query}
+                  onChange={(e) => search(e.target.value)}
+                />
+              </label>
+              <select aria-label="Estado" value={filter} onChange={(e) => select(e.target.value)}>
                 <option value="">Todos los estados</option>
                 {["Disponible", "En ruta", "Pausado", "Fuera de turno", "Inactivo"].map((t) => (
                   <option key={t}>{t}</option>
@@ -382,31 +444,37 @@ function FleetByBranch() {
                 {expanded === c.id && (
                   <div className="dx-more">
                     <p>
-                      {c.phone} · Comisión:{" "}
-                      {Number(c.commission_fixed) || Number(c.commission_pct)
-                        ? formatCop(c.commission_fixed) + " + " + Number(c.commission_pct) + "%"
-                        : "Tarifa de envío"}
+                      {c.phone} · {c.courier_kind === "EXTERNAL" ? "Externo" : "Propio"} ·{" "}
+                      {c.user_id ? "Vinculado" : "Sin vincular"}{" "}
+                      {c.document_last4 && " · ••••" + c.document_last4}
                     </p>
                     <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2">
                       <Button
                         size="sm"
                         variant="outline"
                         onClick={() => {
+                          setError(null);
                           setEditing(c.id);
                           setForm({
                             display_name: c.display_name,
-                            document_last4: c.document_last4 ?? "",
+                            document_number: "",
+                            document_type: c.document_type ?? "CC",
+                            courier_kind: c.courier_kind ?? "OWN",
                             phone: c.phone ?? "",
-                            vehicle_type: c.vehicle_type,
-                            vehicle_plate: c.vehicle_plate ?? "",
-                            commission_fixed: c.commission_fixed,
-                            commission_pct: c.commission_pct,
                           });
                           setCreateOpen(true);
                         }}
                       >
                         Editar
                       </Button>
+                      {canInvite && c.active && !c.user_id && (
+                        <Button variant="outline" disabled={saving} onClick={() => void invite(c)}>
+                          Invitar por WhatsApp
+                        </Button>
+                      )}
+                      <Link className="text-indigo-700" href="/domicilios/zonas?tab=pay">
+                        Remuneración
+                      </Link>
                       <Button
                         size="sm"
                         variant="outline"
@@ -487,11 +555,20 @@ function FleetByBranch() {
                         <td data-label="Fecha" className="px-4 py-2.5 text-xs text-slate-500">
                           {new Date(s.closed_at).toLocaleString("es-CO")}
                         </td>
-                        <td data-label="Domiciliario" className="px-4 py-2.5 font-medium text-slate-900">{s.courier_name}</td>
-                        <td data-label="Entregas" className="px-4 py-2.5">{s.jobs_delivered}</td>
-                        <td data-label="Esperado" className="px-4 py-2.5">{formatCop(s.expected_cash)}</td>
-                        <td data-label="Contado" className="px-4 py-2.5">{formatCop(s.counted_cash)}</td>
-                        <td data-label="Diferencia"
+                        <td data-label="Domiciliario" className="px-4 py-2.5 font-medium text-slate-900">
+                          {s.courier_name}
+                        </td>
+                        <td data-label="Entregas" className="px-4 py-2.5">
+                          {s.jobs_delivered}
+                        </td>
+                        <td data-label="Esperado" className="px-4 py-2.5">
+                          {formatCop(s.expected_cash)}
+                        </td>
+                        <td data-label="Contado" className="px-4 py-2.5">
+                          {formatCop(s.counted_cash)}
+                        </td>
+                        <td
+                          data-label="Diferencia"
                           className={`px-4 py-2.5 font-medium ${
                             Number(s.difference) < 0
                               ? "text-rose-600"
@@ -502,7 +579,9 @@ function FleetByBranch() {
                         >
                           {formatCop(s.difference)}
                         </td>
-                        <td data-label="Comisión" className="px-4 py-2.5">{formatCop(s.commission_total)}</td>
+                        <td data-label="Comisión" className="px-4 py-2.5">
+                          {formatCop(s.commission_total)}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -520,111 +599,118 @@ function FleetByBranch() {
           <b>{formatCop(settlements[0].counted_cash)}</b>
         </button>
       )}
-      {/* Modal crear domiciliario */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-lg">
+
+      <Dialog
+        open={createOpen}
+        onOpenChange={(open) => {
+          if (!saving) {
+            setCreateOpen(open);
+            if (!open) setForm({ ...form, document_number: "" });
+          }
+        }}
+      >
+        <DialogContent className="max-h-[95dvh] overflow-y-auto rounded-2xl p-5 sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>{editing ? "Editar domiciliario" : "Nuevo domiciliario"}</DialogTitle>
-            <DialogDescription>
-              Registra un repartidor propio o externo autorizado para esta sede.
-            </DialogDescription>
+            <DialogTitle className="text-xl font-bold">
+              {editing ? "Editar domiciliario" : "Nuevo domiciliario"}
+            </DialogTitle>
+            <DialogDescription className="sr-only">Datos de identificación y contacto</DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleCreateCourier} className="space-y-3">
-            <label className="block text-sm">
-              Cédula (últimos 4 dígitos)
-              <Input
-                required
-                pattern="[0-9]{4}"
-                maxLength={4}
-                inputMode="numeric"
-                value={form.document_last4}
-                onChange={(e) => setForm({ ...form, document_last4: e.target.value })}
-              />
-            </label>
-            <p className="text-xs">Si ambas comisiones son cero, se paga la tarifa de envío cobrada.</p>
-            {error && (
-              <p role="alert" className="text-rose-700">
-                {error}
-              </p>
-            )}
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Nombre *</label>
+          <form onSubmit={handleCreateCourier} className="courier-editor grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <label className="sm:col-span-2">
+              Nombre completo
               <Input
                 required
                 maxLength={80}
+                autoComplete="off"
                 value={form.display_name}
                 onChange={(e) => setForm({ ...form, display_name: e.target.value })}
-                placeholder="Ej: Carlos Moto"
               />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Teléfono</label>
-                <Input
-                  minLength={5}
-                  maxLength={30}
-                  value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  placeholder="3001234567"
-                />
+            </label>
+            <label>
+              Tipo de documento
+              <select
+                value={form.document_type}
+                onChange={(e) => setForm({ ...form, document_type: e.target.value })}
+              >
+                <option value="CC">Cédula de ciudadanía</option>
+                <option value="CE">Cédula de extranjería</option>
+                <option value="PPT">PPT</option>
+                <option value="PAS">Pasaporte</option>
+              </select>
+            </label>
+            <label>
+              Número de documento
+              <Input
+                autoComplete="off"
+                placeholder={editing ? "Vacío para conservar" : "Número completo"}
+                minLength={4}
+                maxLength={20}
+                required={
+                  !editing ||
+                  form.document_type !== (couriers.find((c) => c.id === editing)?.document_type ?? "CC")
+                }
+                pattern={form.document_type === "CC" ? "[0-9]{4,20}" : "[A-Za-z0-9]{4,20}"}
+                inputMode={form.document_type === "CC" ? "numeric" : "text"}
+                value={form.document_number}
+                onChange={(e) => setForm({ ...form, document_number: e.target.value })}
+              />
+            </label>
+            <label>
+              WhatsApp
+              <Input
+                type="tel"
+                required
+                placeholder="+57 300 000 0000"
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              />
+            </label>
+            <fieldset>
+              <legend>Tipo de domiciliario</legend>
+              <div className="pay-toggle">
+                {["OWN", "EXTERNAL"].map((t) => (
+                  <button
+                    type="button"
+                    key={t}
+                    aria-pressed={form.courier_kind === t}
+                    onClick={() => setForm({ ...form, courier_kind: t })}
+                  >
+                    {t === "OWN" ? "Propio" : "Externo"}
+                  </button>
+                ))}
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Vehículo</label>
-                <select
-                  className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
-                  value={form.vehicle_type}
-                  onChange={(e) => setForm({ ...form, vehicle_type: e.target.value })}
-                >
-                  <option value="MOTORCYCLE">Moto</option>
-                  <option value="BICYCLE">Bicicleta</option>
-                  <option value="CAR">Carro</option>
-                  <option value="WALKING">A pie</option>
-                  <option value="OTHER">Otro</option>
-                </select>
-              </div>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Placa</label>
-                <Input
-                  value={form.vehicle_plate}
-                  onChange={(e) => setForm({ ...form, vehicle_plate: e.target.value })}
-                  placeholder="ABC12D"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Comisión fija</label>
-                <Input
-                  type="number"
-                  min="0"
-                  value={form.commission_fixed}
-                  onChange={(e) => setForm({ ...form, commission_fixed: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">% del envío</label>
-                <Input
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.01"
-                  value={form.commission_pct}
-                  onChange={(e) => setForm({ ...form, commission_pct: e.target.value })}
-                />
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+            </fieldset>
+            {error && (
+              <p role="alert" className="text-rose-700 sm:col-span-2">
+                {error}
+              </p>
+            )}
+            <div className="flex flex-col gap-2 border-t pt-4 sm:col-span-2 sm:flex-row sm:flex-wrap sm:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={saving}
+                onClick={() => {
+                  setCreateOpen(false);
+                  setForm({ ...form, document_number: "" });
+                }}
+              >
                 Cancelar
               </Button>
-              <Button type="submit" disabled={saving}>
-                {saving ? "Guardando..." : "Guardar"}
+              <Button type="submit" variant="outline" disabled={saving}>
+                {editing ? "Guardar cambios" : "Guardar sin invitar"}
               </Button>
+              {!editing && canInvite && (
+                <Button type="submit" value="invite" disabled={saving}>
+                  <MessageCircle size={16} />
+                  Guardar e invitar por WhatsApp
+                </Button>
+              )}
             </div>
           </form>
         </DialogContent>
       </Dialog>
-
       {/* Modal cierre de recaudo */}
       <Dialog open={Boolean(preview)} onOpenChange={(o) => !o && setPreview(null)}>
         <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-lg">

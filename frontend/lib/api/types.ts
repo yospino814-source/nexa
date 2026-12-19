@@ -103,6 +103,7 @@ export type Role =
   | "COCINA"
   | "SUPERVISOR"
   | "BODEGA"
+  | "DOMICILIARIO"
   | "REPARTIDOR";
 
 /** GET /v1/context — alcance resuelto por membresia (src/routes.rs::context). */

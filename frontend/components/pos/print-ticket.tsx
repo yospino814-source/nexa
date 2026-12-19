@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { PrintArea } from "@/components/nexa/print-area";
 
 import type { BusinessInfo, CheckoutResponse, CreditPlan, OrderFiscalDocument, PaymentMethod, QuoteResponse } from "@/lib/api";
@@ -224,22 +225,54 @@ function formatTicketDate(date: Date, timeZone: string): string {
  * Tirilla para impresora térmica. Solo existe en papel: en pantalla está
  * oculta y al imprimir es lo único visible (ver `.print-ticket` en globals.css).
  */
+type Paper = "sheet" | "58" | "80";
+
+export function useTicketPaper(width: number) {
+  const [paper, setPaper] = useState<Paper>(() => {
+    try {
+      const saved = localStorage.getItem("nexacor.paper");
+      if (saved === "sheet" || saved === "58" || saved === "80") return saved;
+    } catch { /* almacenamiento no disponible */ }
+    return width === 58 ? "58" : "sheet";
+  });
+  const selector = (
+    <label className="flex items-center justify-between gap-2 text-sm font-medium">
+      Papel
+      <select className="rounded-lg border border-slate-300 bg-white px-3 py-2" value={paper}
+        onChange={e => {
+          const value = e.target.value as Paper;
+          setPaper(value);
+          try { localStorage.setItem("nexacor.paper", value); } catch { /* solo esta vez */ }
+        }}>
+        <option value="sheet">Hoja Carta / A4</option>
+        <option value="80">Térmica 80 mm</option>
+        <option value="58">Térmica 58 mm</option>
+      </select>
+    </label>
+  );
+  return { paper, selector };
+}
+
 export function PrintTicket({
   model,
   business,
   branchName,
   widthMm = 80,
+  paper,
+  preview = false,
   timeZone = "America/Bogota",
 }: {
   model: TicketModel;
   business: BusinessInfo | null;
   branchName: string;
   widthMm?: number;
+  paper?: Paper;
+  preview?: boolean;
   timeZone?: string;
 }) {
   const nit = business?.nit ? `NIT ${business.nit}${business.dv ? `-${business.dv}` : ""}` : null;
-  return (
-    <PrintArea width={widthMm === 58 ? 58 : 80}>
+  const content = (
+    <>
       <p className="t-center t-bold t-big">{business?.business_name ?? business?.name ?? branchName}</p>
       {nit && <p className="t-center">{nit}</p>}
       <p className="t-center">{branchName}</p>
@@ -251,7 +284,7 @@ export function PrintTicket({
       </p>
       {model.cashier && (
         <p className="t-row">
-          <span>Cajero</span>
+          <span>Atendió</span>
           <span>{model.cashier}</span>
         </p>
       )}
@@ -384,7 +417,14 @@ export function PrintTicket({
         </>
       )}
       <hr />
-      <p className="t-center">Gracias por tu compra</p>
+      <p className="t-center">{model.payments ? "Gracias por tu compra" : "Revisa tu pedido antes de pagar."}</p>
+    </>
+  );
+  if (preview) return <div className="bill-preview">{content}</div>;
+  return (
+    <PrintArea width={(paper ? paper === "58" : widthMm === 58) ? 58 : 80}
+      className={paper === "sheet" ? "pos-sheet" : undefined}>
+      {content}
     </PrintArea>
   );
 }

@@ -15,7 +15,9 @@ export type DeliveryJobStatus =
   | "ON_HOLD"
   | "CANCELLED";
 
+export type CourierPay = { fixed:string; percent:string };
 export type DeliverySettings = {
+  courier_pay: Record<string,CourierPay>;
   id: string;
   branch_id: string;
   enabled: boolean;
@@ -49,6 +51,8 @@ export type DeliveryZone = {
 };
 
 export type DeliveryCourier = {
+  courier_kind: "OWN"|"EXTERNAL";
+  document_type: string|null;
   document_last4: string | null;
   id: string;
   user_id: string | null;
@@ -167,6 +171,8 @@ export type DeliverySettlement = {
 };
 
 export const deliveryApi = {
+  inviteCourier:(id:string,branch_id:string)=>request<string>(`/v1/delivery/couriers/${id}/invite`,{method:"POST",body:JSON.stringify({branch_id})}),
+  acceptCourier:(code:string)=>request<string>("/v1/delivery/accept",{method:"POST",body:JSON.stringify(code)}),
   distance: (branch_id:string, address:string) =>
     request<{km:string; minutes:number}>("/v1/delivery/distance", {
       method: "POST", body: JSON.stringify({branch_id,address}),
@@ -226,6 +232,9 @@ export const deliveryApi = {
     display_name: string;
     phone?: string;
     document_last4?: string;
+    courier_kind?:string;
+    document_type?:string;
+    document_number?:string;
     vehicle_type?: string;
     vehicle_plate?: string;
     commission_pct?: string;
@@ -244,6 +253,9 @@ export const deliveryApi = {
       display_name?: string;
       phone?: string;
       document_last4?: string;
+    courier_kind?:string;
+    document_type?:string;
+    document_number?:string;
       vehicle_type?: string;
       vehicle_plate?: string;
       commission_pct?: string;

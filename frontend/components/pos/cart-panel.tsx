@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Ellipsis, CirclePlus, Pencil, Percent, Ticket } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -20,7 +20,7 @@ import { DiscountDialog } from "./discount-dialog";
 import { HeldSales } from "./held-sales";
 import { NOTE_MAX, NoteDialog } from "./note-dialog";
 import { PriceOverrideDialog } from "./price-override-dialog";
-import { PrintTicket, ticketFromQuote, type TicketModel } from "./print-ticket";
+import { PrintTicket, useTicketPaper, ticketFromQuote, type TicketModel } from "./print-ticket";
 import { WeightDialog } from "./weight-dialog";
 import { countUnits, formatKg, isWeighed } from "@/lib/weight";
 
@@ -89,7 +89,7 @@ export function CartPanel({
   const branch = useCurrentBranch();
   const can = useSession((s) => s.can);
   const cashierName = useSession((s) => s.name);
-  const business = useBusinessInfo();
+
 
   const canOverride = allowPriceOverride && can("pos:price_override");
   const [overrideLine, setOverrideLine] = useState<CartLine | null>(null);
@@ -118,14 +118,7 @@ export function CartPanel({
   const [general, setGeneral] = useState(false);
   const eligible = lines.filter(line => line.productId !== null);
 
-  // F1.15: la precuenta se imprime apenas se monta su tirilla y se quita al terminar.
-  useEffect(() => {
-    if (!preBill) return;
-    const clearPreBill = () => setPreBill(null);
-    window.addEventListener("afterprint", clearPreBill);
-    window.print();
-    return () => window.removeEventListener("afterprint", clearPreBill);
-  }, [preBill]);
+
 
   /** Precuenta con la última cotización; si todavía no hay, se pide una. */
   async function printPreBill() {
@@ -456,12 +449,12 @@ export function CartPanel({
         </button>
         <div className="pvtfacts">
           <HeldSales branchId={branch.id} />
-          <button type="button" className="pvlink" onClick={printPreBill} disabled={empty}>
+          <button type="button" className="pvlink" onClick={printPreBill} disabled={empty || quoteLoading}>
             <NxIcon name="receipt" size={15} /> Precuenta
           </button>
         </div>
         {preBillError && <p className="pvwarn">{preBillError}</p>}
-        {preBill && <PrintTicket model={preBill} business={business} branchName={branch.name} widthMm={ticketWidth} />}
+        {preBill && <PreBillPreview preBill={preBill} width={ticketWidth} onClose={() => setPreBill(null)} />}
       </div>
 
       <NoteDialog
@@ -503,5 +496,19 @@ export function CartPanel({
         onSelectAlias={setCustomerAlias}
       />
     </section>
+  );
+}
+
+function PreBillPreview({ preBill, width, onClose }: { preBill: TicketModel; width: number; onClose: () => void }) {
+  const { paper, selector } = useTicketPaper(width);
+  const business = useBusinessInfo();
+  const branch = useCurrentBranch();
+  return (
+    <PvModal open title="Vista previa" onClose={() => onClose()}
+      footer={<button type="button" className="primary" onClick={() => window.print()}>Imprimir o guardar PDF</button>}>
+      {selector}
+      <PrintTicket model={preBill} business={business} branchName={branch.name} preview />
+      <PrintTicket model={preBill} business={business} branchName={branch.name} paper={paper} />
+    </PvModal>
   );
 }

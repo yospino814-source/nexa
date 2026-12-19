@@ -100,7 +100,7 @@ function NavIcon({ name }: { name: NavIconKey }) {
 export function useDesignNav(): { nav: NavSection[]; active: string | null } {
   const pathname = usePathname();
   const { can, businessType, usesTables, features, branches, branchId } = useSession();
-  const courier = (branches.find((b) => b.id === branchId) ?? branches[0])?.role === "REPARTIDOR";
+  const courier = ["REPARTIDOR","DOMICILIARIO"].includes((branches.find((b) => b.id === branchId) ?? branches[0])?.role ?? "");
   const nav = useMemo(() => {
     const ctx = { usesCredit: features.uses_credit, usesWarehouses: features.uses_warehouses };
     return designNav({ businessType, usesTables, showStorefrontPreview: USE_MOCKS })

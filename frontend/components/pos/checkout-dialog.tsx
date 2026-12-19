@@ -26,7 +26,7 @@ import { useCurrentBranch, useSession } from "@/lib/stores/session";
 import { FiscalStatusPanel, useOrderFiscal } from "@/components/fiscal/fiscal-status";
 
 import { CustomerDialog } from "./customer-dialog";
-import { PrintTicket, ticketFromSale, withFiscal, type TicketMeta } from "./print-ticket";
+import { PrintTicket, useTicketPaper, ticketFromSale, withFiscal, type TicketMeta } from "./print-ticket";
 
 /**
  * Efectivo rápido (F1.14): el total exacto y ceil(total / d) * d para
@@ -124,6 +124,7 @@ const digitsOf = (v: string) => {
 };
 
 type Receipt = {
+  recordedAt: Date;
   response: CheckoutResponse;
   lines: CartLine[];
   received: number;
@@ -319,7 +320,6 @@ export function CheckoutDialog({
   const modes: Mode[] = [
     "EFECTIVO",
     "DATAFONO",
-    "QR",
     "TRANSFERENCIA",
     "MIXTO",
     ...(usesCredit && canCreditSell ? ["CREDITO" as const] : []),
@@ -448,6 +448,7 @@ export function CheckoutDialog({
       setPendingOwnerPin(null);
       setPinRetryError(false);
       setReceipt({
+        recordedAt: new Date(),
         response,
         lines,
         received: mode === "EFECTIVO" ? cashReceived : total,
@@ -700,10 +701,14 @@ export function CheckoutDialog({
                   <button
                     key={m}
                     type="button"
-                    className={`fpmethod${mode === m ? " on" : ""}`}
-                    aria-pressed={mode === m}
+                    className="fpmethod"
+                    aria-pressed={mode === m || (m === "TRANSFERENCIA" && mode === "QR")}
                     disabled={submitting}
-                    onClick={() => m === "CREDITO" && !hasCustomer ? setPicker("credit") : chooseMode(m)}
+                    onClick={() => {
+                      if (m === "TRANSFERENCIA" && mode === "QR") return;
+                      if (m === "CREDITO" && !hasCustomer) setPicker("credit");
+                      else chooseMode(m);
+                    }}
                   >
                     <ModeIcon mode={m} />
                     <span>{MODE_LABEL[m]}</span>
@@ -711,6 +716,22 @@ export function CheckoutDialog({
                 ))}
               </div>
 
+              {(mode === "TRANSFERENCIA" || mode === "QR") && (
+                <div role="group" aria-label="Tipo de transferencia" className="fptransfer">
+                  {(["TRANSFERENCIA", "QR"] as const).map((channel) => (
+                    <button
+                      key={channel}
+                      type="button"
+                      aria-pressed={mode === channel}
+                      disabled={submitting}
+                      onClick={() => mode !== channel && chooseMode(channel)}
+                    >
+                      <ModeIcon mode={channel} />
+                      {channel === "QR" ? "Nequi" : "Banco"}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="fppaid">
                 <span>Aplicado {formatCOP(applied)}</span>
                 <b>
@@ -773,7 +794,7 @@ export function CheckoutDialog({
                   </div>
                   {mixedMethods.map((m) => (
                     <label key={m} className="fpmixedrow">
-                      <span>{MODE_LABEL[m]}</span>
+                      <span>{m === "QR" ? "Transferencia · Nequi" : m === "TRANSFERENCIA" ? "Transferencia · Banco" : MODE_LABEL[m]}</span>
                       <input
                         inputMode="numeric"
                         aria-label={`Valor ${MODE_LABEL[m]}`}
@@ -959,13 +980,14 @@ function ReceiptView({
   widthMm: number;
   onNewSale: () => void;
 }) {
-  const { response, method } = receipt;
+  const { response } = receipt;
+  const { paper, selector } = useTicketPaper(widthMm);
   const branchName = useCurrentBranch().name;
   const business = useBusinessInfo();
   // Los valores del comprobante son los que cobró el servidor, no los del carrito.
   // El CUDE y el QR llegan unos segundos después: el tiquete se completa solo.
   const fiscal = useOrderFiscal(response.order.id);
-  const model = withFiscal(ticketFromSale(response, meta), fiscal.doc);
+  const model = withFiscal(ticketFromSale(response, meta, receipt.recordedAt), fiscal.doc);
   const change = Number(response.change_due);
   const waitingDian =
     fiscal.doc != null &&
@@ -975,24 +997,13 @@ function ReceiptView({
   const creditPayment = response.payments.find((p) => p.method === "CREDITO");
 
   return (
-    <div className="space-y-5">
-      <PrintTicket model={model} business={business} branchName={branchName} widthMm={widthMm} />
-      <div className="flex items-center justify-between">
-        <span className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-700">
-          <span className="size-2 rounded-full bg-emerald-500" /> Aprobada #{response.receipt_number}
-        </span>
-        <span className="font-mono text-xs text-slate-400">
-          {new Date().toLocaleTimeString("es-CO", { hour12: false })}
-        </span>
-      </div>
-
-      <div className="flex flex-col items-center gap-4 text-center">
-        <span className="nx-rise flex size-[76px] items-center justify-center rounded-full bg-emerald-500 text-white shadow-[0_0_0_10px_#E9F8EF]">
-          <Check className="size-[38px]" strokeWidth={2.6} aria-hidden />
-        </span>
+    <div className="space-y-4">
+      <PrintTicket model={model} business={business} branchName={branchName} paper={paper} />
+      <div className="flex items-center gap-3">
+        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700"><Check /></span>
         <div>
-          <h2 className="text-[26px] font-semibold tracking-[-0.022em]">¡Venta registrada con éxito!</h2>
-          <p className="mt-1 text-sm text-slate-500">El inventario se actualizó en tiempo real</p>
+          <h2 className="text-xl">Venta registrada</h2>
+          <p className="text-sm text-slate-600">{branchName} · {response.receipt_number} · {model.date.toLocaleTimeString("es-CO",{hour12:false})}</p>
         </div>
       </div>
 
@@ -1003,21 +1014,19 @@ function ReceiptView({
         </p>
       )}
 
-      {method === "EFECTIVO" && change > 0 && (
-        <div className="flex items-center gap-3 rounded-2xl bg-emerald-50 p-[18px] shadow-[inset_0_0_0_1px_#BFE8CF]">
-          <Banknote className="size-8 text-emerald-600" aria-hidden />
-          <div>
-            <p className="text-sm font-semibold text-emerald-800">Devolver cambio</p>
-            <p className="text-[44px] leading-[1.1] font-bold tracking-[-0.04em] text-emerald-700 tabular-nums">
-              {formatCOP(change)}
-            </p>
+      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
+        {model.payments?.map((payment, index) => (
+          <div key={index} className="flex justify-between gap-2">
+            <span>{payment.label}{payment.tendered != null ? " recibido" : ""}</span>
+            <b>{formatCOP(payment.tendered ?? payment.amount)}</b>
           </div>
-        </div>
-      )}
-
-      <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 font-mono text-xs">
-        <p className="text-center font-sans text-sm font-bold">{branchName}</p>
-        <p className="mb-3 text-center text-slate-500">{model.title}</p>
+        ))}
+        {change > 0 && <div className="mt-2 flex items-center justify-between gap-2 border-t border-emerald-200 pt-2">
+          <span className="flex items-center gap-2 font-semibold"><Banknote />Devolver</span>
+          <strong className="text-3xl tabular-nums">{formatCOP(change)}</strong>
+        </div>}
+      </div>
+      <div className="rounded-2xl border border-slate-200 p-4 text-sm tabular-nums">
         {model.lines.map((line, i) => (
           <div key={i} className="flex justify-between py-0.5">
             <span>
@@ -1050,7 +1059,7 @@ function ReceiptView({
             </div>
           )}
           <div className="flex justify-between font-sans text-sm font-bold">
-            <span>TOTAL PAGADO</span>
+            <span>Total de la venta</span>
             <span className="text-indigo-600">{formatCOP(model.total)}</span>
           </div>
         </div>
@@ -1071,6 +1080,8 @@ function ReceiptView({
       {fiscal.doc && fiscal.doc.provider !== "SIMULADO" && (
         <FiscalStatusPanel doc={fiscal.doc} canRetry={false} onRetried={fiscal.reload} />
       )}
+      {selector}
+      <div className="receipt-actions">
       <button
         type="button"
         onClick={() => window.print()}
@@ -1085,6 +1096,7 @@ function ReceiptView({
       >
         <PlusCircle className="size-5" /> Nueva venta (Enter)
       </button>
+      </div>
     </div>
   );
 }
