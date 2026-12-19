@@ -182,7 +182,8 @@ export const useCart = create<CartState>((set) => ({
   setDelivery: (patch) =>
     set((state) => {
 
-      return { delivery: { ...state.delivery, ...patch } };
+      const changed = patch.address !== undefined && patch.address !== state.delivery.address && state.delivery.distanceKm;
+      return { delivery: { ...state.delivery, ...patch, ...(changed ? {distanceKm:"",fee:0,feeReady:false} : {}) } };
     }),
   setCoupon: (couponCode) => set({ couponCode }),
   setCouponDiscount: (couponDiscount) => set({ couponDiscount }),

@@ -358,7 +358,23 @@ pub(crate) async fn process(
             saved_address: saved.as_ref().map(|(a, z)| (a.as_str(), *z)),
             now,
         };
-        let (c, r, o) = engine::handle(&conv, &m.input, &ctx);
+        let (mut c, mut r, mut o) = engine::handle(&conv, &m.input, &ctx);
+        // Only quote a delivery after normal address and minimum-order checks.
+        if conv.step == Step::Address && c.awaiting_route
+            && let Some(address) = c.address.as_deref()
+            && let Some(origin) = crate::delivery::maps::reserve(&mut tx, branch).await?
+            && let Some(route) = crate::delivery::maps::route(&origin, address).await
+        {
+            let rules = crate::delivery::ensure_settings_tx(&mut tx, tenant, branch).await?;
+            let fee = crate::delivery::calculate_fee("DISTANCE", rules.default_fee,
+                rules.fee_per_km, Some(route.km), None)?;
+            conv.route_fee = Some(fee);
+            (c, r, o) = engine::handle(&conv, &m.input, &ctx);
+            r.insert(0, Reply::Text(format!(
+                "Google Maps · Ruta estimada en carro: {} km, {} min de recorrido. No incluye preparación.",
+                route.km, route.minutes
+            )));
+        }
         if let Some((cid, _)) = customer {
             sqlx::query("update whatsapp_conversations set customer_id = $2 where id = $1")
                 .bind(conv_id)

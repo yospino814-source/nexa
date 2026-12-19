@@ -23,6 +23,8 @@ export type DeliverySettings = {
   fleet_mode: "OWN" | "EXTERNAL" | "MIXED";
   require_proof: "NONE" | "NOTE" | "OTP";
   max_open_deliveries: number;
+  maps_origin: string;
+  maps_daily_limit: number;
   fee_mode: "FIXED" | "DISTANCE" | "ZONE" | "MANUAL";
   fee_per_km: string;
   clear_free_delivery_from?: boolean;
@@ -165,6 +167,10 @@ export type DeliverySettlement = {
 };
 
 export const deliveryApi = {
+  distance: (branch_id:string, address:string) =>
+    request<{km:string; minutes:number}>("/v1/delivery/distance", {
+      method: "POST", body: JSON.stringify({branch_id,address}),
+    }),
   getSettings: (branchId: string) =>
     request<DeliverySettings>(`/v1/delivery/settings?branch_id=${encodeURIComponent(branchId)}`),
 

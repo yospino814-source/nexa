@@ -126,10 +126,13 @@ pub fn parse_webhook(v: &Value) -> Vec<Inbound> {
                     }
                     Some("location") => {
                         let l = &m["location"];
-                        let t = match (l["address"].as_str(), l["name"].as_str()) {
+                        let t = match (l["latitude"].as_f64(), l["longitude"].as_f64()) {
+                            (Some(lat), Some(lng)) => format!("Ubicación {lat}, {lng}"),
+                            _ => match (l["address"].as_str(), l["name"].as_str()) {
                             (Some(a), _) => a.to_string(),
                             (None, Some(n)) => n.to_string(),
-                            _ => format!("Ubicación {}, {}", l["latitude"], l["longitude"]),
+                            _ => String::new(),
+                            },
                         };
                         (Input::Text(t.clone()), t)
                     }

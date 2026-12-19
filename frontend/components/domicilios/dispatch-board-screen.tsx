@@ -1,4 +1,5 @@
 "use client";
+import { RouteButton } from "./route-button";
 import { deliveryPrice } from "@/lib/delivery-price";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -589,7 +590,7 @@ export function DispatchBoardScreen() {
               <Input
                 required
                 value={form.address_text}
-                onChange={(e) => setForm({ ...form, address_text: e.target.value })}
+                onChange={(e) => {if(pricing?.fee_mode==="DISTANCE")setEntry("");setForm({ ...form, address_text: e.target.value, cod_expected:"" })}}
                 placeholder="Cra 7 # 12-34 Apto 301"
               />
             </div>
@@ -623,6 +624,9 @@ export function DispatchBoardScreen() {
                 {pricing.fee_mode==="DISTANCE" ? "Distancia de la ruta (km)" : "Valor del envío ($)"}
                 <Input type="number" min="0" step="0.01" value={entry} onChange={e=>{setEntry(e.target.value);setForm({...form,cod_expected:""})}}/>
               </label> : null}
+              {pricing?.fee_mode==="DISTANCE" && pricing.maps_daily_limit>0 && <RouteButton
+                key={pricing.branch_id+form.address_text} branch={pricing.branch_id} address={form.address_text} km={entry}
+                onRoute={value=>{setEntry(value);setForm(prev=>({...prev,cod_expected:""}))}}/>}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-3">

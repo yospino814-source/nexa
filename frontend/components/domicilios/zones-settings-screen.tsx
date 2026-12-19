@@ -79,6 +79,8 @@ export function ZonesSettingsScreen() {
         fleet_mode: settings.fleet_mode,
         require_proof: settings.require_proof,
         max_open_deliveries: settings.max_open_deliveries,
+        maps_origin: settings.maps_origin,
+        maps_daily_limit: settings.maps_daily_limit,
         fee_mode: settings.fee_mode,
         fee_per_km: settings.fee_per_km || "0",
         clear_free_delivery_from: settings.free_delivery_from === null,
@@ -268,7 +270,23 @@ export function ZonesSettingsScreen() {
                   <Input type="number" required min="1" value={settings.fee_per_km}
                     onChange={e=>setSettings({...settings,fee_per_km:e.target.value})}/>
                 </label>}
-                {["DISTANCE","MANUAL"].includes(settings.fee_mode)&&<p className="text-xs text-slate-600">WhatsApp solicitará confirmación al equipo si se debe cotizar el envío.</p>}
+                {settings.fee_mode==="DISTANCE" && <div className="mt-3 space-y-2 rounded-xl bg-indigo-50 p-3 text-sm">
+                  <label className="flex items-center gap-2"><input type="checkbox"
+                    checked={settings.maps_daily_limit>0}
+                    onChange={e=>setSettings({...settings,maps_daily_limit:e.target.checked?50:0})}/>Usar Google Maps</label>
+                  {settings.maps_daily_limit>0 && <>
+                    <label>Origen de la sede
+                      <Input required minLength={5} maxLength={200} placeholder="Dirección y ciudad o latitud, longitud" value={settings.maps_origin}
+                        onChange={e=>setSettings({...settings,maps_origin:e.target.value})}/>
+                    </label>
+                    <label>Consultas por día
+                      <Input required type="number" min={1} max={1000} value={settings.maps_daily_limit}
+                        onChange={e=>setSettings({...settings,maps_daily_limit:Number(e.target.value)||1})}/>
+                    </label>
+                    <p>Ruta en automóvil. Se envían origen y destino a Google. Puede generar costos. Los intentos fallidos cuentan.</p>
+                  </>}
+                </div>}
+                {["DISTANCE","MANUAL"].includes(settings.fee_mode)&&<p className="text-xs text-slate-600">Si falta una tarifa, WhatsApp pedirá confirmación al equipo.</p>}
               </div>
               <div hidden={settings.fee_mode==="MANUAL"}>
                 <label className="mb-1 block text-xs font-medium text-slate-700">

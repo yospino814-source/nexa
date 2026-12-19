@@ -10,6 +10,7 @@
 
 #[cfg(test)]
 mod db_tests;
+pub(crate) mod maps;
 
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -32,6 +33,7 @@ type ApiResult<T> = Result<T, ApiError>;
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/v1/delivery/distance", post(maps::distance))
         .route("/v1/delivery/settings", get(get_settings).put(put_settings))
         .route("/v1/delivery/zones", get(list_zones).post(create_zone))
         .route("/v1/delivery/zones/{id}", put(update_zone))
@@ -187,6 +189,8 @@ pub struct DeliverySettings {
     pub require_proof: String,
     pub max_open_deliveries: i32,
     pub default_fee: Decimal,
+    pub maps_origin: String,
+    pub maps_daily_limit: i32,
     pub fee_mode: String,
     pub fee_per_km: Decimal,
     pub free_delivery_from: Option<Decimal>,
@@ -203,6 +207,8 @@ pub struct UpdateSettingsReq {
     pub require_proof: Option<String>,
     pub max_open_deliveries: Option<i32>,
     pub default_fee: Option<Decimal>,
+    pub maps_origin: Option<String>,
+    pub maps_daily_limit: Option<i32>,
     pub fee_mode: Option<String>,
     pub fee_per_km: Option<Decimal>,
     #[serde(default)]
@@ -531,7 +537,7 @@ pub(crate) async fn ensure_settings_tx(
 
     let row = sqlx::query_as::<_, DeliverySettings>(
         "select id, branch_id, enabled, dispatch_mode, fleet_mode, require_proof,
-                max_open_deliveries, default_fee, free_delivery_from, fee_mode, fee_per_km,
+                max_open_deliveries, default_fee, free_delivery_from, fee_mode, fee_per_km, maps_origin, maps_daily_limit,
                 to_char(opens_at, 'HH24:MI') as opens_at,
                 to_char(closes_at, 'HH24:MI') as closes_at
            from public.delivery_settings
@@ -617,6 +623,15 @@ async fn put_settings(
     if !(1..=50).contains(&max_open) {
         return Err(validation("max_open_deliveries debe estar entre 1 y 50"));
     }
+    let origin = req.maps_origin.as_deref().unwrap_or(&current.maps_origin).trim();
+    let limit = req.maps_daily_limit.unwrap_or(current.maps_daily_limit);
+    if !(0..=1000).contains(&limit) || origin.chars().count() > 200
+        || (limit > 0 && origin.chars().count() < 5) {
+        return Err(validation("Revisa el origen y el límite de consultas de Google Maps"));
+    }
+    if limit > 0 && current.maps_daily_limit == 0 && !maps::configured() {
+        return Err(validation("Falta configurar Google Routes en el servidor"));
+    }
     let mode = req.fee_mode.unwrap_or(current.fee_mode);
     let rate = req.fee_per_km.unwrap_or(current.fee_per_km);
     if !matches!(mode.as_str(), "ZONE" | "FIXED" | "MANUAL" | "DISTANCE")
@@ -655,7 +670,7 @@ async fn put_settings(
                 default_fee = $8,
                 free_delivery_from = $9,
                 opens_at = $10,
-                closes_at = $11, fee_mode = $12, fee_per_km = $13,
+                closes_at = $11, fee_mode = $12, fee_per_km = $13, maps_origin = $14, maps_daily_limit = $15,
                 updated_at = now()
           where tenant_id = $1 and branch_id = $2",
     )
@@ -672,6 +687,8 @@ async fn put_settings(
     .bind(closes_at)
     .bind(mode)
     .bind(rate)
+    .bind(origin)
+    .bind(limit)
     .execute(&mut *tx)
     .await?;
 
@@ -2285,7 +2302,7 @@ async fn list_settlements(
     Ok(Json(rows))
 }
 
-fn calculate_fee(mode: &str, base: Decimal, rate: Decimal, km: Option<Decimal>, manual: Option<Decimal>) -> ApiResult<Decimal> {
+pub(crate) fn calculate_fee(mode: &str, base: Decimal, rate: Decimal, km: Option<Decimal>, manual: Option<Decimal>) -> ApiResult<Decimal> {
     match mode {
         "FIXED" | "ZONE" => Ok(base),
         "DISTANCE" => {

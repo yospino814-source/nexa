@@ -51,6 +51,10 @@ impl CartLine {
 /// Estado que se guarda entre mensajes.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Conversation {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route_fee: Option<Decimal>,
+    #[serde(skip)]
+    pub awaiting_route: bool,
     pub step: Step,
     pub cart: Vec<CartLine>,
     pub age_confirmed: bool,
@@ -478,6 +482,7 @@ impl<'c> Turn<'c> {
     }
 
     fn ask_address(&mut self) {
+        self.conv.route_fee = None;
         self.conv.step = Step::Address;
         match self.ctx.saved_address {
             Some((addr, _)) => self.say(buttons(
@@ -489,7 +494,7 @@ impl<'c> Turn<'c> {
                 ],
             )),
             None => self.say(buttons(
-                "¿A qué dirección te lo llevamos? Escribí la calle, el número y el barrio.",
+                "¿A qué dirección te lo llevamos? Comparte tu ubicación o escribe calle, número, barrio y ciudad.",
                 &[("PICKUP", "Paso a recogerlo")],
             )),
         }
@@ -539,6 +544,9 @@ impl<'c> Turn<'c> {
         if self.conv.pickup {
             Decimal::ZERO
         } else {
+            if let Some(fee) = self.conv.route_fee {
+                return fee;
+            }
             if let Some((mode, base, free)) = self.ctx.pricing
                 && mode != "ZONE"
             {
@@ -561,10 +569,11 @@ impl<'c> Turn<'c> {
     }
 
     fn needs_quote(&mut self) -> bool {
-        if !self.conv.pickup && self.ctx.pricing.is_some_and(|(mode, _, free)| {
+        if self.conv.route_fee.is_none() && !self.conv.pickup && self.ctx.pricing.is_some_and(|(mode, _, free)| {
             matches!(mode.as_str(), "DISTANCE" | "MANUAL")
                 && !free.is_some_and(|v| subtotal(&self.conv.cart) >= v)
         }) {
+            self.conv.awaiting_route = self.ctx.pricing.is_some_and(|p| p.0 == "DISTANCE");
             self.conv.step = Step::Human;
             self.text("El equipo debe confirmar el valor del domicilio antes de cobrarte.");
             self.outcome = Outcome::Handoff;
@@ -1091,6 +1100,23 @@ mod tests {
             })
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    #[test]
+    fn maps_quote_survives_payment() {
+        let f = fx();
+        let mut c = ctx(&f, Some(("Centro", Some(f.zones[0].id))));
+        let pricing = ("DISTANCE".to_owned(), d(2000), None);
+        c.pricing = Some(&pricing);
+        let (s, _, _) = handle(&Conversation::default(), &txt("lo de siempre"), &c);
+        let (s, _, _) = handle(&s, &btn("CONFIRM"), &c);
+        let (mut s, _, _) = handle(&s, &btn("AGE_OK"), &c);
+        assert!(handle(&s, &btn("ADDR_SAME"), &c).0.awaiting_route);
+        s.route_fee = Some(d(7250));
+        let (s, replies, _) = handle(&s, &btn("ADDR_SAME"), &c);
+        assert!(body(&replies).contains("$7.250"));
+        let Outcome::PlaceOrder(order) = handle(&s, &btn("PAY_CASH"), &c).2 else { panic!() };
+        assert_eq!(order.delivery_fee, d(7250));
     }
 
     #[test]
