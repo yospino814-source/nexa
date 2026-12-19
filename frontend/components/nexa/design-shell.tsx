@@ -99,18 +99,22 @@ function NavIcon({ name }: { name: NavIconKey }) {
 /** Menú que ve este usuario: solo opciones con permiso, sin grupos vacíos. */
 export function useDesignNav(): { nav: NavSection[]; active: string | null } {
   const pathname = usePathname();
-  const { can, businessType, usesTables, features } = useSession();
+  const { can, businessType, usesTables, features, branches, branchId } = useSession();
+  const courier = (branches.find((b) => b.id === branchId) ?? branches[0])?.role === "REPARTIDOR";
   const nav = useMemo(() => {
     const ctx = { usesCredit: features.uses_credit, usesWarehouses: features.uses_warehouses };
     return designNav({ businessType, usesTables, showStorefrontPreview: USE_MOCKS })
       .map((s) => ({
         ...s,
         items: s.items
+          .map((i) => courier && i.id === "delivery"
+            ? { ...i, children: [{ href: "/domicilios/repartidor", label: "Mis entregas" }] }
+            : i)
           .map((i) => (i.children ? { ...i, children: i.children.filter((c) => canOpen(c.href, can, ctx)) } : i))
           .filter((i) => (i.children ? i.children.length > 0 : canOpen(i.href!, can, ctx))),
       }))
       .filter((s) => s.items.length > 0);
-  }, [can, businessType, usesTables, features]);
+  }, [can, businessType, usesTables, features, courier]);
   return { nav, active: activeHref(nav, pathname) };
 }
 
