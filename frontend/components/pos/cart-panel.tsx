@@ -14,6 +14,7 @@ import { formatCOP, taxLabel } from "@/lib/format";
 import { linePrice, toSaleItems, useCart, type CartLine } from "@/lib/stores/cart";
 import { useCurrentBranch, useSession } from "@/lib/stores/session";
 
+import { DeliveryCharge } from "./delivery-charge";
 import { CustomerDialog } from "./customer-dialog";
 import { DiscountDialog } from "./discount-dialog";
 import { HeldSales } from "./held-sales";
@@ -351,7 +352,7 @@ export function CartPanel({
                 type="button"
                 className={toHome ? "on" : ""}
                 aria-pressed={toHome}
-                onClick={() => setDelivery({ mode: "DOMICILIO" })}
+                onClick={() => !toHome && setDelivery({ mode: "DOMICILIO", fee: 0, feeReady: false })}
               >
                 <NxIcon name="truck" size={15} /> Domicilio
               </button>
@@ -382,22 +383,7 @@ export function CartPanel({
                       autoComplete="off"
                     />
                   </label>
-                  <label className="pvfield" style={{ width: 120 }}>
-                    <span>Valor domicilio</span>
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      step={500}
-                      value={delivery.fee || ""}
-                      onChange={(e) =>
-                        setDelivery({
-                          fee: Math.max(0, Number(e.target.value) || 0),
-                        })
-                      }
-                      placeholder="0"
-                    />
-                  </label>
+                  <DeliveryCharge key={branch.id} branchId={branch.id} />
                 </div>
               </>
             )}
@@ -461,7 +447,7 @@ export function CartPanel({
           type="button"
           className="pvpay"
           onClick={openShift ?? (needsCustomer ? () => setDialogOpen(true) : onCharge)}
-          disabled={checkingShift || (!openShift && (empty || (!needsCustomer && (!quote || quoteLoading || missingAddress))))}
+          disabled={checkingShift || (!openShift && (empty || (!needsCustomer && (!quote || quoteLoading || (toHome && !delivery.feeReady) || missingAddress))))}
           title="F9"
         >
           <NxIcon name="receipt" size={19} />

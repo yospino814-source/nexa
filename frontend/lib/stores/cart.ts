@@ -50,6 +50,10 @@ export type CartLine = {
 export type DeliveryMode = "LLEVAR" | "DOMICILIO";
 
 export type DeliveryDraft = {
+  feeReady?: boolean;
+  distanceKm?: string;
+  zoneId?: string;
+  manualFee?: string;
   mode: DeliveryMode;
   address: string;
   phone: string;
@@ -59,16 +63,8 @@ export type DeliveryDraft = {
 
 /** Nombre del ítem libre que lleva el cobro del domicilio (el backend lo valida). */
 export const DELIVERY_LINE_NAME = "Domicilio";
-const FEE_KEY = "nexa.deliveryFee";
-
-function lastDeliveryFee(): number {
-  if (typeof window === "undefined") return 0;
-  const n = Number(localStorage.getItem(FEE_KEY));
-  return Number.isFinite(n) && n >= 0 ? n : 0;
-}
-
 function emptyDelivery(): DeliveryDraft {
-  return { mode: "LLEVAR", address: "", phone: "", fee: lastDeliveryFee() };
+  return { mode: "LLEVAR", address: "", phone: "", fee: 0 };
 }
 
 export type AddItemTier = {
@@ -185,7 +181,7 @@ export const useCart = create<CartState>((set) => ({
   setOrderNote: (orderNote) => set({ orderNote }),
   setDelivery: (patch) =>
     set((state) => {
-      if (patch.fee != null && typeof window !== "undefined") localStorage.setItem(FEE_KEY, String(patch.fee));
+
       return { delivery: { ...state.delivery, ...patch } };
     }),
   setCoupon: (couponCode) => set({ couponCode }),
@@ -415,5 +411,5 @@ export function toSaleItems(lines: CartLine[], delivery?: DeliveryDraft): QuoteI
 /** Datos de entrega para el cobro, o null si la venta es para llevar. */
 export function toSaleDelivery(delivery: DeliveryDraft): SaleDelivery | null {
   if (delivery.mode !== "DOMICILIO") return null;
-  return { address: delivery.address.trim(), phone: delivery.phone.trim() || null, fee: String(delivery.fee) };
+  return { distance_km: delivery.distanceKm || undefined, zone_id: delivery.zoneId || undefined, address: delivery.address.trim(), phone: delivery.phone.trim() || null, fee: String(delivery.fee) };
 }

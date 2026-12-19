@@ -345,7 +345,11 @@ pub(crate) async fn process(
             .as_ref()
             .map(|c| c.1.as_str())
             .or(m.contact_name.as_deref());
+        let pricing = sqlx::query_as::<_, (String, Decimal, Option<Decimal>)>(
+            "select fee_mode, default_fee, free_delivery_from from public.delivery_settings where branch_id = $1",
+        ).bind(branch).fetch_optional(&mut *tx).await?;
         let ctx = Context {
+            pricing: pricing.as_ref(),
             cfg: &cfg,
             catalog: &products,
             zones: &zones,

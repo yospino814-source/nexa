@@ -124,6 +124,10 @@ pub struct SaleRequest {
 /// Datos de entrega de un domicilio cobrado en el POS.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SaleDelivery {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distance_km: Option<Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zone_id: Option<Uuid>,
     pub address: String,
     #[serde(default)]
     pub phone: Option<String>,
@@ -1889,6 +1893,18 @@ async fn checkout_with_session_and_pin_tx(
         let fee_charged = delivery_line_index(req)
             .map(|i| priced_cart.lines[i].line_total + priced_cart.lines[i].tax_amount)
             .unwrap_or(Decimal::ZERO);
+        let rules = crate::delivery::ensure_settings_tx(tx, scope.tenant, branch).await?;
+        // Legacy POS clients entered their own fee before a zone was configured.
+        if rules.fee_mode != "ZONE" || delivery.zone_id.is_some() || rules.default_fee > Decimal::ZERO {
+            let merchandise = priced_cart.lines.iter().enumerate()
+                .filter(|(i, _)| Some(*i) != delivery_line_index(req))
+                .map(|(_, line)| line.line_total + line.tax_amount).sum();
+            let expected = crate::delivery::price_for_order(tx, &rules, merchandise,
+                delivery.zone_id, delivery.distance_km, Some(delivery.fee)).await?;
+            if expected != fee_charged {
+                return Err(delivery_invalid("La tarifa del domicilio cambió. Revisa el envío."));
+            }
+        }
         insert_pos_delivery_tx(
             tx,
             scope,
@@ -2560,6 +2576,7 @@ mod tests {
             payments: vec![pay(PaymentMethod::Transferencia, 1000)],
             quoted_total: Decimal::from(1000),
             delivery: Some(SaleDelivery {
+                distance_km: None, zone_id: None,
                 address: address.into(),
                 phone: None,
                 fee: Decimal::from(fee),

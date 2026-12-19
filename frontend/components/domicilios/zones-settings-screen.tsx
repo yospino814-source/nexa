@@ -79,7 +79,10 @@ export function ZonesSettingsScreen() {
         fleet_mode: settings.fleet_mode,
         require_proof: settings.require_proof,
         max_open_deliveries: settings.max_open_deliveries,
-        default_fee: settings.default_fee,
+        fee_mode: settings.fee_mode,
+        fee_per_km: settings.fee_per_km || "0",
+        clear_free_delivery_from: settings.free_delivery_from === null,
+        default_fee: settings.default_fee || "0",
         free_delivery_from: settings.free_delivery_from,
         opens_at: settings.opens_at,
         closes_at: settings.closes_at,
@@ -254,7 +257,22 @@ export function ZonesSettingsScreen() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Tarifa por defecto ($)
+                  Cobro del domicilio
+                </label>
+                <select className="w-full rounded-lg border p-2" value={settings.fee_mode}
+                  onChange={e=>setSettings({...settings,fee_mode:e.target.value as DeliverySettings["fee_mode"]})}>
+                  <option value="ZONE">Por zona o barrio</option><option value="FIXED">Tarifa fija</option>
+                  <option value="DISTANCE">Base + distancia</option><option value="MANUAL">Manual por pedido</option>
+                </select>
+                {settings.fee_mode==="DISTANCE" && <label>Precio por km ($)
+                  <Input type="number" required min="1" value={settings.fee_per_km}
+                    onChange={e=>setSettings({...settings,fee_per_km:e.target.value})}/>
+                </label>}
+                {["DISTANCE","MANUAL"].includes(settings.fee_mode)&&<p className="text-xs text-slate-600">WhatsApp solicitará confirmación al equipo si se debe cotizar el envío.</p>}
+              </div>
+              <div hidden={settings.fee_mode==="MANUAL"}>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  {settings.fee_mode==="DISTANCE"?"Base ($)":settings.fee_mode==="FIXED"?"Tarifa fija ($)":"Tarifa sin zona ($)"}
                 </label>
                 <Input
                   type="number"

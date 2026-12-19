@@ -23,6 +23,9 @@ export type DeliverySettings = {
   fleet_mode: "OWN" | "EXTERNAL" | "MIXED";
   require_proof: "NONE" | "NOTE" | "OTP";
   max_open_deliveries: number;
+  fee_mode: "FIXED" | "DISTANCE" | "ZONE" | "MANUAL";
+  fee_per_km: string;
+  clear_free_delivery_from?: boolean;
   default_fee: string;
   free_delivery_from: string | null;
   opens_at: string;
@@ -274,6 +277,9 @@ export const deliveryApi = {
     }),
 
   createJob: (payload: {
+    distance_km?: string;
+    manual_fee?: string;
+    quoted_fee?: string;
     branch_id: string;
     source_channel?: string;
     delivery_type?: string;

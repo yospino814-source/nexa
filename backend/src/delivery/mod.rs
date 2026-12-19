@@ -187,6 +187,8 @@ pub struct DeliverySettings {
     pub require_proof: String,
     pub max_open_deliveries: i32,
     pub default_fee: Decimal,
+    pub fee_mode: String,
+    pub fee_per_km: Decimal,
     pub free_delivery_from: Option<Decimal>,
     pub opens_at: String,
     pub closes_at: String,
@@ -201,6 +203,10 @@ pub struct UpdateSettingsReq {
     pub require_proof: Option<String>,
     pub max_open_deliveries: Option<i32>,
     pub default_fee: Option<Decimal>,
+    pub fee_mode: Option<String>,
+    pub fee_per_km: Option<Decimal>,
+    #[serde(default)]
+    pub clear_free_delivery_from: bool,
     pub free_delivery_from: Option<Decimal>,
     pub opens_at: Option<String>,
     pub closes_at: Option<String>,
@@ -397,6 +403,9 @@ pub struct DeliveryJobDetail {
 
 #[derive(Debug, Deserialize)]
 pub struct CreateJobReq {
+    pub distance_km: Option<Decimal>,
+    pub manual_fee: Option<Decimal>,
+    pub quoted_fee: Option<Decimal>,
     pub branch_id: Uuid,
     pub source_order_id: Option<Uuid>,
     pub source_channel: Option<String>,
@@ -505,7 +514,7 @@ pub struct DeliverySettlement {
 
 // ------------------------------------------------------------------ Helpers
 
-async fn ensure_settings_tx(
+pub(crate) async fn ensure_settings_tx(
     tx: &mut Tx<'_>,
     tenant: Uuid,
     branch: Uuid,
@@ -522,7 +531,7 @@ async fn ensure_settings_tx(
 
     let row = sqlx::query_as::<_, DeliverySettings>(
         "select id, branch_id, enabled, dispatch_mode, fleet_mode, require_proof,
-                max_open_deliveries, default_fee, free_delivery_from,
+                max_open_deliveries, default_fee, free_delivery_from, fee_mode, fee_per_km,
                 to_char(opens_at, 'HH24:MI') as opens_at,
                 to_char(closes_at, 'HH24:MI') as closes_at
            from public.delivery_settings
@@ -574,7 +583,7 @@ async fn get_settings(
     Query(q): Query<BranchQuery>,
 ) -> ApiResult<Json<DeliverySettings>> {
     let (scope, mut tx) = tenancy::begin_in_branch(&app.pool, &user.claims, q.branch_id).await?;
-    if !scope.has_permission("delivery:read") && !scope.has_permission("delivery:courier") {
+    if !scope.has_permission("delivery:read") && !scope.has_permission("delivery:courier") && !scope.has_permission("pos:sell") {
         return Err(ApiError::Domain(DomainError::Forbidden));
     }
     let settings = ensure_settings_tx(&mut tx, scope.tenant, q.branch_id).await?;
@@ -608,6 +617,13 @@ async fn put_settings(
     if !(1..=50).contains(&max_open) {
         return Err(validation("max_open_deliveries debe estar entre 1 y 50"));
     }
+    let mode = req.fee_mode.unwrap_or(current.fee_mode);
+    let rate = req.fee_per_km.unwrap_or(current.fee_per_km);
+    if !matches!(mode.as_str(), "ZONE" | "FIXED" | "MANUAL" | "DISTANCE")
+        || rate < Decimal::ZERO || (mode == "DISTANCE" && rate.is_zero())
+    {
+        return Err(validation("Modalidad o precio por kilómetro inválido"));
+    }
     let default_fee = req.default_fee.unwrap_or(current.default_fee);
     if default_fee < Decimal::ZERO {
         return Err(validation("default_fee no puede ser negativo"));
@@ -617,6 +633,7 @@ async fn put_settings(
             return Err(validation("free_delivery_from no puede ser negativo"));
         }
         Some(v) => Some(v),
+        None if req.clear_free_delivery_from => None,
         None => current.free_delivery_from,
     };
     let opens_at = validate_time(
@@ -638,7 +655,7 @@ async fn put_settings(
                 default_fee = $8,
                 free_delivery_from = $9,
                 opens_at = $10,
-                closes_at = $11,
+                closes_at = $11, fee_mode = $12, fee_per_km = $13,
                 updated_at = now()
           where tenant_id = $1 and branch_id = $2",
     )
@@ -653,6 +670,8 @@ async fn put_settings(
     .bind(free_from)
     .bind(opens_at)
     .bind(closes_at)
+    .bind(mode)
+    .bind(rate)
     .execute(&mut *tx)
     .await?;
 
@@ -669,7 +688,7 @@ async fn list_zones(
     Query(q): Query<BranchQuery>,
 ) -> ApiResult<Json<Vec<DeliveryZone>>> {
     let (scope, mut tx) = tenancy::begin_in_branch(&app.pool, &user.claims, q.branch_id).await?;
-    scope.require_permission("delivery:read")?;
+    if !scope.has_permission("pos:sell") { scope.require_permission("delivery:read")?; }
 
     let rows = sqlx::query_as::<_, DeliveryZone>(
         "select id, branch_id, name, active, priority, fee, min_order, free_from,
@@ -1326,40 +1345,10 @@ async fn create_job(
     let settings = ensure_settings_tx(&mut tx, scope.tenant, req.branch_id).await?;
 
     // Cálculo server-side de tarifa según zona o configuración por defecto.
-    let delivery_fee = if let Some(zone_id) = req.zone_id {
-        let zone = sqlx::query_as::<_, (Decimal, Decimal, Option<Decimal>, bool)>(
-            "select fee, min_order, free_from, active
-               from public.delivery_zones
-              where id = $1 and branch_id = $2",
-        )
-        .bind(zone_id)
-        .bind(req.branch_id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or_else(|| validation("La zona seleccionada no existe en esta sede"))?;
-        if !zone.3 {
-            return Err(state("La zona seleccionada está inactiva"));
-        }
-        if req.order_total < zone.1 {
-            return Err(state(format!(
-                "El pedido mínimo para esta zona es {}",
-                zone.1
-            )));
-        }
-        if let Some(free_from) = zone.2
-            && req.order_total >= free_from
-        {
-            Decimal::ZERO
-        } else {
-            zone.0
-        }
-    } else if let Some(free_from) = settings.free_delivery_from
-        && req.order_total >= free_from
-    {
-        Decimal::ZERO
-    } else {
-        settings.default_fee
-    };
+    let delivery_fee = price_for_order(&mut tx, &settings, req.order_total, req.zone_id, req.distance_km, req.manual_fee).await?;
+    if req.quoted_fee.is_some_and(|v| v != delivery_fee) {
+        return Err(validation("La tarifa cambió. Actualiza el pedido antes de guardarlo"));
+    }
 
     // Consecutivo atómico por sede en PostgreSQL.
     let seq: i32 = sqlx::query_scalar(
@@ -1401,11 +1390,11 @@ async fn create_job(
             (tenant_id, branch_id, code, source_order_id, source_channel, status, delivery_type,
              customer_name, customer_phone, address_text, neighborhood, address_reference,
              zone_id, order_total, delivery_fee, cod_expected, otp_code, instructions,
-             idempotency_key, created_by)
+             idempotency_key, created_by, distance_km)
          values ($1, $2, $3, $4, $5, 'WAITING_FOR_ASSIGNMENT', $6,
                  $7, $8, $9, $10, $11,
                  $12, $13, $14, $15, $16, $17,
-                 $18, $19)
+                 $18, $19, $20)
          returning id",
     )
     .bind(scope.tenant)
@@ -1447,6 +1436,7 @@ async fn create_job(
     )
     .bind(&idempotency_key)
     .bind(scope.user)
+    .bind(req.distance_km)
     .fetch_one(&mut *tx)
     .await?;
 
@@ -2293,4 +2283,73 @@ async fn list_settlements(
 
     tx.commit().await?;
     Ok(Json(rows))
+}
+
+fn calculate_fee(mode: &str, base: Decimal, rate: Decimal, km: Option<Decimal>, manual: Option<Decimal>) -> ApiResult<Decimal> {
+    match mode {
+        "FIXED" | "ZONE" => Ok(base),
+        "DISTANCE" => {
+            let km = km.filter(|v| *v > Decimal::ZERO && *v <= Decimal::from(9999) && v.scale() <= 2)
+                .ok_or_else(|| validation("Ingresa la distancia en km con hasta dos decimales"))?;
+            Ok((base + rate * km).round_dp_with_strategy(0, rust_decimal::RoundingStrategy::MidpointAwayFromZero))
+        }
+        "MANUAL" => manual.filter(|v| *v >= Decimal::ZERO && v.scale() <= 2)
+            .ok_or_else(|| validation("Ingresa un valor de domicilio válido")),
+        _ => Err(validation("Modalidad de tarifa inválida")),
+    }
+}
+
+#[test]
+fn delivery_pricing_modes() {
+    let quote = |mode, km, fee| calculate_fee(mode, 2000.into(), 1500.into(), km, fee);
+    assert_eq!(quote("FIXED", None, None).unwrap(), Decimal::from(2000));
+    assert_eq!(quote("DISTANCE", Some(Decimal::new(25, 1)), None).unwrap(), Decimal::from(5750));
+    assert!(quote("DISTANCE", None, None).is_err());
+    assert!(quote("MANUAL", None, Some(Decimal::from(-1))).is_err());
+    assert_eq!(quote("MANUAL", None, Some(Decimal::ZERO)).unwrap(), Decimal::ZERO);
+}
+
+pub(crate) async fn price_for_order(
+    tx: &mut Tx<'_>, settings: &DeliverySettings, subtotal: Decimal, zone_id: Option<Uuid>,
+    km: Option<Decimal>, manual: Option<Decimal>,
+) -> ApiResult<Decimal> {
+    if settings.fee_mode != "ZONE" && zone_id.is_some() {
+        return Err(validation("Actualiza la tarifa de la sede"));
+    }
+    let delivery_fee = if let Some(zone_id) = zone_id {
+        let zone = sqlx::query_as::<_, (Decimal, Decimal, Option<Decimal>, bool)>(
+            "select fee, min_order, free_from, active
+               from public.delivery_zones
+              where id = $1 and branch_id = $2",
+        )
+        .bind(zone_id)
+        .bind(settings.branch_id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or_else(|| validation("La zona seleccionada no existe en esta sede"))?;
+        if !zone.3 {
+            return Err(state("La zona seleccionada está inactiva"));
+        }
+        if subtotal < zone.1 {
+            return Err(state(format!(
+                "El pedido mínimo para esta zona es {}",
+                zone.1
+            )));
+        }
+        if let Some(free_from) = zone.2
+            && subtotal >= free_from
+        {
+            Decimal::ZERO
+        } else {
+            zone.0
+        }
+    } else if let Some(free_from) = settings.free_delivery_from
+        && subtotal >= free_from
+    {
+        Decimal::ZERO
+    } else {
+        calculate_fee(&settings.fee_mode, settings.default_fee, settings.fee_per_km,
+            km, manual)?
+    };
+    Ok(delivery_fee)
 }

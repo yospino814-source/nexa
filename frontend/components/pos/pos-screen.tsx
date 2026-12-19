@@ -384,6 +384,10 @@ export function PosScreen() {
       setCustomerDialogOpen(true);
       return;
     }
+    if (delivery.mode === "DOMICILIO" && !delivery.feeReady) {
+      setNotice("Confirma la tarifa del domicilio antes de cobrar.");
+      return;
+    }
     if (delivery.mode === "DOMICILIO" && !delivery.address.trim()) {
       setNotice("Escribe la dirección de entrega antes de cobrar.");
       return;

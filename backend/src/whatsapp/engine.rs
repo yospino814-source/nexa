@@ -82,6 +82,7 @@ pub struct BotConfig {
 
 /// Datos de la sede y del cliente para responder un mensaje.
 pub struct Context<'a> {
+    pub pricing: Option<&'a (String, Decimal, Option<Decimal>)>,
     pub cfg: &'a BotConfig,
     pub catalog: &'a [Product],
     pub zones: &'a [Zone],
@@ -505,7 +506,7 @@ impl<'c> Turn<'c> {
         self.conv.address = Some(addr);
         self.conv.pickup = false;
         self.conv.zone_id = zone;
-        if zone.is_none() && !self.ctx.zones.is_empty() {
+        if self.ctx.pricing.is_none_or(|p| p.0 == "ZONE") && zone.is_none() && !self.ctx.zones.is_empty() {
             let list: Vec<String> = self
                 .ctx
                 .zones
@@ -538,11 +539,42 @@ impl<'c> Turn<'c> {
         if self.conv.pickup {
             Decimal::ZERO
         } else {
-            self.zone().map(|z| z.fee).unwrap_or(Decimal::ZERO)
+            if let Some((mode, base, free)) = self.ctx.pricing
+                && mode != "ZONE"
+            {
+                return if free.is_some_and(|v| subtotal(&self.conv.cart) >= v) {
+                    Decimal::ZERO
+                } else {
+                    *base
+                };
+            }
+            self.zone().map(|z| z.fee).unwrap_or_else(|| {
+                self.ctx.pricing.map_or(Decimal::ZERO, |(_, base, free)| {
+                    if free.is_some_and(|v| subtotal(&self.conv.cart) >= v) {
+                        Decimal::ZERO
+                    } else {
+                        *base
+                    }
+                })
+            })
         }
     }
 
+    fn needs_quote(&mut self) -> bool {
+        if !self.conv.pickup && self.ctx.pricing.is_some_and(|(mode, _, free)| {
+            matches!(mode.as_str(), "DISTANCE" | "MANUAL")
+                && !free.is_some_and(|v| subtotal(&self.conv.cart) >= v)
+        }) {
+            self.conv.step = Step::Human;
+            self.text("El equipo debe confirmar el valor del domicilio antes de cobrarte.");
+            self.outcome = Outcome::Handoff;
+            return true;
+        }
+        false
+    }
+
     fn ask_payment(&mut self) {
+        if self.needs_quote() { return; }
         self.conv.step = Step::Payment;
         let sub = subtotal(&self.conv.cart);
         let fee = self.fee();
@@ -578,6 +610,7 @@ impl<'c> Turn<'c> {
     }
 
     fn place(&mut self, payment: PaymentMethod) {
+        if self.needs_quote() { return; }
         let sub = subtotal(&self.conv.cart);
         let fee = self.fee();
         self.outcome = Outcome::PlaceOrder(OrderDraft {
@@ -1032,6 +1065,7 @@ mod tests {
 
     fn ctx<'a>(f: &'a Fx, saved: Option<(&'a str, Option<Uuid>)>) -> Context<'a> {
         Context {
+            pricing: None,
             cfg: &f.cfg,
             catalog: &f.catalog,
             zones: &f.zones,
@@ -1057,6 +1091,26 @@ mod tests {
             })
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    #[test]
+    fn pricing_requires_handoff_or_fixed_fee() {
+        let f = fx();
+        let mut c = ctx(&f, Some(("Centro", Some(f.zones[0].id))));
+        let (s, _, _) = handle(&Conversation::default(), &txt("lo de siempre"), &c);
+        let (s, _, _) = handle(&s, &btn("CONFIRM"), &c);
+        let (s, _, _) = handle(&s, &btn("AGE_OK"), &c);
+        let fixed = ("FIXED".to_owned(), d(6500), None);
+        c.pricing = Some(&fixed);
+        let (_, replies, _) = handle(&s, &btn("ADDR_SAME"), &c);
+        assert!(body(&replies).contains("$6.500"));
+        for mode in ["MANUAL", "DISTANCE"] {
+            let pricing = (mode.to_owned(), d(0), None);
+            let mut client = ctx(&f, Some(("Centro", Some(f.zones[0].id))));
+            client.pricing = Some(&pricing);
+            let (_, _, result) = handle(&s, &btn("ADDR_SAME"), &client);
+            assert_eq!(result, Outcome::Handoff);
+        }
     }
 
     #[test]

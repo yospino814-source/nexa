@@ -182,6 +182,8 @@ export type QuoteItemInput = {
 
 /** Datos de entrega de una venta a domicilio hecha en el POS. */
 export type SaleDelivery = {
+  distance_km?: string;
+  zone_id?: string;
   address: string;
   phone?: string | null;
   /** Valor del domicilio; también viaja como ítem libre "Domicilio". */

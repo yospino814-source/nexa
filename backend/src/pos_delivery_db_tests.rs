@@ -167,6 +167,7 @@ async fn domicilio_del_pos_entra_al_tablero_una_sola_vez() {
         customer_alias: Some("Doña Marta".into()),
         note: Some("Timbre dañado, llamar".into()),
         delivery: Some(SaleDelivery {
+                distance_km: None, zone_id: None,
             address: "  Calle 12 # 8-40, barrio Centro ".into(),
             phone: Some("300 123 4567".into()),
             fee: dec(5000),
@@ -264,6 +265,7 @@ async fn domicilio_del_pos_entra_al_tablero_una_sola_vez() {
         }],
         quoted_total: dec(5000),
         delivery: Some(SaleDelivery {
+                distance_km: None, zone_id: None,
             address: "Cra 7 # 15-20".into(),
             phone: None,
             fee: dec(2000),
@@ -290,6 +292,7 @@ async fn domicilio_que_no_cuadra_no_deja_nada() {
         }],
         quoted_total: dec(7000),
         delivery: Some(SaleDelivery {
+                distance_km: None, zone_id: None,
             address: "Calle 1".into(),
             phone: None,
             fee: dec(5000),

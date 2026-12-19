@@ -1,4 +1,5 @@
 "use client";
+import { deliveryPrice } from "@/lib/delivery-price";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -19,6 +20,7 @@ import {
   type DeliveryJob,
   type DeliveryJobDetail,
   type DeliveryJobStatus,
+  type DeliverySettings,
   type DeliveryZone,
 } from "@/lib/api/delivery";
 import { useSession } from "@/lib/stores/session";
@@ -70,6 +72,8 @@ function matchesTab(status: DeliveryJobStatus, tab: TabKey): boolean {
 export function DispatchBoardScreen() {
   const { branchId, can } = useSession();
   const [jobs, setJobs] = useState<DeliveryJob[]>([]);
+  const [pricing, setPricing] = useState<DeliverySettings>();
+  const [entry, setEntry] = useState("");
   const [zones, setZones] = useState<DeliveryZone[]>([]);
   const [recs, setRecs] = useState<CourierRecommendation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -116,12 +120,14 @@ export function DispatchBoardScreen() {
     if (!branchId) return;
     let cancelled = false;
     Promise.all([
+      deliveryApi.getSettings(branchId),
       deliveryApi.listJobs(branchId),
       deliveryApi.listZones(branchId),
       deliveryApi.recommendations(branchId),
     ])
-      .then(([j, z, r]) => {
+      .then(([pricingData, j, z, r]) => {
         if (cancelled) return;
+        setPricing(pricingData);
         setJobs(j);
         setZones(z.filter((item) => item.active));
         setRecs(r);
@@ -173,6 +179,7 @@ export function DispatchBoardScreen() {
     setSaving(true);
     setError(null);
     try {
+      if (!pricing || estimatedFee === null) throw new Error("Revisa el valor de envío y el mínimo de la zona.");
       await deliveryApi.createJob({
         branch_id: branchId,
         source_channel: form.source_channel,
@@ -181,11 +188,15 @@ export function DispatchBoardScreen() {
         address_text: form.address_text,
         neighborhood: form.neighborhood || undefined,
         address_reference: form.address_reference || undefined,
-        zone_id: form.zone_id || null,
+        zone_id: selectedZone?.id ?? null,
+        quoted_fee: String(estimatedFee),
+        distance_km: pricing.fee_mode==="DISTANCE" && entry ? entry : undefined,
+        manual_fee: pricing.fee_mode==="MANUAL" && entry ? entry : undefined,
         order_total: form.order_total || "0",
         cod_expected: form.cod_expected || "0",
         instructions: form.instructions || undefined,
       });
+      setEntry("");
       setCreateOpen(false);
       setForm({
         customer_name: "",
@@ -224,9 +235,8 @@ export function DispatchBoardScreen() {
     }
   }
 
-  const selectedZone = zones.find(zone => zone.id === form.zone_id);
-  const estimatedFee = selectedZone && selectedZone.free_from !== null &&
-    Number(form.order_total) >= Number(selectedZone.free_from) ? 0 : Number(selectedZone?.fee ?? 0);
+  const selectedZone = pricing?.fee_mode === "ZONE" ? zones.find(zone => zone.id === form.zone_id) : undefined;
+  const estimatedFee = pricing?.branch_id === branchId ? deliveryPrice(pricing, Number(form.order_total),entry,selectedZone) : null;
   const [saleError, setSaleError] = useState("");
   const [reason, setReason] = useState<{job: DeliveryJob; status: DeliveryJobStatus} | null>(null);
   async function handleQuickTransition(job: DeliveryJob, toStatus: DeliveryJobStatus, note?: string) {
@@ -548,7 +558,7 @@ export function DispatchBoardScreen() {
           <DialogHeader>
             <DialogTitle>Nuevo domicilio</DialogTitle>
             <DialogDescription>
-              La tarifa de envío se calcula automáticamente en el servidor según la zona elegida.
+              Confirma el costo del envío antes de asignar el pedido.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreate} className="space-y-3">
@@ -593,14 +603,14 @@ export function DispatchBoardScreen() {
                   placeholder="Centro"
                 />
               </div>
-              <div>
+              {pricing?.fee_mode==="ZONE" ? <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
                   Zona de tarifa
                 </label>
                 <select
                   className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
                   value={form.zone_id}
-                  onChange={(e) => setForm({ ...form, zone_id: e.target.value })}
+                  onChange={(e) => setForm({ ...form, cod_expected:"", zone_id: e.target.value })}
                 >
                   <option value="">Tarifa por defecto de sede</option>
                   {zones.map((z) => (
@@ -609,7 +619,10 @@ export function DispatchBoardScreen() {
                     </option>
                   ))}
                 </select>
-              </div>
+              </div> : pricing && pricing.fee_mode!=="FIXED" ? <label className="text-sm">
+                {pricing.fee_mode==="DISTANCE" ? "Distancia de la ruta (km)" : "Valor del envío ($)"}
+                <Input type="number" min="0" step="0.01" value={entry} onChange={e=>{setEntry(e.target.value);setForm({...form,cod_expected:""})}}/>
+              </label> : null}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-3">
@@ -620,8 +633,8 @@ export function DispatchBoardScreen() {
                 <Input
                   type="number"
                   min="0"
-                  value={form.order_total}
-                  onChange={(e) => setForm({ ...form, order_total: e.target.value })}
+                  required value={form.order_total}
+                  onChange={(e) => setForm({ ...form, cod_expected:"", order_total: e.target.value })}
                   placeholder="25000"
                 />
               </div>
@@ -654,8 +667,9 @@ export function DispatchBoardScreen() {
             </div>
 
             <div className="rounded-xl bg-indigo-50 p-3 text-sm text-indigo-950">
+              {estimatedFee===null && <p role="alert">{selectedZone?"Mínimo de zona: "+formatCop(selectedZone.min_order):"Completa la tarifa de envío."}</p>}
               <p>Incluye el envío en el saldo por cobrar. Si ya pagaron todo, escribe 0.</p>
-              {selectedZone && form.order_total && (
+              {estimatedFee !== null && form.order_total && (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                   <span>Envío {formatCop(estimatedFee)} · Total <strong>{formatCop(Number(form.order_total) + estimatedFee)}</strong></span>
                   <Button type="button" size="sm" variant="outline" onClick={() =>
@@ -678,7 +692,7 @@ export function DispatchBoardScreen() {
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
                 Cancelar
               </Button>
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" disabled={saving || estimatedFee===null}>
                 {saving ? "Guardando..." : "Crear domicilio"}
               </Button>
             </div>
